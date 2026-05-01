@@ -21,6 +21,12 @@ target_link_libraries(cheat PRIVATE
     d3dcompiler
 )
 
+# Statically embed all MinGW runtimes (libgcc, libstdc++, libwinpthread) so the
+# injected DLL has no external MinGW dependencies. -static lets the linker use
+# .a over .dll.a where available; Windows system DLLs (d3d12, dxgi, kernel32...)
+# have no static counterpart in MinGW so they remain dynamic as intended.
+target_link_options(cheat PRIVATE -static)
+
 set_target_properties(cheat PROPERTIES
     OUTPUT_NAME "a9cheat"
     PREFIX ""

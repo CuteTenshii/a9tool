@@ -255,7 +255,8 @@ static bool get_vtable_targets(void** outPresent, void** outResize, void** outEx
     device->CreateCommandQueue(&cqDesc, IID_PPV_ARGS(&cmdQueue));
 
     ComPtr<IDXGIFactory4> factory;
-    CreateDXGIFactory2(0, IID_PPV_ARGS(&factory));
+    if (FAILED(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory))))
+    { cleanup(); return false; }
 
     DXGI_SWAP_CHAIN_DESC1 scDesc{};
     scDesc.BufferCount  = 2;
@@ -271,7 +272,8 @@ static bool get_vtable_targets(void** outPresent, void** outResize, void** outEx
     { cleanup(); return false; }
 
     ComPtr<IDXGISwapChain3> sc;
-    sc1->QueryInterface(IID_PPV_ARGS(sc.GetAddressOf()));
+    if (FAILED(sc1->QueryInterface(IID_PPV_ARGS(sc.GetAddressOf()))))
+    { cleanup(); return false; }
 
     // Vtable layout — see IDXGISwapChain and ID3D12CommandQueue docs
     void** scVT = *reinterpret_cast<void***>(sc.Get());
