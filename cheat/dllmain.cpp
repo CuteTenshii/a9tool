@@ -1,9 +1,10 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "hooks/d3d12_hook.h"
+#include "features/config.h"
 #include "utils/crash.h"
 
-static HINSTANCE                g_hInst = nullptr;
+HINSTANCE                       g_hInst = nullptr;
 static hook::d3d12::VtableHints g_hints{};
 HANDLE                          g_logFile = INVALID_HANDLE_VALUE;
 
@@ -22,12 +23,16 @@ static DWORD WINAPI main_thread(LPVOID param) {
     bool ok = hook::d3d12::init(static_cast<const hook::d3d12::VtableHints*>(param));
     log_write(ok ? "[thread] hook::d3d12::init succeeded\n"
                  : "[thread] hook::d3d12::init FAILED\n");
+    features::config::load();
+    log_write("[thread] config loaded\n");
 
     log_write("[thread] entering key loop\n");
     while (!(GetAsyncKeyState(VK_END) & 1))
         Sleep(50);
 
     log_write("[thread] END pressed, shutting down\n");
+    features::config::save();
+    log_write("[thread] config saved\n");
     crash::uninstall();
     hook::d3d12::shutdown();
     CloseHandle(g_logFile);

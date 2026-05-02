@@ -19,11 +19,16 @@
 extern HANDLE g_logFile;
 static void dbg(const char* fmt, ...) {
     if (g_logFile == INVALID_HANDLE_VALUE) return;
+    SYSTEMTIME st; GetLocalTime(&st);
+    char ts[24]; wsprintfA(ts, "[%02d:%02d:%02d.%03d] ",
+        st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
     char buf[512];
     va_list ap; va_start(ap, fmt);
     wvsprintfA(buf, fmt, ap);
     va_end(ap);
-    DWORD w; WriteFile(g_logFile, buf, lstrlenA(buf), &w, nullptr);
+    DWORD w;
+    WriteFile(g_logFile, ts,  lstrlenA(ts),  &w, nullptr);
+    WriteFile(g_logFile, buf, lstrlenA(buf), &w, nullptr);
 }
 
 // ---- typedefs ----

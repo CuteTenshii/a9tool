@@ -6,6 +6,7 @@ add_library(cheat SHARED
     features/speedhack.cpp
     features/tokens.cpp
     features/menu.cpp
+    features/config.cpp
     utils/memory.cpp
     utils/math.cpp
     utils/crash.cpp

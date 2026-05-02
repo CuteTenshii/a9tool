@@ -9,13 +9,29 @@
 #include <windows.h>
 #include <cstdio>
 
-bool features::menu::visible = true;
+bool features::menu::visible  = true;
+bool features::menu::show_fps = false;
 
 void features::menu::render() {
     if (GetAsyncKeyState(VK_INSERT) & 1)
         visible = !visible;
 
     features::esp::render();
+
+    if (features::menu::show_fps) {
+        ImGuiIO& fps_io = ImGui::GetIO();
+        ImGui::SetNextWindowSize(ImVec2(120, 36), ImGuiCond_Always);
+        ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowBgAlpha(0.55f);
+        ImGui::Begin("##fps", nullptr,
+            ImGuiWindowFlags_NoDecoration |
+            ImGuiWindowFlags_NoInputs     |
+            ImGuiWindowFlags_NoNav        |
+            ImGuiWindowFlags_NoMove       |
+            ImGuiWindowFlags_NoSavedSettings);
+        ImGui::Text("FPS  %.1f", fps_io.Framerate);
+        ImGui::End();
+    }
 
     if (!visible) return;
 
@@ -61,6 +77,8 @@ void features::menu::render() {
         if (ImGui::BeginTabItem("Debug")) {
             ImGui::TextDisabled("INSERT  — toggle menu");
             ImGui::TextDisabled("END     — unload cheat");
+            ImGui::Separator();
+            ImGui::Checkbox("FPS overlay", &features::menu::show_fps);
             ImGui::Separator();
             ImGui::Text("Display: %.0f x %.0f", io.DisplaySize.x, io.DisplaySize.y);
             ImGui::Text("FPS:     %.1f", io.Framerate);
