@@ -2,6 +2,10 @@
 
 DLL-injection harness for testing anti-cheat validation in Direct3D 12 games. `a9cheat.dll` injects into a running game process; `a9inject.exe` performs the injection.
 
+## Working style
+
+**If something doesn't work, try alternative approaches — never accept failure silently.** Exhaust alternatives (different API, different hook site, different offset derivation, patching strategy, fallback logic) before concluding something is impossible. State what was tried and what the next attempt is.
+
 ## Build
 
 CMake 3.20+ · MinGW-w64 · static linking (no runtime DLL deps in the injected DLL).

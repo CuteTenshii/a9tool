@@ -1,6 +1,9 @@
-#include "speedhack.h"
+#include "features.h"
 #include "../offsets.h"
 #include "../utils/memory.h"
+
+bool    features::tokens::enabled     = false;
+int32_t features::tokens::fixed_value = 999999;
 
 void features::tokens::tick(uintptr_t base) {
     uintptr_t app_mgr = mem::read<uintptr_t>(base + offsets::TOKENS_APP_MGR_RVA);

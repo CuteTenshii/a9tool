@@ -4,6 +4,8 @@ add_library(cheat SHARED
     game/race.cpp
     features/esp.cpp
     features/speedhack.cpp
+    features/nitro.cpp
+    features/invuln.cpp
     features/tokens.cpp
     features/menu.cpp
     features/config.cpp

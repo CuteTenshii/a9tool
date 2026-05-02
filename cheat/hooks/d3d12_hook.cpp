@@ -1,7 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include "d3d12_hook.h"
 #include "../features/menu.h"
-#include "../features/speedhack.h"
+#include "../features/features.h"
 #include "../game/race.h"
 #include "../utils/memory.h"
 

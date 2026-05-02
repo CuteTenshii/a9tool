@@ -1,7 +1,7 @@
 #include "race.h"
 #include "../offsets.h"
 #include "../utils/memory.h"
-#include "../features/speedhack.h"
+#include "../features/features.h"
 #include <MinHook.h>
 #include <windows.h>
 #include <cstdint>
