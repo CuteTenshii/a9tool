@@ -7,16 +7,12 @@ DLL-injection harness for testing anti-cheat validation in Direct3D 12 games. `a
 CMake 3.20+ · MinGW-w64 · static linking (no runtime DLL deps in the injected DLL).
 
 ```powershell
-.\build.ps1        # Windows — Ninja first, falls back to MinGW Makefiles
-```
-```bash
-./build.sh         # Linux cross-compile (auto-detects MinGW toolchain)
+.\build.ps1        # Ninja first, falls back to MinGW Makefiles
 ```
 
 Outputs: `build/cheat/a9cheat.dll`, `build/injector/a9inject.exe`
 
-**Inject (Windows):** `a9inject.exe MyGame.exe a9cheat.dll`
-**Inject (Linux/Proton):** `./inject.sh MyGame.exe <steam_app_id>`
+**Inject:** `a9inject.exe MyGame.exe a9cheat.dll`
 
 ## Architecture
 

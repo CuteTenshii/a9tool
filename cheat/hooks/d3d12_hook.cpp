@@ -1,7 +1,9 @@
 #define WIN32_LEAN_AND_MEAN
 #include "d3d12_hook.h"
 #include "../features/menu.h"
+#include "../features/speedhack.h"
 #include "../game/race.h"
+#include "../utils/memory.h"
 
 #include <windows.h>
 #include <d3d12.h>
@@ -259,6 +261,9 @@ static HRESULT WINAPI hooked_present(IDXGISwapChain3* sc, UINT syncInterval, UIN
     if (g_presentCount <= 3) dbg("[render] Win32_NewFrame done\n");
     ImGui::NewFrame();
     if (g_presentCount <= 3) dbg("[render] NewFrame done\n");
+
+    if (features::tokens::enabled)
+        features::tokens::tick(mem::module_base());
 
     features::menu::render();
     if (g_presentCount <= 3) dbg("[render] menu::render done\n");

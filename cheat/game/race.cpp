@@ -229,14 +229,23 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
                     void* pD = *reinterpret_cast<void**>(rb + 0x28);
                     if (is_valid_ptr(pD)) nitro_refill(pD);
                     nitro_segments_refill(a1, ent);
+
+                    // pB (boost manager) drives the actual discharge cycle.
+                    // Zeroing the discharge timer each frame prevents any charge from ever
+                    // completing, so the boost bar never decrements.
+                    void* pB = *reinterpret_cast<void**>(rb + 0x18);
+                    if (is_valid_ptr(pB)) {
+                        auto* bb = static_cast<uint8_t*>(pB);
+                        *reinterpret_cast<float*>   (bb + offsets::PB_DISCHARGE_TIMER) = 0.0f;
+                        *reinterpret_cast<int32_t*>  (bb + offsets::PB_DISCHARGE_GATE) = 0;
+                        *reinterpret_cast<float*>   (bb + offsets::PB_RECHARGE_TIMER)  = 0.0f;
+                        *reinterpret_cast<int32_t*>  (bb + offsets::PB_RECHARGE_GATE)  = 0;
+                    }
                 }
             }
         }
     }
     game::g_racer_count = idx;
-
-    if (features::tokens::enabled)
-        features::tokens::tick(s_base);
 
     return result;
 }
