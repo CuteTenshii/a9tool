@@ -1,0 +1,96 @@
+# a9tool
+
+DLL-injection harness for testing anti-cheat validation in Direct3D 12 games. `a9cheat.dll` injects into a running game process; `a9inject.exe` performs the injection.
+
+## Build
+
+CMake 3.20+ · MinGW-w64 · static linking (no runtime DLL deps in the injected DLL).
+
+```powershell
+.\build.ps1        # Windows — Ninja first, falls back to MinGW Makefiles
+```
+```bash
+./build.sh         # Linux cross-compile (auto-detects MinGW toolchain)
+```
+
+Outputs: `build/cheat/a9cheat.dll`, `build/injector/a9inject.exe`
+
+**Inject (Windows):** `a9inject.exe MyGame.exe a9cheat.dll`
+**Inject (Linux/Proton):** `./inject.sh MyGame.exe <steam_app_id>`
+
+## Architecture
+
+### `cheat/` — injected DLL
+
+| Path | Role |
+|------|------|
+| `dllmain.cpp` | `DLL_PROCESS_ATTACH` → background thread → `hooks::init()` |
+| `offsets.h` | All game RVAs and struct field offsets |
+| `hooks/d3d12_hook.cpp` | Vtable hook setup + ImGui render loop |
+| `game/race.cpp` | `Race::Update` + `Race::Setup` trampolines; per-frame feature dispatch |
+| `features/speedhack.h` | All feature namespace declarations (`speedhack`, `nitro`, `invuln`, `tokens`) |
+| `features/speedhack.cpp` | Feature state variable definitions |
+| `features/esp.cpp` | World-to-screen projection, minimap overlay |
+| `features/tokens.cpp` | Token override — pointer chain write each frame |
+| `features/menu.cpp` | ImGui window; INSERT = toggle, END = unload |
+| `utils/memory.cpp` | `pattern_scan`, `rip_relative`, `read<T>`, `write<T>`, `read_chain` |
+| `utils/math.cpp` | `world_to_screen()`, `distance()` |
+| `utils/comptr.h` | Minimal COM smart pointer (no WRL dependency) |
+
+### D3D12 hook strategy
+
+1. Throwaway device + swapchain at startup to extract vtable pointers.
+2. MinHook patches three vtable slots: `Present` [8], `ResizeBuffers` [13], `ExecuteCommandLists` [10].
+3. ImGui renders onto game back buffers via per-frame command allocators + CPU/GPU fence sync.
+4. WndProc subclassed for keyboard input.
+
+### `injector/`
+
+`main.cpp` — `CreateRemoteThread` + `LoadLibraryW`. Built with `-municode`.
+
+### `vendor/`
+
+`imgui/` — Dear ImGui D3D12+Win32 backends · `minhook/` — inline vtable patching
+
+## Adding a feature
+
+Full walkthrough: `docs/feature-guide.md`. Short version:
+
+1. Add offset constants to `offsets.h`.
+2. Declare namespace in `features/speedhack.h` (`enabled`, config vars, `tick(uintptr_t base)`).
+3. Define state in `features/speedhack.cpp`.
+4. Implement `features/<name>.cpp` — pointer chain + `mem::write`.
+5. Call `features::<name>::tick(s_base)` in `hk_race_update` (`game/race.cpp`).
+6. Add ImGui control to the Race tab in `features/menu.cpp`.
+7. Add `features/<name>.cpp` to `cheat/CMakeLists.txt`.
+
+## Offset discovery (Binary Ninja MCP)
+
+MCP tools are available when the `.bndb` is open in a Claude Code session.
+
+1. `list_strings_filter` — find field/function names.
+2. `get_xrefs_to` — trace the call chain up to the singleton constructor.
+3. `decompile_function` — read struct field assignments in HLIL.
+4. `list_sections` — confirm the global is in `.data` (read-write), not `.rdata`.
+5. RVA = Binary Ninja VA − `0x140000000` (Asphalt 9 Steam x64 image base).
+
+### Known Asphalt 9 Steam x64 addresses
+
+| Symbol | RVA | Notes |
+|--------|-----|-------|
+| `Race::Update` | `0x48caef0` | per-frame; arg1=Race*, arg2=float* deltaTime |
+| `Race::Setup` | `0x48c7c80` | once post-construction; arg1 = race+0x4c0 |
+| `NitroActivate` | `0x490ab10` | `(pB, state)` — 1=on, 0=off, 3=depleted |
+| `SetEncFloat` | `0x2a2ec0` | XOR-encrypts float into 3 redundant tamper-check slots |
+| `GetEncFloat` | `0x2b5a40` | Decrypts; fires tamper handler if slots diverge |
+| AppManager global | `0x6e8e4a0` | `.data` singleton — `*(base + RVA)` = AppManager* |
+
+## Key details
+
+- **Static linking:** `-static` embeds MinGW runtimes. Injection fails if the DLL imports `libstdc++` or `libgcc`.
+- **Header case:** Use lowercase includes (`<windows.h>`, `<d3d12.h>`) — MinGW on Linux is case-sensitive.
+- **VP matrix:** Row-major (DirectX). `world_to_screen()` expects `float[16]` row-major.
+- **No ImGui .ini:** `io.IniFilename = nullptr`.
+- **Encrypted fields:** Nitro charge (and possibly others) use XOR-slot encryption. Always use `SetEncFloat`/`GetEncFloat` — direct writes trigger the tamper handler.
+- **Per-frame call site:** All feature logic runs inside `hk_race_update`. `s_base` (module base) is in scope.
+- **Reactive UI:** The game's HUD reads values through an observable/subscription layer. Direct memory writes update what game logic reads but won't refresh the displayed number until the next server-pushed observable notification.

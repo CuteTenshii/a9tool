@@ -1,11 +1,14 @@
 add_library(cheat SHARED
     dllmain.cpp
     hooks/d3d12_hook.cpp
+    game/race.cpp
     features/esp.cpp
     features/speedhack.cpp
+    features/tokens.cpp
     features/menu.cpp
     utils/memory.cpp
     utils/math.cpp
+    utils/crash.cpp
 )
 
 target_include_directories(cheat PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
@@ -16,9 +19,10 @@ target_link_libraries(cheat PRIVATE
     d3d12
     dxgi
     dxguid
+    d3dcompiler
     psapi
     dwmapi
-    d3dcompiler
+    dbghelp
 )
 
 # Statically embed all MinGW runtimes (libgcc, libstdc++, libwinpthread) so the
