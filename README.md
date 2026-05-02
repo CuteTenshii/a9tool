@@ -1,6 +1,6 @@
 # a9tool
 
-Internal DLL-injection security test harness for a Direct3D 12 multiplayer game running under Steam Proton. Used to validate anti-cheat coverage — specifically:
+DLL-injection harness for validating anti-cheat coverage in a Direct3D 12 multiplayer game. Tests two server-trust assumptions:
 
 - **ESP** — are all player positions broadcast to every client, or only nearby/visible ones?
 - **Speed hack** — does the server validate movement speed, or trust the client?
@@ -29,8 +29,7 @@ a9tool/
 │   └── minhook/            MinHook for vtable inline patching
 ├── cmake/
 │   └── mingw-w64.cmake     MinGW-w64 cross-compilation toolchain
-├── build.sh                configure + build
-└── inject.sh               run injector through Proton's Wine
+└── build.ps1               configure + build
 ```
 
 ### Hook strategy
@@ -43,42 +42,40 @@ At startup the DLL creates a throwaway D3D12 device and swapchain to read vtable
 | `IDXGISwapChain::ResizeBuffers` | 13 | Recreate render targets on window resize |
 | `ID3D12CommandQueue::ExecuteCommandLists` | 10 | Capture the game's command queue pointer |
 
-ImGui is rendered on the game's own back buffers using per-frame command allocators and a fence for GPU synchronisation. Window input is forwarded via a `SetWindowLongPtrW` WndProc subclass.
+ImGui renders on the game's own back buffers using per-frame command allocators and a fence for GPU sync. Input is forwarded via a `SetWindowLongPtrW` WndProc subclass.
 
 ---
 
 ## Prerequisites
 
-**Linux (build machine)**
-```bash
-sudo pacman -S mingw-w64-gcc      # Arch
-# or
-sudo apt install mingw-w64         # Ubuntu/Debian
+Install MinGW-w64 via [MSYS2](https://www.msys2.org/):
+
+```powershell
+pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ninja
 ```
 
-**Vendors** — clone into `vendor/` before building:
-```bash
-git clone --depth 1 https://github.com/TsudaKageyu/minhook vendor/minhook
+Install [CMake](https://cmake.org/download/) and ensure it's on `PATH` (or let `build.ps1` find it automatically under `C:\Program Files\CMake`).
 
-# imgui dir already contains our CMakeLists.txt — merge, don't overwrite it
-git clone --depth 1 https://github.com/ocornut/imgui /tmp/imgui_src
-cp -a /tmp/imgui_src/. vendor/imgui/
-rm -rf /tmp/imgui_src
+**Vendors** — clone into `vendor/` before building:
+
+```powershell
+git clone --depth 1 https://github.com/TsudaKageyu/minhook vendor/minhook
+git clone --depth 1 https://github.com/ocornut/imgui vendor/imgui
 ```
 
 ---
 
 ## Build
 
-```bash
-./build.sh
+```powershell
+.\build.ps1
 ```
 
 Output:
 - `build/cheat/a9cheat.dll`
 - `build/injector/a9inject.exe`
 
-The script wipes the CMake compiler cache on every run so MinGW is always re-detected cleanly.
+The script auto-detects MinGW and cmake, prefers Ninja over MinGW Makefiles, wipes the CMake compiler cache on every run, and verifies no MinGW runtime DLLs leaked into the final DLL.
 
 ---
 
@@ -86,14 +83,14 @@ The script wipes the CMake compiler cache on every run so MinGW is always re-det
 
 ### 1. Fill in offsets
 
-Open `cheat/offsets.h` and set every `TODO` value. All features are gated behind a check — nothing fires while any offset is still `0x0`.
+Open `cheat/offsets.h` and set every `TODO` value. All features are gated behind a zero-check — nothing fires while any offset is still `0x0`.
 
 Finding offsets with the built-in scanner:
 
 ```cpp
 // Locate a pointer global via AOB pattern
 uintptr_t addr = mem::pattern_scan_module("game.exe",
-    "48 8B 05 ? ? ? ? 48 8B 88");   // IDA-style, ?? = wildcard
+    "48 8B 05 ? ? ? ? 48 8B 88");   // IDA-style, ? = wildcard byte
 
 // Resolve the RIP-relative operand that follows (common for pointer globals)
 uintptr_t worldPtr = mem::rip_relative(addr);
@@ -102,39 +99,16 @@ uintptr_t worldPtr = mem::rip_relative(addr);
 Vec3 pos = mem::read_chain<Vec3>(worldPtr, {0x20, 0x148, 0x80});
 ```
 
-The view-projection matrix (`offsets::VIEW_PROJ_MTX`) is a `float[16]` in row-major order (standard DirectX/HLSL convention). If your engine stores it column-major, transpose it before storing the address.
+The view-projection matrix (`offsets::VIEW_PROJ_MTX`) must be a `float[16]` in row-major order. If your engine stores it column-major, transpose before storing the address.
 
-### 2. Rebuild after filling offsets
+### 2. Rebuild
 
-```bash
-./build.sh
+```powershell
+.\build.ps1
 ```
 
 ### 3. Inject
 
-**On Linux via Steam Proton:**
-```bash
-# Launch the game through Steam first, then:
-./inject.sh MyGame.exe 1234567   # second arg is the Steam App ID
-```
-
-The script locates Proton's `wine64` binary and the game's Wine prefix automatically, then runs `a9inject.exe` inside that Wine session so `CreateRemoteThread` can reach the game process.
-
-If the script can't find Proton (e.g. non-standard install path), override manually:
-```bash
-WINE_BIN=~/.steam/steam/steamapps/common/"Proton 9.0"/files/bin/wine64 \
-WINEPREFIX=~/.steam/steam/steamapps/compatdata/1234567/pfx \
-./inject.sh MyGame.exe 1234567
-```
-
-If that still fails (pressure-vessel container), use `protontricks`:
-```bash
-sudo pacman -S protontricks
-protontricks 1234567 run build/injector/a9inject.exe MyGame.exe \
-    "Z:$(pwd | sed 's|/|\\\\|g')\\build\\cheat\\a9cheat.dll"
-```
-
-**On Windows directly:**
 ```
 a9inject.exe MyGame.exe a9cheat.dll
 ```
@@ -144,22 +118,22 @@ a9inject.exe MyGame.exe a9cheat.dll
 | Key | Action |
 |---|---|
 | `INSERT` | Toggle menu |
-| `END` | Unload cheat cleanly |
+| `END` | Unload cleanly |
 
 ---
 
 ## What each feature tests
 
 **ESP (`features/esp`)**
-Reads all player world positions from the client's memory and draws screen-space boxes. If you can see players through walls, your server is broadcasting every player's position to every client unconditionally. The fix is server-side interest management — only send data for players within line-of-sight or proximity.
+Reads all player world positions from client memory and draws screen-space boxes. Visible players through walls means the server broadcasts every player's position unconditionally. Fix: server-side interest management scoped to line-of-sight or proximity.
 
 **Speed hack (`features/speedhack`)**
-Writes a multiplied value to the local car's speed float every frame. If the server rubber-bands you back, server-side velocity validation is working. If you stay fast, the server is trusting the client's reported speed.
+Writes a multiplied value to the local car's speed float every frame. Rubber-banding means server-side velocity validation is working; staying fast means the server trusts the client's reported speed.
 
 ---
 
 ## Notes
 
-- All Windows SDK headers are included lowercase (`<windows.h>`, `<psapi.h>`, etc.) because MinGW-w64 on Linux stores them case-sensitively.
-- `utils/comptr.h` is a minimal COM smart pointer that replaces `<wrl/client.h>`, which is unreliable in MinGW cross-compilation setups.
-- The D3D12 backend requires `d3dcompiler.dll` at runtime (shipped with every DirectX installation).
+- All Windows SDK headers are included lowercase (`<windows.h>`, `<psapi.h>`) — MinGW-w64 stores them case-sensitively.
+- `utils/comptr.h` is a minimal COM smart pointer replacing `<wrl/client.h>`, which is unreliable under MinGW.
+- The D3D12 backend requires `d3dcompiler.dll` at runtime (present in every DirectX installation).
