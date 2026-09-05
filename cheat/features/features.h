@@ -10,9 +10,14 @@ namespace speedhack {
     constexpr float MIN_MULTIPLIER = 1.0f;
     constexpr float MAX_MULTIPLIER = 10.0f;
 
-    // Returns the delta time Race::Update should be given this frame. Passes dt
-    // through unchanged when disabled, or when dt is not a plausible frame time.
-    float scale_delta(float dt);
+    // One second in nanoseconds. Race::Update's delta is an integer tick count of
+    // unidentified unit; this is an upper sanity bound that holds for nanoseconds
+    // and for any coarser unit.
+    constexpr int64_t kMaxPlausibleDelta = 1000000000LL;
+
+    // Returns the tick delta Race::Update should be given this frame. Passes it
+    // through unchanged when disabled, or when it is not a plausible frame delta.
+    int64_t scale_delta(int64_t dt);
 }
 
 namespace nitro {

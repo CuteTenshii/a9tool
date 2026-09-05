@@ -10,8 +10,10 @@ namespace offsets {
     // SizeOfImage and TimeDateStamp as a "[build]" line; paste them here and a
     // mismatch will refuse to install the game hooks instead of crashing.
     // Leave at 0 to skip the check (the executable-section check still runs).
-    constexpr uint32_t EXPECTED_SIZE_OF_IMAGE = 0;
-    constexpr uint32_t EXPECTED_TIMESTAMP     = 0;
+    // Values below read out of the .bndb these offsets were derived from:
+    // Asphalt 9 Steam x64, linked 2026-04-14 16:11:26 UTC.
+    constexpr uint32_t EXPECTED_SIZE_OF_IMAGE = 0x07376000;
+    constexpr uint32_t EXPECTED_TIMESTAMP     = 0x69de672e;
 
     // Optional AOB signatures, IDA style ("48 89 5C 24 ? 55 56"), used in
     // preference to the RVA when non-empty so the tool survives a game patch.
@@ -26,7 +28,10 @@ namespace offsets {
     constexpr uintptr_t RACE_SETUP_RVA    = 0x48c7c80;
 
     // sub_1448caef0: per-frame Race::Update — iterates all racers, fires regardless of recording state
-    // arg1 = Race*, arg2 = float* deltaTime, arg3 = ?
+    // Verified prototype: int64_t(void* race, int64_t* deltaTicks)
+    //   arg2 is an INTEGER tick delta, not a float in seconds:
+    //     mov rax, qword [rdx] / add qword [rbx+0x2c8], rax
+    //   The tick unit is not identified; features::speedhack logs the first value seen.
     // Racer vector at *(race+0x148)..*(race+0x150); entity = *(*rsi+8)
     constexpr uintptr_t RACE_UPDATE_RVA = 0x48caef0;
 
@@ -47,7 +52,13 @@ namespace offsets {
     constexpr uintptr_t RACER_PD         = 0x28;   // *(racer + 0x28) = nitro charge container (see PD_*)
     constexpr uintptr_t RACER_ENTITY_ALT = 0x50;   // legacy: second entity pointer, currently unused
 
-    // ---- RacerState field offsets (relative to live RacerState* == arg3 in hk_car_tick) ----
+    // ---- RacerState field offsets ----
+    // UNVERIFIED. Taken relative to a live RacerState* seen as arg3 of a per-car
+    // tick during an earlier session, and used here against *(racer + RACER_ENTITY).
+    // The field names below exist as strings in the binary (0x146958c10..0x146958df0)
+    // but nothing in .rdata or the racer code region references them, so the layout
+    // could not be confirmed statically. Sanity-check them in the menu Debug tab:
+    // position should track the car, throttle 0..1, nitro 0..1.
     constexpr uintptr_t RS_NITRO_NORM       = 0x04; // float normalizedNitroPoints  [0..1]
     constexpr uintptr_t RS_IS_INVULNERABLE  = 0x14; // bool  isInvulnerable
     constexpr uintptr_t RS_POSITION         = 0x28; // float[3] world position  x,y,z
@@ -65,7 +76,9 @@ namespace offsets {
     constexpr uintptr_t PB_RECHARGE_TIMER   = 0xa0; // float: += deltaTime while inactive; activates when >= threshold
     constexpr uintptr_t PB_RECHARGE_GATE    = 0xa8; // int:   gate flag for recharge path
 
-    // sub_14490ab10(pB, state, ...): 1=activate, 0=deactivate, 3=depleted
+    // Verified prototype: int64_t(void* pB, int32_t state, float arg3 @ xmm1)
+    //   state: 1=activate, 0=deactivate, 3=depleted. The third argument is a float
+    //   in xmm1 whose meaning is unknown — calling this needs that pinned down first.
     constexpr uintptr_t NITRO_ACTIVATE_RVA  = 0x490ab10;
 
     // ---- pD (nitro charge container) field offsets ----

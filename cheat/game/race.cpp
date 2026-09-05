@@ -196,14 +196,15 @@ static void nitro_hold_full(void* race, void* racer, void* ent) {
 static void* hk_race_update(void* a1, void* a2, void* a3) {
     hookguard::Scope guard;
 
-    // Speed hack: arg2 is a float* delta time. Scaling it before the original runs
-    // advances the whole simulation faster; the caller owns that float, so put the
-    // real value back before returning.
-    float saved_dt = 0.0f;
-    bool  scaled   = false;
-    if (features::speedhack::enabled && is_valid_ptr(a2)) {
-        float* dt = static_cast<float*>(a2);
-        float  scaled_dt = features::speedhack::scale_delta(*dt);
+    // Speed hack: arg2 points at the frame's integer tick delta (see
+    // features::speedhack::scale_delta). Scaling it before the original runs
+    // advances the whole simulation faster; the caller owns that value, so put the
+    // real one back before returning.
+    int64_t saved_dt = 0;
+    bool    scaled   = false;
+    if (is_valid_ptr(a2)) {
+        auto* dt = static_cast<int64_t*>(a2);
+        int64_t scaled_dt = features::speedhack::scale_delta(*dt);
         if (scaled_dt != *dt) {
             saved_dt = *dt;
             *dt      = scaled_dt;
@@ -213,7 +214,7 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
 
     void* result = o_race_update(a1, a2, a3);
 
-    if (scaled) *static_cast<float*>(a2) = saved_dt;
+    if (scaled) *static_cast<int64_t*>(a2) = saved_dt;
 
     if (!is_valid_ptr(a1)) { game::g_racer_count = 0; return result; }
 

@@ -168,7 +168,9 @@ Two things guard against that:
 
    Paste those two values into `EXPECTED_SIZE_OF_IMAGE` / `EXPECTED_TIMESTAMP` in
    `offsets.h`. From then on a mismatched build skips the race hooks entirely and the
-   menu says so, instead of crashing.
+   menu says so, instead of crashing. They are currently set to the build the offsets
+   were derived from (`SizeOfImage=0x07376000`, `TimeDateStamp=0x69de672e`), so a game
+   update will disable the race hooks until the offsets are re-derived.
 
 `offsets.h` also has `RACE_UPDATE_PATTERN` / `RACE_SETUP_PATTERN`. Fill either with an
 IDA-style AOB signature (`"48 89 5C 24 ? 55 56"`) and it is used in preference to the

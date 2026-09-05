@@ -74,21 +74,33 @@ Full walkthrough: `docs/feature-guide.md`. Short version:
 
 ## Offset discovery (Binary Ninja MCP)
 
-MCP tools are available when the `.bndb` is open in a Claude Code session.
+Two different servers exist and they are not interchangeable:
 
-1. `list_strings_filter` — find field/function names.
-2. `get_xrefs_to` — trace the call chain up to the singleton constructor.
-3. `decompile_function` — read struct field assignments in HLIL.
-4. `list_sections` — confirm the global is in `.data` (read-write), not `.rdata`.
-5. RVA = Binary Ninja VA − `0x140000000` (Asphalt 9 Steam x64 image base).
+- The registered `binary_ninja_mcp` client talks to **port 9009** (the plugin's REST
+  bridge). If nothing is listening there its tools all fail with `connection refused`.
+- Binary Ninja's own UI MCP server listens on **`http://127.0.0.1:24642/mcp`** and speaks
+  streamable-HTTP JSON-RPC with `bn_*` tool names. Reach it directly with curl:
+  `initialize` → keep the `MCP-Session-Id` header → `tools/call`. Files opened in the UI
+  are not active for MCP until `bn_binary_view_set_active` (pick the **PE** view, not Raw).
+
+Useful `bn_*` tools: `bn_string_list` (`query` substring), `bn_function_il`
+(`level: hlil`, paginated), `bn_function_disassembly`, `bn_function_prototype_get`,
+`bn_memory_read` (64 KB max — reads the file image, so `.data` is zeroes),
+`bn_data_xrefs_to`, `bn_section_list`.
+
+RVA = Binary Ninja VA − `0x140000000` (Asphalt 9 Steam x64 image base). Watch the digit
+count: RVA `0x490ab10` is VA `0x14490ab10`, not `0x1490ab10`.
+
+`bn_memory_read` on the PE header is the quickest way to refresh the build guard —
+`e_lfanew` at base+0x3c, then `TimeDateStamp` at nt+0xc and `SizeOfImage` at nt+0x50.
 
 ### Known Asphalt 9 Steam x64 addresses
 
 | Symbol | RVA | Notes |
 |--------|-----|-------|
-| `Race::Update` | `0x48caef0` | per-frame; arg1=Race*, arg2=float* deltaTime |
+| `Race::Update` | `0x48caef0` | per-frame; `int64_t(void* race, int64_t* deltaTicks)` — arg2 is an integer tick delta, **not** a float |
 | `Race::Setup` | `0x48c7c80` | once post-construction; arg1 = race+0x4c0 |
-| `NitroActivate` | `0x490ab10` | `(pB, state)` — 1=on, 0=off, 3=depleted |
+| `NitroActivate` | `0x490ab10` | `int64_t(void* pB, int32_t state, float @ xmm1)` — 1=on, 0=off, 3=depleted; third arg unidentified |
 | `SetEncFloat` | `0x2a2ec0` | XOR-encrypts float into 3 redundant tamper-check slots |
 | `GetEncFloat` | `0x2b5a40` | Decrypts; fires tamper handler if slots diverge |
 | AppManager global | `0x6e8e4a0` | `.data` singleton — `*(base + RVA)` = AppManager* |
@@ -102,8 +114,9 @@ MCP tools are available when the `.bndb` is open in a Claude Code session.
 - **Encrypted fields:** Nitro charge (and possibly others) use XOR-slot encryption. Always use `SetEncFloat`/`GetEncFloat` — direct writes trigger the tamper handler.
 - **Per-frame call site:** All feature logic runs inside `hk_race_update`. `s_base` (module base) is in scope.
 - **Logging:** `logger::write()` in `utils/log.h` only. It is printf-formatted (`%p`/`%f` work), bounds-checked, and lock-free — the log file is opened `FILE_APPEND_DATA` so concurrent writes cannot interleave. Never reintroduce a per-file `wvsprintfA` helper: that API silently mishandles `%p`/`%f` and has no bounds checking.
-- **Speed hack = delta-time scaling:** there is no single car-speed field. `hk_race_update` scales `*(float*)arg2` before calling the trampoline and restores the caller's value afterwards, so the whole simulation advances faster. `scale_delta()` passes dt through untouched unless it looks like a real frame time (`0 < dt < 1`) and caps the scaled step at 0.5 s.
-- **Invulnerability:** the flag at `entity + RS_IS_INVULNERABLE` is cleared by the game when the grace period ends, so it is rewritten every frame for the local player.
+- **Speed hack = delta-time scaling:** there is no single car-speed field. `hk_race_update` scales `*(int64_t*)arg2` before calling the trampoline and restores the caller's value afterwards, so the whole simulation advances faster. The delta is an **integer tick count** (`mov rax, qword [rdx]` / `add qword [rbx+0x2c8], rax`), unit not identified — `scale_delta()` logs the first value seen, ignores anything outside `0 < dt <= 1e9`, and clamps the scaled result to the same bound.
+- **Invulnerability:** the flag at `entity + RS_IS_INVULNERABLE` is cleared by the game when the grace period ends, so it is rewritten every frame for the local player. The offset is unconfirmed, so the write is gated on the byte already reading 0 or 1 — anything else logs once and stops.
+- **`RS_*` offsets are unverified.** The field-name strings exist at `0x146958c10..0x146958df0` but have no reference from `.rdata` or the racer code region, so no layout table was found to confirm them against. The Debug tab prints position/throttle/nitro for exactly this reason.
 - **Reactive UI:** The game's HUD reads values through an observable/subscription layer. Direct memory writes update what game logic reads but won't refresh the displayed number until the next server-pushed observable notification.
 - **Game build guard:** every RVA is build-specific. On attach the DLL logs `[build] ... SizeOfImage=... TimeDateStamp=...`; paste those into `EXPECTED_*` in `offsets.h` and a wrong build skips the race hooks instead of patching random code. Hook targets are also checked to land in an executable section, and `RACE_*_PATTERN` (AOB, empty by default) takes precedence over the RVA when filled in.
 - **VP matrix is searched, not hardcoded:** `features/camera.cpp` scans memory for a `float[16]` that projects the known racer positions on screen, then re-verifies it across frames before trusting it. Reads go through `ReadProcessMemory` on our own process so a page freed mid-scan fails the read instead of faulting.
