@@ -38,6 +38,17 @@ static int64_t hk_set_conn_state(void* self, int32_t new_state) {
 
     game::connection::last_requested = new_state;
 
+    // Log the transitions themselves, not just the ones we block: without this
+    // there is no way to tell "the hook never fired" from "the game never tried
+    // to go offline". Bounded so a flapping connection cannot fill the log.
+    static int s_logged = 0;
+    if (s_logged < 40) {
+        ++s_logged;
+        logger::write("[conn] state -> %s (%d)%s\n",
+                      game::connection::state_name(new_state), new_state,
+                      features::online::enabled ? "  [force-online ON]" : "");
+    }
+
     if (features::online::enabled &&
         (new_state == offsets::CONN_OFFLINE || new_state == offsets::CONN_OFFLINE_MODE)) {
         // Report Online instead. Substituting rather than dropping the call keeps

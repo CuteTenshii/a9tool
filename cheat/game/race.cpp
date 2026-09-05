@@ -198,6 +198,15 @@ static void nitro_hold_full(void* race, void* racer, void* ent) {
 static void* hk_race_update(void* a1, void* a2, void* a3) {
     hookguard::Scope guard;
 
+    // First-call marker. Its absence in the log is the difference between "the
+    // hook is not firing" and "the feature ran but did nothing", which is
+    // otherwise impossible to tell apart after the fact.
+    static bool s_first = true;
+    if (s_first) {
+        s_first = false;
+        logger::write("[race] Race::Update hook FIRED: race=%p delta_ptr=%p\n", a1, a2);
+    }
+
     // Speed hack: arg2 points at the frame's integer tick delta (see
     // features::speedhack::scale_delta). Scaling it before the original runs
     // advances the whole simulation faster; the caller owns that value, so put the

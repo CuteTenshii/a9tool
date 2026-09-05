@@ -7,6 +7,7 @@
 #include "../game/racer_state.h"
 #include "../game/connection.h"
 #include "../offsets.h"
+#include "../utils/log.h"
 #include "../utils/memory.h"
 
 #include <imgui.h>
@@ -39,8 +40,10 @@ static const char* camera_state_name() {
 }
 
 void features::menu::render() {
-    if (GetAsyncKeyState(VK_INSERT) & 1)
+    if (GetAsyncKeyState(VK_INSERT) & 1) {
         visible = !visible;
+        logger::write("[menu] INSERT: visible=%d\n", (int)visible);
+    }
 
     ImGuiIO& io = ImGui::GetIO();
 
