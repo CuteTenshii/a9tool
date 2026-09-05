@@ -3,6 +3,7 @@ add_library(cheat SHARED
     hooks/d3d12_hook.cpp
     game/race.cpp
     game/racer_state.cpp
+    game/build_guard.cpp
     game/connection.cpp
     features/online.cpp
     features/esp.cpp

@@ -6,6 +6,7 @@
 #include "../game/race.h"
 #include "../game/racer_state.h"
 #include "../game/connection.h"
+#include "../game/build_guard.h"
 #include "../offsets.h"
 #include "../utils/log.h"
 #include "../utils/memory.h"
@@ -78,6 +79,17 @@ void features::menu::render() {
     );
 
     ImGui::Begin("a9tool", &visible, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize);
+
+    // A stale build is the single most likely reason for "nothing works", so say
+    // it once at the top rather than leaving it to be found in the log.
+    if (!game::g_build_ok) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 0.45f, 0.35f, 1.f));
+        ImGui::TextWrapped("%s", game::g_build_status);
+        ImGui::TextWrapped("Offset-dependent features are disabled. Re-derive offsets.h "
+                           "against this build; the [build] line in the log has the numbers.");
+        ImGui::PopStyleColor();
+        ImGui::Separator();
+    }
 
     if (ImGui::BeginTabBar("tabs")) {
 

@@ -1,6 +1,7 @@
 #include "race.h"
 #include "racer_state.h"
 #include "connection.h"
+#include "build_guard.h"
 #include "../offsets.h"
 #include "../utils/memory.h"
 #include "../utils/log.h"
@@ -177,9 +178,27 @@ static void nitro_segments_refill(void* race, void* ent) {
     *reinterpret_cast<float*>(rax31b + 16) = 0.0f;
 }
 
+// The refill path calls four game functions through hardcoded RVAs. After a game
+// update those are the first things to go stale, and calling the wrong address
+// with this signature corrupts an encrypted field or faults outright.
+constexpr bool kNitroOffsetsKnown =
+    offsets::GET_ENC_FLOAT_RVA != 0 && offsets::SET_ENC_FLOAT_RVA != 0 &&
+    offsets::GET_ENC_INT_RVA   != 0 && offsets::SET_ENC_INT_RVA   != 0 &&
+    offsets::NITRO_MAX_TOTAL_RVA != 0;
+
 // Infinite nitro for one racer. pB drives the discharge cycle; zeroing its timers
 // each frame prevents any charge from ever completing, so the bar never decrements.
 static void nitro_hold_full(void* race, void* racer, void* ent) {
+    if constexpr (!kNitroOffsetsKnown) {
+        static bool s_warned = false;
+        if (!s_warned) {
+            s_warned = true;
+            logger::write("[nitro] encrypted-value RVAs are unresolved for this build - "
+                          "refusing to call them\n");
+        }
+        return;
+    }
+
     auto* rb = static_cast<uint8_t*>(racer);
 
     void* pD = *reinterpret_cast<void**>(rb + offsets::RACER_PD);
@@ -332,38 +351,37 @@ static void* resolve_target(const char* name, uintptr_t rva, const char* pattern
 void game::install_hooks() {
     s_base = mem::module_base();
 
-    mem::ImageInfo img{};
-    if (mem::image_info(s_base, img)) {
-        // Paste these two numbers into offsets.h to turn the version guard on.
-        logger::write("[build] base=%p  SizeOfImage=0x%08x  TimeDateStamp=0x%08x\n",
-                      reinterpret_cast<void*>(s_base), img.size_of_image, img.timestamp);
-    }
-
-    if ((offsets::EXPECTED_SIZE_OF_IMAGE && img.size_of_image != offsets::EXPECTED_SIZE_OF_IMAGE) ||
-        (offsets::EXPECTED_TIMESTAMP     && img.timestamp     != offsets::EXPECTED_TIMESTAMP)) {
-        logger::write("[build] MISMATCH - expected SizeOfImage=0x%08x TimeDateStamp=0x%08x. "
-                      "Race hooks disabled; the offsets are for a different build.\n",
-                      offsets::EXPECTED_SIZE_OF_IMAGE, offsets::EXPECTED_TIMESTAMP);
-        game::g_hook_status = "game build mismatch - race hooks disabled";
+    if (!game::verify_build(s_base)) {
+        game::g_hook_status = game::g_build_status;
         return;
     }
 
     void* update_target = resolve_target("Race::Update", offsets::RACE_UPDATE_RVA,
                                          offsets::RACE_UPDATE_PATTERN);
-    void* setup_target  = resolve_target("Race::Setup",  offsets::RACE_SETUP_RVA,
-                                         offsets::RACE_SETUP_PATTERN);
-    if (!update_target || !setup_target) {
-        game::g_hook_status = "hook target outside .text - race hooks disabled";
+    if (!update_target) {
+        game::g_hook_status = "Race::Update unresolved - race hooks disabled";
         return;
     }
 
     MH_STATUS s1 = MH_CreateHook(update_target,
         reinterpret_cast<void*>(hk_race_update),
         reinterpret_cast<void**>(&o_race_update));
-    MH_STATUS s2 = MH_CreateHook(setup_target,
-        reinterpret_cast<void*>(hk_race_setup),
-        reinterpret_cast<void**>(&o_race_setup));
-    logger::write("[race] MH_CreateHook race_update=%d  race_setup=%d\n", s1, s2);
+    logger::write("[race] MH_CreateHook race_update=%d\n", s1);
+
+    // Race::Setup is optional: it only captures the Race pointer for the Debug
+    // tab, so an unresolved address costs a readout, not a feature.
+    MH_STATUS s2 = MH_OK;
+    void* setup_target = (offsets::RACE_SETUP_RVA || offsets::RACE_SETUP_PATTERN[0])
+        ? resolve_target("Race::Setup", offsets::RACE_SETUP_RVA, offsets::RACE_SETUP_PATTERN)
+        : nullptr;
+    if (setup_target) {
+        s2 = MH_CreateHook(setup_target,
+            reinterpret_cast<void*>(hk_race_setup),
+            reinterpret_cast<void**>(&o_race_setup));
+        logger::write("[race] MH_CreateHook race_setup=%d\n", s2);
+    } else {
+        logger::write("[race] Race::Setup unresolved for this build - skipping that hook\n");
+    }
 
     // Reached only once the build guard passed, so this inherits that check.
     game::connection::install_hooks(s_base);

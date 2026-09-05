@@ -10,22 +10,31 @@ namespace offsets {
     // SizeOfImage and TimeDateStamp as a "[build]" line; paste them here and a
     // mismatch will refuse to install the game hooks instead of crashing.
     // Leave at 0 to skip the check (the executable-section check still runs).
-    // Values below read out of the .bndb these offsets were derived from:
-    // Asphalt 9 Steam x64, linked 2026-04-14 16:11:26 UTC.
-    constexpr uint32_t EXPECTED_SIZE_OF_IMAGE = 0x07376000;
-    constexpr uint32_t EXPECTED_TIMESTAMP     = 0x69de672e;
+    // Current build: Asphalt 9 Steam x64, linked 2026-07-23 16:37:54 UTC.
+    // (Previous build was 0x07376000 / 0x69de672e, linked 2026-04-14.)
+    constexpr uint32_t EXPECTED_SIZE_OF_IMAGE = 0x07866000;
+    constexpr uint32_t EXPECTED_TIMESTAMP     = 0x6a624362;
 
-    // Optional AOB signatures, IDA style ("48 89 5C 24 ? 55 56"), used in
-    // preference to the RVA when non-empty so the tool survives a game patch.
-    // Derive them in Binary Ninja from the bytes at the function entry, keeping
-    // wildcards over anything relocated or version-specific.
-    constexpr const char* RACE_UPDATE_PATTERN = "";
+    // AOB signatures, IDA style, used in preference to the RVA when non-empty so
+    // the tool survives a game patch. Both of these are unique in .text at only
+    // 16 bytes, so there is plenty of margin at the lengths used here.
+    constexpr const char* RACE_UPDATE_PATTERN =
+        "4C 8B DC 53 56 57 41 57 48 83 EC 78 49 89 6B D8 4C 8B FA 48 8B E9 4D 89 63 D0";
     constexpr const char* RACE_SETUP_PATTERN  = "";
+    constexpr const char* CONN_SET_STATE_PATTERN =
+        "4C 8B DC 55 41 54 41 56 41 57 49 8D AB 28 FF FF FF 48 81 EC B8 01 00 00";
 
     // ---- RVAs (relative to GetModuleHandleA(nullptr)) ----
-    // sub_1448c7c80: called once after Race construction
-    // arg1 = race_object + 0x4c0  →  race_object = arg1 - 0x4c0
-    constexpr uintptr_t RACE_SETUP_RVA    = 0x48c7c80;
+    //
+    // Re-derived for the 2026-07-23 build by taking each function's opening bytes
+    // from the previous build and finding them in the new image. Anything that
+    // could not be pinned down that way is left at 0, and the code that needs it
+    // stands down rather than calling an address that is probably wrong.
+    //
+    // Called once after Race construction; arg1 = race_object + 0x4c0.
+    // UNRESOLVED: the old prologue only matches the new image at 66%, so the
+    // function changed. Only cost is that game::g_race stays null (Debug display).
+    constexpr uintptr_t RACE_SETUP_RVA    = 0;   // was 0x48c7c80 on the 04-14 build
 
     // sub_1448caef0: per-frame Race::Update — iterates all racers, fires regardless of recording state
     // Verified prototype: int64_t(void* race, int64_t* deltaTicks)
@@ -33,7 +42,10 @@ namespace offsets {
     //     mov rax, qword [rdx] / add qword [rbx+0x2c8], rax
     //   The tick unit is not identified; features::speedhack logs the first value seen.
     // Racer vector at *(race+0x148)..*(race+0x150); entity = *(*rsi+8)
-    constexpr uintptr_t RACE_UPDATE_RVA = 0x48caef0;
+    // CONFIRMED on the new build: the first 320 bytes are 97.8% identical and
+    // every encoding we depend on (the 0x148/0x150 loads, [rax+8], the 64-bit
+    // delta load, [rbx+0x2c8]) is byte-for-byte present.
+    constexpr uintptr_t RACE_UPDATE_RVA = 0x38bcb50;   // was 0x48caef0
 
     // ---- Race object ----
     constexpr uintptr_t RACE_SCRIPTING_ACTOR   = 0x118; // *(race + 0x118) = scripting actor
@@ -86,7 +98,7 @@ namespace offsets {
     // Verified prototype: int64_t(void* pB, int32_t state, float arg3 @ xmm1)
     //   state: 1=activate, 0=deactivate, 3=depleted. The third argument is a float
     //   in xmm1 whose meaning is unknown — calling this needs that pinned down first.
-    constexpr uintptr_t NITRO_ACTIVATE_RVA  = 0x490ab10;
+    constexpr uintptr_t NITRO_ACTIVATE_RVA  = 0x38fd730;   // was 0x490ab10
 
     // ---- pD (nitro charge container) field offsets ----
     constexpr uintptr_t PD_GUARD            = 0x1718; // uint32: non-zero once the charge system is live
@@ -99,18 +111,32 @@ namespace offsets {
     // ---- Encrypted-value accessors ----
     // Two independent XOR/3-slot systems. Writing these fields directly trips the
     // game's tamper handler, so always go through the getter/setter pair.
-    constexpr uintptr_t SET_ENC_FLOAT_RVA   = 0x2a2ec0;  // sub_1402a2ec0(int32* dst, int32* src_bits)
-    constexpr uintptr_t GET_ENC_FLOAT_RVA   = 0x2b5a40;  // sub_1402b5a40(int32* src) -> float (XMM0)
-    constexpr uintptr_t GET_ENC_INT_RVA     = 0x238e80;  // sub_140238e80(int32* src) -> int32 (RAX)
-    constexpr uintptr_t SET_ENC_INT_RVA     = 0x23a6a0;  // sub_14023a6a0(int32* dst, int32* src)
-    constexpr uintptr_t NITRO_MAX_TOTAL_RVA = 0x4666cb0; // sub_144666cb0(owner, int32* out) -> out
+    //
+    // UNRESOLVED on the 2026-07-23 build. These are small template-generated
+    // helpers, so the image holds many near-identical copies: byte similarity
+    // picks a best candidate but cannot tell the right one from its siblings
+    // (GetEncInt had an exact tie). Calling the wrong one corrupts an encrypted
+    // field or faults, so they stay at 0 and infinite nitro stands down until
+    // they are confirmed against a real analysis of the new binary.
+    constexpr uintptr_t SET_ENC_FLOAT_RVA   = 0;  // was 0x2a2ec0  (best guess 0x367d20, gap of 3 bytes)
+    constexpr uintptr_t GET_ENC_FLOAT_RVA   = 0;  // was 0x2b5a40  (best guess 0x2fab80, 87%, gap 123)
+    constexpr uintptr_t GET_ENC_INT_RVA     = 0;  // was 0x238e80  (best guess 0x647cf0, exact tie)
+    constexpr uintptr_t SET_ENC_INT_RVA     = 0x275000;  // was 0x23a6a0 (unique at 56 bytes)
+    constexpr uintptr_t NITRO_MAX_TOTAL_RVA = 0x3614060; // was 0x4666cb0 (unique at 28 bytes)
+
+    // Not called by the DLL, recorded because it is the source of truth for the
+    // RS_* layout and the fastest way to re-derive it after a patch.
+    constexpr uintptr_t RACER_STATE_SERIALISER_RVA = 0x37f38b0;  // was 0x5e2f9a0
 
     // ---- Tokens (premium currency) ----
     // Pointer chain: *(base + APP_MGR_RVA) → AppManager
     //   *(AppManager + PROFILE_MGR_OFF)      → ProfileManager
     //   *(ProfileManager + PROFILE_OBJ_OFF)  → ProfileStruct
     //   *(ProfileStruct + TOKENS_FIELD_OFF)  = int32_t token count
-    constexpr uintptr_t TOKENS_APP_MGR_RVA      = 0x6e8e4a0; // data_146e8e4a0: global → AppManager*
+    // UNRESOLVED on the 2026-07-23 build: this is a .data address, not code, so
+    // the prologue-matching trick does not apply - it has to be re-derived from
+    // the instruction that references it. Tokens stand down until then.
+    constexpr uintptr_t TOKENS_APP_MGR_RVA      = 0;         // was 0x6e8e4a0
     constexpr uintptr_t TOKENS_PROFILE_MGR_OFF  = 0x178;     // AppManager → ProfileManager*
     constexpr uintptr_t TOKENS_PROFILE_OBJ_OFF  = 0xe38;     // ProfileManager → ProfileStruct*
     constexpr uintptr_t TOKENS_FIELD_OFF         = 0x18;     // int32_t token count in ProfileStruct
