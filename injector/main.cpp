@@ -138,7 +138,8 @@ static DWORD rva_to_offset(IMAGE_NT_HEADERS64* nt, DWORD rva) {
 static DWORD find_pid(const wchar_t* exe_name) {
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snap == INVALID_HANDLE_VALUE) return 0;
-    PROCESSENTRY32W e{sizeof(e)};
+    PROCESSENTRY32W e{};
+    e.dwSize = sizeof(e);
     DWORD pid = 0;
     if (Process32FirstW(snap, &e))
         do { if (!_wcsicmp(e.szExeFile, exe_name)) { pid = e.th32ProcessID; break; } }
@@ -221,17 +222,36 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
     }
     DWORD fsize = GetFileSize(hf, nullptr);
     wprintf(L"[map] DLL size: %lu bytes\n", fsize);
+    if (fsize == INVALID_FILE_SIZE || fsize < sizeof(IMAGE_DOS_HEADER)) {
+        wprintf(L"[-] Bad DLL size (err %lu)\n", GetLastError());
+        CloseHandle(hf);
+        return false;
+    }
     std::vector<BYTE> buf(fsize);
     DWORD rd = 0;
-    ReadFile(hf, buf.data(), fsize, &rd, nullptr);
+    BOOL readOk = ReadFile(hf, buf.data(), fsize, &rd, nullptr);
     CloseHandle(hf);
+    if (!readOk || rd != fsize) {
+        wprintf(L"[-] Short read: %lu of %lu bytes (err %lu)\n", rd, fsize, GetLastError());
+        return false;
+    }
 
-    // 2. Validate PE64
+    // 2. Validate PE64. Every later step indexes into buf using header fields, so
+    // the headers themselves have to be inside the file before we trust any of them.
     auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(buf.data());
-    auto* nt  = reinterpret_cast<IMAGE_NT_HEADERS64*>(buf.data() + dos->e_lfanew);
-    if (dos->e_magic != IMAGE_DOS_SIGNATURE || nt->Signature != IMAGE_NT_SIGNATURE
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew < 0 ||
+        static_cast<DWORD>(dos->e_lfanew) + sizeof(IMAGE_NT_HEADERS64) > fsize) {
+        wprintf(L"[-] Not a valid PE file\n");
+        return false;
+    }
+    auto* nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(buf.data() + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE
             || nt->FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64) {
         wprintf(L"[-] Not a valid x64 PE\n");
+        return false;
+    }
+    if (nt->OptionalHeader.SizeOfHeaders > fsize || nt->OptionalHeader.SizeOfImage == 0) {
+        wprintf(L"[-] PE headers are inconsistent with the file size\n");
         return false;
     }
     wprintf(L"[map] PE64 ok --%u sections  image size %lu\n",
@@ -263,9 +283,17 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
     for (WORD i = 0; i < nt->FileHeader.NumberOfSections; i++, sec++) {
         if (!sec->SizeOfRawData) continue;
         char name[9]{}; memcpy(name, sec->Name, 8);
+        // A truncated or hand-edited PE can point a section past the end of the
+        // file; copying it would read off the end of our own buffer.
+        if (static_cast<UINT64>(sec->PointerToRawData) + sec->SizeOfRawData > fsize ||
+            static_cast<UINT64>(sec->VirtualAddress)   + sec->SizeOfRawData > imgSz) {
+            wprintf(L"[-] Section %-8hs is out of bounds - aborting\n", name);
+            VirtualFreeEx(proc, remoteBase, 0, MEM_RELEASE);
+            return false;
+        }
         WriteProcessMemory(proc, remoteBase + sec->VirtualAddress,
                            buf.data() + sec->PointerToRawData, sec->SizeOfRawData, nullptr);
-        wprintf(L"[map] Section %-8s  rva=%08lx  size=%lu\n",
+        wprintf(L"[map] Section %-8hs  rva=%08lx  size=%lu\n",
                 name, sec->VirtualAddress, sec->SizeOfRawData);
     }
 
@@ -310,17 +338,17 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
                 buf.data() + rva_to_offset(nt, desc->Name));
 
             if (!is_loaded_in(proc, dllName)) {
-                wprintf(L"[map] Remote-loading dependency: %s ... ", dllName);
+                wprintf(L"[map] Remote-loading dependency: %hs ... ", dllName);
                 bool loaded = remote_load(proc, dllName);
                 wprintf(L"%ls\n", loaded ? L"ok" : L"FAILED");
             } else {
-                wprintf(L"[map] Dependency already in target: %s\n", dllName);
+                wprintf(L"[map] Dependency already in target: %hs\n", dllName);
             }
 
             HMODULE hmod = LoadLibraryExA(dllName, nullptr, DONT_RESOLVE_DLL_REFERENCES);
             if (!hmod) hmod = LoadLibraryA(dllName);
             if (!hmod) {
-                wprintf(L"[map] Cannot load %s locally for resolution --skipping\n", dllName);
+                wprintf(L"[map] Cannot load %hs locally for resolution --skipping\n", dllName);
                 desc++; continue;
             }
 
@@ -340,7 +368,7 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
                             static_cast<DWORD>(thunk->u1.AddressOfData)));
                     fn = GetProcAddress(hmod, ibn->Name);
                     if (!fn) {
-                        wprintf(L"  [!] Unresolved import: %s!%s\n", dllName, ibn->Name);
+                        wprintf(L"  [!] Unresolved import: %hs!%hs\n", dllName, ibn->Name);
                         failed++;
                     }
                 }
@@ -349,7 +377,7 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
                                    &addr, sizeof(addr), nullptr);
                 if (fn) resolved++;
             }
-            wprintf(L"[map] %s: %lu resolved, %lu unresolved\n", dllName, resolved, failed);
+            wprintf(L"[map] %hs: %lu resolved, %lu unresolved\n", dllName, resolved, failed);
             desc++;
         }
     }

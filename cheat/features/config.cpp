@@ -2,81 +2,122 @@
 #include "features.h"
 #include "esp.h"
 #include "menu.h"
+#include "../utils/log.h"
 #include <windows.h>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
-extern HANDLE   g_logFile;
 extern HINSTANCE g_hInst;
 
-static void cfg_log(const char* fmt, ...) {
-    if (g_logFile == INVALID_HANDLE_VALUE) return;
-    SYSTEMTIME st; GetLocalTime(&st);
-    char ts[24]; wsprintfA(ts, "[%02d:%02d:%02d.%03d] ",
-        st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
-    char buf[256];
-    va_list ap; va_start(ap, fmt);
-    wvsprintfA(buf, fmt, ap);
-    va_end(ap);
-    DWORD w;
-    WriteFile(g_logFile, ts,  lstrlenA(ts),  &w, nullptr);
-    WriteFile(g_logFile, buf, lstrlenA(buf), &w, nullptr);
+namespace {
+
+// One table drives both load and save, so a new setting can never be persisted
+// but not restored (or vice versa).
+enum class Kind { Bool, Int, Float };
+
+struct Entry {
+    const char* key;
+    Kind        kind;
+    void*       ptr;
+};
+
+const Entry kEntries[] = {
+    { "speedhack_enabled",    Kind::Bool,  &features::speedhack::enabled     },
+    { "speedhack_multiplier", Kind::Float, &features::speedhack::multiplier  },
+    { "nitro_enabled",        Kind::Bool,  &features::nitro::enabled         },
+    { "invuln_enabled",       Kind::Bool,  &features::invuln::enabled        },
+    { "tokens_enabled",       Kind::Bool,  &features::tokens::enabled        },
+    { "tokens_fixed_value",   Kind::Int,   &features::tokens::fixed_value    },
+    { "esp_enabled",          Kind::Bool,  &features::esp::enabled           },
+    { "show_fps",             Kind::Bool,  &features::menu::show_fps         },
+};
+
+// Settings live next to the DLL. Falls back to the working directory if the
+// module path can't be resolved (manual-mapped images have no path at all).
+bool cfg_path(char* out, DWORD size) {
+    DWORD len = GetModuleFileNameA(g_hInst, out, size);
+    if (len == 0 || len >= size) {
+        lstrcpynA(out, "a9tool_settings.ini", static_cast<int>(size));
+        return true;
+    }
+    char* slash = strrchr(out, '\\');
+    if (!slash) { lstrcpynA(out, "a9tool_settings.ini", static_cast<int>(size)); return true; }
+    if (static_cast<DWORD>(slash + 1 - out) + sizeof("a9tool_settings.ini") > size) return false;
+    lstrcpyA(slash + 1, "a9tool_settings.ini");
+    return true;
 }
 
-static void cfg_path(char* out, DWORD size) {
-    GetModuleFileNameA(g_hInst, out, size);
-    char* slash = strrchr(out, '\\');
-    if (slash) lstrcpyA(slash + 1, "a9tool_settings.ini");
-    else       lstrcpyA(out, "a9tool_settings.ini");
+char* trim(char* s) {
+    while (*s == ' ' || *s == '\t') ++s;
+    char* end = s + strlen(s);
+    while (end > s && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\r' || end[-1] == '\n'))
+        *--end = '\0';
+    return s;
 }
+
+void apply(const char* key, const char* val) {
+    for (const Entry& e : kEntries) {
+        if (strcmp(e.key, key) != 0) continue;
+        switch (e.kind) {
+        case Kind::Bool:  *static_cast<bool*>  (e.ptr) = (val[0] != '0' && val[0] != '\0'); break;
+        case Kind::Int:   *static_cast<int32_t*>(e.ptr) = static_cast<int32_t>(strtol(val, nullptr, 10)); break;
+        case Kind::Float: *static_cast<float*> (e.ptr) = strtof(val, nullptr); break;
+        }
+        return;
+    }
+    logger::write("[config] unknown key ignored: %s\n", key);
+}
+
+} // namespace
 
 void features::config::load() {
     char path[MAX_PATH];
-    cfg_path(path, MAX_PATH);
-    cfg_log("[config] load: %s\n", path);
+    if (!cfg_path(path, MAX_PATH)) { logger::write("[config] load: path too long\n"); return; }
+    logger::write("[config] load: %s\n", path);
 
     FILE* f = fopen(path, "r");
     if (!f) {
-        cfg_log("[config] load: fopen failed (errno %d)\n", errno);
+        logger::write("[config] load: fopen failed (errno %d)\n", errno);
         return;
     }
 
     int count = 0;
-    char key[64], val[64];
-    while (fscanf(f, " %63[^=]=%63s", key, val) == 2) {
+    char line[256];
+    while (fgets(line, sizeof(line), f)) {
+        char* eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq = '\0';
+        apply(trim(line), trim(eq + 1));
         ++count;
-        if      (!strcmp(key, "speedhack_enabled"))    features::speedhack::enabled    = val[0] != '0';
-        else if (!strcmp(key, "speedhack_multiplier")) sscanf(val, "%f", &features::speedhack::multiplier);
-        else if (!strcmp(key, "nitro_enabled"))        features::nitro::enabled        = val[0] != '0';
-        else if (!strcmp(key, "invuln_enabled"))       features::invuln::enabled       = val[0] != '0';
-        else if (!strcmp(key, "tokens_enabled"))       features::tokens::enabled       = val[0] != '0';
-        else if (!strcmp(key, "tokens_fixed_value"))   sscanf(val, "%d", &features::tokens::fixed_value);
-        else if (!strcmp(key, "esp_enabled"))          features::esp::enabled          = val[0] != '0';
-        else if (!strcmp(key, "show_fps"))             features::menu::show_fps        = val[0] != '0';
     }
     fclose(f);
-    cfg_log("[config] load: read %d keys\n", count);
+    logger::write("[config] load: read %d keys\n", count);
+
+    // Clamp anything a hand-edited file could have put out of range.
+    if (features::speedhack::multiplier < 1.0f)  features::speedhack::multiplier = 1.0f;
+    if (features::speedhack::multiplier > 10.0f) features::speedhack::multiplier = 10.0f;
+    if (features::tokens::fixed_value < 0)       features::tokens::fixed_value   = 0;
 }
 
 void features::config::save() {
     char path[MAX_PATH];
-    cfg_path(path, MAX_PATH);
-    cfg_log("[config] save: %s\n", path);
+    if (!cfg_path(path, MAX_PATH)) { logger::write("[config] save: path too long\n"); return; }
+    logger::write("[config] save: %s\n", path);
 
     FILE* f = fopen(path, "w");
     if (!f) {
-        cfg_log("[config] save: fopen failed (errno %d)\n", errno);
+        logger::write("[config] save: fopen failed (errno %d)\n", errno);
         return;
     }
 
-    fprintf(f, "speedhack_enabled=%d\n",    (int)features::speedhack::enabled);
-    fprintf(f, "speedhack_multiplier=%f\n", features::speedhack::multiplier);
-    fprintf(f, "nitro_enabled=%d\n",        (int)features::nitro::enabled);
-    fprintf(f, "invuln_enabled=%d\n",       (int)features::invuln::enabled);
-    fprintf(f, "tokens_enabled=%d\n",       (int)features::tokens::enabled);
-    fprintf(f, "tokens_fixed_value=%d\n",   features::tokens::fixed_value);
-    fprintf(f, "esp_enabled=%d\n",          (int)features::esp::enabled);
-    fprintf(f, "show_fps=%d\n",             (int)features::menu::show_fps);
+    for (const Entry& e : kEntries) {
+        switch (e.kind) {
+        case Kind::Bool:  fprintf(f, "%s=%d\n", e.key, *static_cast<bool*>   (e.ptr) ? 1 : 0); break;
+        case Kind::Int:   fprintf(f, "%s=%d\n", e.key, *static_cast<int32_t*>(e.ptr));         break;
+        case Kind::Float: fprintf(f, "%s=%g\n", e.key, *static_cast<float*>  (e.ptr));         break;
+        }
+    }
     fclose(f);
-    cfg_log("[config] save: ok\n");
+    logger::write("[config] save: ok\n");
 }

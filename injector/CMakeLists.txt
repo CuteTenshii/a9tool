@@ -7,3 +7,6 @@ set_target_properties(injector PROPERTIES OUTPUT_NAME "a9inject")
 if(MINGW)
     target_link_options(injector PRIVATE -municode -static)
 endif()
+
+# GetProcAddress returns FARPROC; every use here is a deliberate reinterpret_cast.
+target_compile_options(injector PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-cast-function-type)

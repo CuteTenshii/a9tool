@@ -11,8 +11,7 @@ Every feature follows the same shape:
 | File | Role |
 |------|------|
 | `cheat/offsets.h` | All game addresses and field offsets |
-| `cheat/features/speedhack.h` | Feature namespace declarations (`enabled`, data, function prototypes) |
-| `cheat/features/speedhack.cpp` | State variable definitions |
+| `cheat/features/features.h` | Feature namespace declarations (`enabled`, data, function prototypes) |
 | `cheat/features/<name>.cpp` | Implementation (pointer chase + memory write) |
 | `cheat/features/menu.cpp` | ImGui checkbox / slider that gates the feature |
 | `cheat/game/race.cpp` | Call site — feature logic runs inside `hk_race_update` each frame |
@@ -86,9 +85,9 @@ constexpr uintptr_t MYFEATURE_FIELD_OFF  = 0x...;
 
 ---
 
-## 4. Declare in `speedhack.h`
+## 4. Declare in `features.h`
 
-All feature namespaces live in `features/speedhack.h` (the name is historical):
+All feature namespaces live in `features/features.h`:
 
 ```cpp
 namespace myfeature {
@@ -100,9 +99,9 @@ namespace myfeature {
 
 ---
 
-## 5. Define state in `speedhack.cpp`
+## 5. Define state in your feature .cpp
 
-Add the definitions at the bottom of `speedhack.cpp`:
+Each feature owns its own state definitions, at the top of `features/myfeature.cpp`:
 
 ```cpp
 bool    features::myfeature::enabled      = false;
@@ -114,7 +113,7 @@ int32_t features::myfeature::target_value = 100;
 ## 6. Implement `features/myfeature.cpp`
 
 ```cpp
-#include "speedhack.h"
+#include "features.h"
 #include "../offsets.h"
 #include "../utils/memory.h"
 
@@ -131,6 +130,13 @@ void features::myfeature::tick(uintptr_t base) {
 ```
 
 Use `mem::read<T>` / `mem::write<T>` (direct cast — no `ReadProcessMemory` needed since we are the injected DLL).
+
+### Logging
+
+Include `utils/log.h` and call `logger::write("[myfeature] ptr=%p\n", p)`. It is
+printf-formatted (so `%p` and `%f` work), bounds-checked, and safe to call from any
+thread — output lands in `%TEMP%\a9cheat_debug.txt`. Guard chatty lines behind a
+`static bool` so a per-frame path logs once instead of 60 times a second.
 
 ### Encrypted values
 
@@ -183,7 +189,24 @@ if (features::myfeature::enabled) {
 
 ---
 
-## 9. Add to `cheat/CMakeLists.txt`
+## 9. Persist the setting in `config.cpp`
+
+One table drives both load and save, so a single line makes the setting survive a
+restart:
+
+```cpp
+const Entry kEntries[] = {
+    ...
+    { "myfeature_enabled", Kind::Bool, &features::myfeature::enabled      },
+    { "myfeature_value",   Kind::Int,  &features::myfeature::target_value },
+};
+```
+
+Clamp anything range-sensitive at the bottom of `load()` — the ini is hand-editable.
+
+---
+
+## 10. Add to `cheat/CMakeLists.txt`
 
 ```cmake
 add_library(cheat SHARED
@@ -195,7 +218,7 @@ add_library(cheat SHARED
 
 ---
 
-## 10. Build and test
+## 11. Build and test
 
 ```powershell
 .\build.ps1

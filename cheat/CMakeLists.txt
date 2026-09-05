@@ -9,12 +9,18 @@ add_library(cheat SHARED
     features/tokens.cpp
     features/menu.cpp
     features/config.cpp
+    utils/log.cpp
     utils/memory.cpp
     utils/math.cpp
     utils/crash.cpp
 )
 
 target_include_directories(cheat PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
+# Warnings on our own code only — vendor/ builds as separate targets and is not
+# affected. -Wno-invalid-offsetof/-Wno-cast-function-type would just be noise
+# here: reinterpreting game pointers is the whole point of this DLL.
+target_compile_options(cheat PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
 target_link_libraries(cheat PRIVATE
     imgui

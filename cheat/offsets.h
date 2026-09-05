@@ -14,14 +14,21 @@ namespace offsets {
     constexpr uintptr_t RACE_UPDATE_RVA = 0x48caef0;
 
     // ---- Race object ----
-    constexpr uintptr_t RACE_SCRIPTING_ACTOR = 0x118; // *(race + 0x118) = scripting actor
+    constexpr uintptr_t RACE_SCRIPTING_ACTOR   = 0x118; // *(race + 0x118) = scripting actor
+    constexpr uintptr_t RACE_RACER_VEC_BEGIN   = 0x148; // *(race + 0x148) = Racer** begin
+    constexpr uintptr_t RACE_RACER_VEC_END     = 0x150; // *(race + 0x150) = Racer** end
+    constexpr uintptr_t RACE_SEG_SOURCE        = 0x98;  // *(race + 0x98) = object whose vtable[19] yields the segment owner
 
     // ---- Racer vector (offsets from scripting actor pointer value) ----
     constexpr ptrdiff_t RACER_VEC_START  = -0x3c0; // *(race_actor + RACER_VEC_START) = void** begin
     constexpr ptrdiff_t RACER_VEC_END    = -0x3b8; // *(race_actor + RACER_VEC_END)   = void** end
 
-    // ---- Per-Racer object ----
-    constexpr uintptr_t RACER_ENTITY     = 0x50;   // *(racer + 0x50) = entity pointer
+    // ---- Per-Racer object: sub-object pointers ----
+    constexpr uintptr_t RACER_ENTITY     = 0x08;   // *(racer + 0x08) = entity (holds RacerState fields)
+    constexpr uintptr_t RACER_PA         = 0x10;   // *(racer + 0x10) = participant info (see PA_PLAYER_IDX)
+    constexpr uintptr_t RACER_PB         = 0x18;   // *(racer + 0x18) = boost/nitro manager (see PB_*)
+    constexpr uintptr_t RACER_PD         = 0x28;   // *(racer + 0x28) = nitro charge container (see PD_*)
+    constexpr uintptr_t RACER_ENTITY_ALT = 0x50;   // legacy: second entity pointer, currently unused
 
     // ---- RacerState field offsets (relative to live RacerState* == arg3 in hk_car_tick) ----
     constexpr uintptr_t RS_NITRO_NORM       = 0x04; // float normalizedNitroPoints  [0..1]
@@ -44,6 +51,23 @@ namespace offsets {
     // sub_14490ab10(pB, state, ...): 1=activate, 0=deactivate, 3=depleted
     constexpr uintptr_t NITRO_ACTIVATE_RVA  = 0x490ab10;
 
+    // ---- pD (nitro charge container) field offsets ----
+    constexpr uintptr_t PD_GUARD            = 0x1718; // uint32: non-zero once the charge system is live
+    constexpr uintptr_t PD_CHARGE_ENC       = 0x171c; // encrypted float: current total charge
+    constexpr uintptr_t PD_SUBOBJ_A         = 0x20;   // charge counter object; vtable[1](this,&0) = reset to full
+    constexpr uintptr_t PD_SUBOBJ_B         = 0x50;   // second charge counter object, same protocol
+    constexpr uintptr_t PD_CONFIG_CHAIN     = 0xf8;   // *(pD + 0xf8) -> start of the config-max lookup chain
+    constexpr uintptr_t PD_CONFIG_MAX_ENC   = 0x14;   // encrypted float: config max, at the end of that chain
+
+    // ---- Encrypted-value accessors ----
+    // Two independent XOR/3-slot systems. Writing these fields directly trips the
+    // game's tamper handler, so always go through the getter/setter pair.
+    constexpr uintptr_t SET_ENC_FLOAT_RVA   = 0x2a2ec0;  // sub_1402a2ec0(int32* dst, int32* src_bits)
+    constexpr uintptr_t GET_ENC_FLOAT_RVA   = 0x2b5a40;  // sub_1402b5a40(int32* src) -> float (XMM0)
+    constexpr uintptr_t GET_ENC_INT_RVA     = 0x238e80;  // sub_140238e80(int32* src) -> int32 (RAX)
+    constexpr uintptr_t SET_ENC_INT_RVA     = 0x23a6a0;  // sub_14023a6a0(int32* dst, int32* src)
+    constexpr uintptr_t NITRO_MAX_TOTAL_RVA = 0x4666cb0; // sub_144666cb0(owner, int32* out) -> out
+
     // ---- Tokens (premium currency) ----
     // Pointer chain: *(base + APP_MGR_RVA) → AppManager
     //   *(AppManager + PROFILE_MGR_OFF)      → ProfileManager
@@ -57,5 +81,6 @@ namespace offsets {
     // ---- Per-racer local-player detection ----
     // pA+0x20: value 3 = local player, 1 = AI
     constexpr uintptr_t PA_PLAYER_IDX       = 0x20;
+    constexpr uint32_t  PA_PLAYER_IDX_LOCAL = 3;
 
 } // namespace offsets

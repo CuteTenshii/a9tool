@@ -1,22 +1,11 @@
 #define WIN32_LEAN_AND_MEAN
 #include "crash.h"
+#include "log.h"
 #include <windows.h>
 #include <dbghelp.h>
 #include <psapi.h>
 #include <cstdio>
 #include <cstring>
-
-extern HANDLE g_logFile;
-
-static void crash_log(const char* msg) {
-    if (g_logFile == INVALID_HANDLE_VALUE) return;
-    SYSTEMTIME st; GetLocalTime(&st);
-    char ts[24]; wsprintfA(ts, "[%02d:%02d:%02d.%03d] ",
-        st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
-    DWORD w;
-    WriteFile(g_logFile, ts,  lstrlenA(ts),  &w, nullptr);
-    WriteFile(g_logFile, msg, lstrlenA(msg), &w, nullptr);
-}
 
 static const char* exception_name(DWORD code) {
     switch (code) {
@@ -51,7 +40,15 @@ static void addr_to_module(uintptr_t addr, char* out, size_t outLen, uintptr_t* 
     *outOffset = addr - reinterpret_cast<uintptr_t>(hmod);
 }
 
-static PVOID g_veh_handle = nullptr;
+static PVOID            g_veh_handle = nullptr;
+static CRITICAL_SECTION g_walk_lock;
+static bool             g_walk_lock_ready = false;
+static LONG             g_in_handler = 0;   // recursion guard
+static LONG             g_reports    = 0;   // hard cap on reports per session
+
+// Some faults repeat every frame; past this many reports the handler goes quiet
+// rather than growing the log without bound.
+static constexpr LONG kMaxReports = 16;
 
 static LONG WINAPI veh_crash_handler(EXCEPTION_POINTERS* ep) {
     DWORD code = ep->ExceptionRecord->ExceptionCode;
@@ -73,34 +70,35 @@ static LONG WINAPI veh_crash_handler(EXCEPTION_POINTERS* ep) {
         return EXCEPTION_CONTINUE_SEARCH;
     }
 
-    char buf[512];
-    snprintf(buf, sizeof(buf),
-        "\n[crash] *** EXCEPTION %08lX (%s)  thread %lu ***\n",
-        code, exception_name(code), GetCurrentThreadId());
-    crash_log(buf);
+    if (InterlockedIncrement(&g_reports) > kMaxReports) return EXCEPTION_CONTINUE_SEARCH;
 
-    snprintf(buf, sizeof(buf), "[crash]   fault addr: %p\n",
-             ep->ExceptionRecord->ExceptionAddress);
-    crash_log(buf);
+    // A fault raised *inside* this handler (DbgHelp walking a corrupt stack is the
+    // usual culprit) would otherwise recurse until the stack is gone.
+    if (InterlockedCompareExchange(&g_in_handler, 1, 0) != 0)
+        return EXCEPTION_CONTINUE_SEARCH;
+
+    logger::write("\n[crash] *** EXCEPTION %08lX (%s)  thread %lu ***\n",
+                  code, exception_name(code), GetCurrentThreadId());
+    logger::write("[crash]   fault addr: %p\n", ep->ExceptionRecord->ExceptionAddress);
 
     if (code == EXCEPTION_ACCESS_VIOLATION && ep->ExceptionRecord->NumberParameters >= 2) {
-        snprintf(buf, sizeof(buf), "[crash]   AV %s address %p\n",
+        logger::write("[crash]   AV %s address %p\n",
             ep->ExceptionRecord->ExceptionInformation[0] ? "writing to" : "reading from",
             reinterpret_cast<void*>(ep->ExceptionRecord->ExceptionInformation[1]));
-        crash_log(buf);
     }
 
     // Register dump
     CONTEXT* c = ep->ContextRecord;
-    snprintf(buf, sizeof(buf),
-        "[crash]   RIP=%016llX  RSP=%016llX  RBP=%016llX\n"
-        "[crash]   RAX=%016llX  RBX=%016llX  RCX=%016llX  RDX=%016llX\n",
-        (unsigned long long)c->Rip, (unsigned long long)c->Rsp, (unsigned long long)c->Rbp,
+    logger::write("[crash]   RIP=%016llX  RSP=%016llX  RBP=%016llX\n",
+        (unsigned long long)c->Rip, (unsigned long long)c->Rsp, (unsigned long long)c->Rbp);
+    logger::write("[crash]   RAX=%016llX  RBX=%016llX  RCX=%016llX  RDX=%016llX\n",
         (unsigned long long)c->Rax, (unsigned long long)c->Rbx,
         (unsigned long long)c->Rcx, (unsigned long long)c->Rdx);
-    crash_log(buf);
 
-    // Stack walk — SymInitialize was called at install time
+    // Stack walk — SymInitialize was called at install time. The DbgHelp API is
+    // single-threaded, so two threads faulting at once must not walk concurrently.
+    if (g_walk_lock_ready) EnterCriticalSection(&g_walk_lock);
+
     CONTEXT ctx = *c;
     HANDLE proc   = GetCurrentProcess();
     HANDLE thread = GetCurrentThread();
@@ -113,7 +111,7 @@ static LONG WINAPI veh_crash_handler(EXCEPTION_POINTERS* ep) {
     sf.AddrStack.Offset = ctx.Rsp;
     sf.AddrStack.Mode   = AddrModeFlat;
 
-    crash_log("[crash]   Stack trace:\n");
+    logger::write("[crash]   Stack trace:\n");
     for (int i = 0; i < 48; i++) {
         if (!StackWalk64(IMAGE_FILE_MACHINE_AMD64, proc, thread, &sf, &ctx,
                          nullptr, SymFunctionTableAccess64, SymGetModuleBase64, nullptr))
@@ -124,17 +122,22 @@ static LONG WINAPI veh_crash_handler(EXCEPTION_POINTERS* ep) {
         uintptr_t offset;
         addr_to_module(static_cast<uintptr_t>(sf.AddrPC.Offset), modName, sizeof(modName), &offset);
 
-        snprintf(buf, sizeof(buf), "[crash]     #%-2d  %-40s + 0x%llx\n",
-                 i, modName, static_cast<unsigned long long>(offset));
-        crash_log(buf);
+        logger::write("[crash]     #%-2d  %-40s + 0x%llx\n",
+                      i, modName, static_cast<unsigned long long>(offset));
     }
-    crash_log("[crash] *** end of trace ***\n\n");
+    logger::write("[crash] *** end of trace ***\n\n");
+
+    if (g_walk_lock_ready) LeaveCriticalSection(&g_walk_lock);
+    InterlockedExchange(&g_in_handler, 0);
 
     // Let Crashpad (or the default handler) proceed normally
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
 void crash::install() {
+    InitializeCriticalSection(&g_walk_lock);
+    g_walk_lock_ready = true;
+
     // Invade the process so DbgHelp loads module unwind tables — needed for
     // accurate x64 stack unwinding via StackWalk64.
     SymInitialize(GetCurrentProcess(), nullptr, TRUE);
@@ -148,4 +151,9 @@ void crash::uninstall() {
         g_veh_handle = nullptr;
     }
     SymCleanup(GetCurrentProcess());
+
+    if (g_walk_lock_ready) {
+        g_walk_lock_ready = false;
+        DeleteCriticalSection(&g_walk_lock);
+    }
 }

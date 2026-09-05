@@ -28,13 +28,16 @@ Outputs: `build/cheat/a9cheat.dll`, `build/injector/a9inject.exe`
 | `offsets.h` | All game RVAs and struct field offsets |
 | `hooks/d3d12_hook.cpp` | Vtable hook setup + ImGui render loop |
 | `game/race.cpp` | `Race::Update` + `Race::Setup` trampolines; per-frame feature dispatch |
-| `features/speedhack.h` | All feature namespace declarations (`speedhack`, `nitro`, `invuln`, `tokens`) |
-| `features/speedhack.cpp` | Feature state variable definitions |
+| `features/features.h` | All feature namespace declarations (`speedhack`, `nitro`, `invuln`, `tokens`) |
+| `features/<name>.cpp` | One feature each: state definitions + implementation |
 | `features/esp.cpp` | World-to-screen projection, minimap overlay |
-| `features/tokens.cpp` | Token override — pointer chain write each frame |
+| `features/tokens.cpp` | Token override — pointer chain resolve (`tokens::resolve`) + write each frame |
+| `features/config.cpp` | Table-driven ini load/save next to the DLL |
 | `features/menu.cpp` | ImGui window; INSERT = toggle, END = unload |
+| `utils/log.cpp` | `logger::write()` — the only logging path; printf-formatted, thread-safe |
 | `utils/memory.cpp` | `pattern_scan`, `rip_relative`, `read<T>`, `write<T>`, `read_chain` |
 | `utils/math.cpp` | `world_to_screen()`, `distance()` |
+| `utils/crash.cpp` | VEH handler: exception + register dump + stack walk into the log |
 | `utils/comptr.h` | Minimal COM smart pointer (no WRL dependency) |
 
 ### D3D12 hook strategy
@@ -56,12 +59,12 @@ Outputs: `build/cheat/a9cheat.dll`, `build/injector/a9inject.exe`
 
 Full walkthrough: `docs/feature-guide.md`. Short version:
 
-1. Add offset constants to `offsets.h`.
-2. Declare namespace in `features/speedhack.h` (`enabled`, config vars, `tick(uintptr_t base)`).
-3. Define state in `features/speedhack.cpp`.
-4. Implement `features/<name>.cpp` — pointer chain + `mem::write`.
-5. Call `features::<name>::tick(s_base)` in `hk_race_update` (`game/race.cpp`).
-6. Add ImGui control to the Race tab in `features/menu.cpp`.
+1. Add offset constants to `offsets.h` — no raw hex in feature or hook code.
+2. Declare namespace in `features/features.h` (`enabled`, config vars, `tick(uintptr_t base)`).
+3. Implement `features/<name>.cpp` — state definitions, pointer chain + `mem::write`.
+4. Call `features::<name>::tick(s_base)` in `hk_race_update` (`game/race.cpp`).
+5. Add ImGui control to the Race tab in `features/menu.cpp`.
+6. Add a row to `kEntries` in `features/config.cpp` so the setting persists.
 7. Add `features/<name>.cpp` to `cheat/CMakeLists.txt`.
 
 ## Offset discovery (Binary Ninja MCP)
@@ -93,4 +96,6 @@ MCP tools are available when the `.bndb` is open in a Claude Code session.
 - **No ImGui .ini:** `io.IniFilename = nullptr`.
 - **Encrypted fields:** Nitro charge (and possibly others) use XOR-slot encryption. Always use `SetEncFloat`/`GetEncFloat` — direct writes trigger the tamper handler.
 - **Per-frame call site:** All feature logic runs inside `hk_race_update`. `s_base` (module base) is in scope.
+- **Logging:** `logger::write()` in `utils/log.h` only. It is printf-formatted (`%p`/`%f` work), bounds-checked, and lock-free — the log file is opened `FILE_APPEND_DATA` so concurrent writes cannot interleave. Never reintroduce a per-file `wvsprintfA` helper: that API silently mishandles `%p`/`%f` and has no bounds checking.
+- **Unimplemented toggles:** `speedhack` and `invuln` exist as state + UI only — no per-frame implementation. The menu shows them disabled under "Not implemented yet".
 - **Reactive UI:** The game's HUD reads values through an observable/subscription layer. Direct memory writes update what game logic reads but won't refresh the displayed number until the next server-pushed observable notification.

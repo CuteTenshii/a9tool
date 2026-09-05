@@ -4,32 +4,17 @@
 #include "../features/features.h"
 #include "../game/race.h"
 #include "../utils/memory.h"
+#include "../utils/log.h"
 
 #include <windows.h>
 #include <d3d12.h>
 #include <dxgi1_4.h>
 #include <vector>
-#include <stdarg.h>
 #include <imgui.h>
 #include <imgui_impl_win32.h>
 #include <imgui_impl_dx12.h>
 #include <MinHook.h>
 #include "../utils/comptr.h"
-
-extern HANDLE g_logFile;
-static void dbg(const char* fmt, ...) {
-    if (g_logFile == INVALID_HANDLE_VALUE) return;
-    SYSTEMTIME st; GetLocalTime(&st);
-    char ts[24]; wsprintfA(ts, "[%02d:%02d:%02d.%03d] ",
-        st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
-    char buf[512];
-    va_list ap; va_start(ap, fmt);
-    wvsprintfA(buf, fmt, ap);
-    va_end(ap);
-    DWORD w;
-    WriteFile(g_logFile, ts,  lstrlenA(ts),  &w, nullptr);
-    WriteFile(g_logFile, buf, lstrlenA(buf), &w, nullptr);
-}
 
 // ---- typedefs ----
 using Present_t      = HRESULT(WINAPI*)(IDXGISwapChain3*, UINT, UINT);
@@ -67,15 +52,33 @@ static WNDPROC                           g_origWndProc = nullptr;
 // ---- win32 input forwarding ----
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 
+static bool is_input_msg(UINT msg) {
+    return (msg >= WM_KEYFIRST   && msg <= WM_KEYLAST)   ||
+           (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST) ||
+            msg == WM_CHAR || msg == WM_SETCURSOR;
+}
+
 static LRESULT WINAPI hooked_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp))
-        return true;
+        return 1;
+
+    // While the menu has focus, keep clicks and keystrokes out of the game — the
+    // car would otherwise steer and accelerate under the cursor as the user
+    // interacts with the window.
+    if (features::menu::visible && ImGui::GetCurrentContext() && is_input_msg(msg)) {
+        ImGuiIO& io = ImGui::GetIO();
+        bool mouse = (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST) || msg == WM_SETCURSOR;
+        if (mouse ? io.WantCaptureMouse : io.WantCaptureKeyboard)
+            return 1;
+    }
+
     return CallWindowProcW(g_origWndProc, hwnd, msg, wp, lp);
 }
 
 // ---- helpers ----
 static void wait_for_frame(UINT frameIdx) {
     if (!g_fence || !g_fenceEvent) return;
+    if (frameIdx >= g_frameFenceVals.size()) return;
     UINT64 required = g_frameFenceVals[frameIdx];
     if (g_fence->GetCompletedValue() < required) {
         g_fence->SetEventOnCompletion(required, g_fenceEvent);
@@ -85,6 +88,7 @@ static void wait_for_frame(UINT frameIdx) {
 
 static void flush_gpu() {
     // Stall until all queued work is done; only used during init/shutdown.
+    if (!g_queue || !g_fence || !g_fenceEvent) return;
     g_queue->Signal(g_fence.Get(), ++g_fenceVal);
     g_fence->SetEventOnCompletion(g_fenceVal, g_fenceEvent);
     WaitForSingleObject(g_fenceEvent, INFINITE);
@@ -95,7 +99,7 @@ static void create_rtvs(IDXGISwapChain3* sc) {
     DXGI_SWAP_CHAIN_DESC desc{};
     sc->GetDesc(&desc);
     UINT bufCount = desc.BufferCount;
-    dbg("[rtv] bufCount=%u\n", bufCount);
+    logger::write("[rtv] bufCount=%u\n", bufCount);
 
     g_rtvHeap.Reset();
 
@@ -112,7 +116,7 @@ static void create_rtvs(IDXGISwapChain3* sc) {
 
     for (UINT i = 0; i < bufCount; i++) {
         HRESULT hr = sc->GetBuffer(i, IID_PPV_ARGS(&g_frames[i].rt));
-        dbg("[rtv] GetBuffer[%u] hr=%08lx  rt=%p\n", i, hr, g_frames[i].rt.Get());
+        logger::write("[rtv] GetBuffer[%u] hr=%08lx  rt=%p\n", i, hr, g_frames[i].rt.Get());
         if (FAILED(hr)) return;
         g_device->CreateRenderTargetView(g_frames[i].rt.Get(), nullptr, rtvHandle);
         g_frames[i].rtv   = rtvHandle;
@@ -121,46 +125,50 @@ static void create_rtvs(IDXGISwapChain3* sc) {
         if (!g_frames[i].alloc) {
             hr = g_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT,
                 IID_PPV_ARGS(&g_frames[i].alloc));
-            dbg("[rtv] CreateCommandAllocator[%u] hr=%08lx\n", i, hr);
+            logger::write("[rtv] CreateCommandAllocator[%u] hr=%08lx\n", i, hr);
         }
     }
 }
 
 static void init_imgui(IDXGISwapChain3* sc) {
-    dbg("[imgui] init start\n");
+    logger::write("[imgui] init start\n");
 
     HRESULT hr = g_queue->GetDevice(IID_PPV_ARGS(&g_device));
-    dbg("[imgui] GetDevice hr=%08lx  dev=%p\n", hr, g_device.Get());
+    logger::write("[imgui] GetDevice hr=%08lx  dev=%p\n", hr, g_device.Get());
     if (FAILED(hr) || !g_device) return;
 
     DXGI_SWAP_CHAIN_DESC desc{};
     sc->GetDesc(&desc);
     g_hwnd = desc.OutputWindow;
-    dbg("[imgui] hwnd=%p  fmt=%u  bufs=%u\n", g_hwnd, desc.BufferDesc.Format, desc.BufferCount);
+    logger::write("[imgui] hwnd=%p  fmt=%u  bufs=%u\n", g_hwnd, desc.BufferDesc.Format, desc.BufferCount);
 
     D3D12_DESCRIPTOR_HEAP_DESC srvDesc{};
     srvDesc.Type           = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
     srvDesc.NumDescriptors = 1;
     srvDesc.Flags          = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
     hr = g_device->CreateDescriptorHeap(&srvDesc, IID_PPV_ARGS(&g_srvHeap));
-    dbg("[imgui] CreateDescriptorHeap(SRV) hr=%08lx\n", hr);
+    logger::write("[imgui] CreateDescriptorHeap(SRV) hr=%08lx\n", hr);
     if (FAILED(hr)) return;
 
     create_rtvs(sc);
-    dbg("[imgui] create_rtvs done  frames=%d\n", (int)g_frames.size());
+    logger::write("[imgui] create_rtvs done  frames=%d\n", (int)g_frames.size());
+    if (g_frames.empty() || !g_frames[0].alloc) {
+        logger::write("[imgui] no usable frame contexts, aborting init\n");
+        return;
+    }
 
     hr = g_device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT,
         g_frames[0].alloc.Get(), nullptr, IID_PPV_ARGS(&g_cmdList));
-    dbg("[imgui] CreateCommandList hr=%08lx\n", hr);
+    logger::write("[imgui] CreateCommandList hr=%08lx\n", hr);
     if (FAILED(hr)) return;
     g_cmdList->Close();
 
     hr = g_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&g_fence));
-    dbg("[imgui] CreateFence hr=%08lx\n", hr);
+    logger::write("[imgui] CreateFence hr=%08lx\n", hr);
     if (FAILED(hr)) return;
     g_fenceEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
 
-    dbg("[imgui] ImGui::CreateContext\n");
+    logger::write("[imgui] ImGui::CreateContext\n");
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -168,7 +176,7 @@ static void init_imgui(IDXGISwapChain3* sc) {
     io.IniFilename  = nullptr;
     ImGui::StyleColorsDark();
 
-    dbg("[imgui] ImGui_ImplWin32_Init hwnd=%p\n", g_hwnd);
+    logger::write("[imgui] ImGui_ImplWin32_Init hwnd=%p\n", g_hwnd);
     ImGui_ImplWin32_Init(g_hwnd);
 
     ImGui_ImplDX12_InitInfo dx12Info{};
@@ -181,25 +189,28 @@ static void init_imgui(IDXGISwapChain3* sc) {
     dx12Info.LegacySingleSrvCpuDescriptor = g_srvHeap->GetCPUDescriptorHandleForHeapStart();
     dx12Info.LegacySingleSrvGpuDescriptor = g_srvHeap->GetGPUDescriptorHandleForHeapStart();
     bool dx12ok = ImGui_ImplDX12_Init(&dx12Info);
-    dbg("[imgui] ImGui_ImplDX12_Init returned %d\n", dx12ok);
+    logger::write("[imgui] ImGui_ImplDX12_Init returned %d\n", dx12ok);
     if (!dx12ok) return;
 
-    dbg("[imgui] SetWindowLongPtrW\n");
+    logger::write("[imgui] SetWindowLongPtrW\n");
     g_origWndProc = reinterpret_cast<WNDPROC>(
         SetWindowLongPtrW(g_hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(hooked_wnd_proc))
     );
 
     g_inited = true;
-    dbg("[imgui] init complete\n");
+    logger::write("[imgui] init complete\n");
 }
 
 // ---- ExecuteCommandLists hook — only to capture the game's command queue ----
 static void WINAPI hooked_exec_cmd_lists(ID3D12CommandQueue* self,
                                           UINT count,
                                           ID3D12CommandList* const* lists) {
-    if (!g_queue) {
+    // Only a DIRECT queue can present. Games also submit on COPY/COMPUTE queues,
+    // and capturing one of those would make every later Signal/ExecuteCommandLists
+    // land on the wrong queue.
+    if (!g_queue && self->GetDesc().Type == D3D12_COMMAND_LIST_TYPE_DIRECT) {
         g_queue = self;
-        dbg("[hook] ExecCmdLists fired, queue captured: %p\n", self);
+        logger::write("[hook] ExecCmdLists fired, direct queue captured: %p\n", self);
     }
     oExecCmdLists(self, count, lists);
 }
@@ -220,10 +231,17 @@ static HRESULT WINAPI hooked_resize_buffers(IDXGISwapChain3* sc,
 static int g_presentCount = 0;
 static HRESULT WINAPI hooked_present(IDXGISwapChain3* sc, UINT syncInterval, UINT flags) {
     if (++g_presentCount <= 3)
-        dbg("[hook] Present fired #%d  sc=%p  queue=%p  inited=%d\n",
+        logger::write("[hook] Present fired #%d  sc=%p  queue=%p  inited=%d\n",
             g_presentCount, sc, g_queue, g_inited);
-    if (!g_inited && g_queue)
+    // init_imgui bails out on any failed D3D call. Retrying it every frame would
+    // leak a device/heap per frame, so give it a bounded number of attempts.
+    static int s_initAttempts = 0;
+    if (!g_inited && g_queue && s_initAttempts < 8) {
+        ++s_initAttempts;
         init_imgui(sc);
+        if (!g_inited && s_initAttempts == 8)
+            logger::write("[imgui] init failed 8 times, giving up\n");
+    }
 
     if (!g_inited)
         return oPresent(sc, syncInterval, flags);
@@ -234,18 +252,24 @@ static HRESULT WINAPI hooked_present(IDXGISwapChain3* sc, UINT syncInterval, UIN
     }
 
     UINT frameIdx = sc->GetCurrentBackBufferIndex();
-    auto& frame   = g_frames[frameIdx];
+    // The game can present a swapchain we never built contexts for (a second
+    // window, or a resize we did not see); drawing into g_frames blindly would
+    // read past the end of the vector.
+    if (frameIdx >= g_frames.size() || !g_frames[frameIdx].rt || !g_frames[frameIdx].alloc)
+        return oPresent(sc, syncInterval, flags);
+
+    auto& frame = g_frames[frameIdx];
     if (g_presentCount <= 3)
-        dbg("[render] frameIdx=%u  alloc=%p  rt=%p\n",
+        logger::write("[render] frameIdx=%u  alloc=%p  rt=%p\n",
             frameIdx, frame.alloc.Get(), frame.rt.Get());
 
     wait_for_frame(frameIdx);
 
     HRESULT rhr;
     rhr = frame.alloc->Reset();
-    if (g_presentCount <= 3) dbg("[render] alloc->Reset hr=%08lx\n", rhr);
+    if (g_presentCount <= 3) logger::write("[render] alloc->Reset hr=%08lx\n", rhr);
     rhr = g_cmdList->Reset(frame.alloc.Get(), nullptr);
-    if (g_presentCount <= 3) dbg("[render] cmdList->Reset hr=%08lx\n", rhr);
+    if (g_presentCount <= 3) logger::write("[render] cmdList->Reset hr=%08lx\n", rhr);
 
     D3D12_RESOURCE_BARRIER barrier{};
     barrier.Type                   = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -254,45 +278,45 @@ static HRESULT WINAPI hooked_present(IDXGISwapChain3* sc, UINT syncInterval, UIN
     barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
     barrier.Transition.StateAfter  = D3D12_RESOURCE_STATE_RENDER_TARGET;
     g_cmdList->ResourceBarrier(1, &barrier);
-    if (g_presentCount <= 3) dbg("[render] ResourceBarrier(PRESENT->RT) done\n");
+    if (g_presentCount <= 3) logger::write("[render] ResourceBarrier(PRESENT->RT) done\n");
 
     g_cmdList->OMSetRenderTargets(1, &frame.rtv, FALSE, nullptr);
     g_cmdList->SetDescriptorHeaps(1, g_srvHeap.GetAddressOf());
-    if (g_presentCount <= 3) dbg("[render] SetDescriptorHeaps done\n");
+    if (g_presentCount <= 3) logger::write("[render] SetDescriptorHeaps done\n");
 
     ImGui_ImplDX12_NewFrame();
-    if (g_presentCount <= 3) dbg("[render] DX12_NewFrame done\n");
+    if (g_presentCount <= 3) logger::write("[render] DX12_NewFrame done\n");
     ImGui_ImplWin32_NewFrame();
-    if (g_presentCount <= 3) dbg("[render] Win32_NewFrame done\n");
+    if (g_presentCount <= 3) logger::write("[render] Win32_NewFrame done\n");
     ImGui::NewFrame();
-    if (g_presentCount <= 3) dbg("[render] NewFrame done\n");
+    if (g_presentCount <= 3) logger::write("[render] NewFrame done\n");
 
     if (features::tokens::enabled)
         features::tokens::tick(mem::module_base());
 
     features::menu::render();
-    if (g_presentCount <= 3) dbg("[render] menu::render done\n");
+    if (g_presentCount <= 3) logger::write("[render] menu::render done\n");
 
     ImGui::Render();
-    if (g_presentCount <= 3) dbg("[render] ImGui::Render done\n");
+    if (g_presentCount <= 3) logger::write("[render] ImGui::Render done\n");
     ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), g_cmdList.Get());
-    if (g_presentCount <= 3) dbg("[render] RenderDrawData done\n");
+    if (g_presentCount <= 3) logger::write("[render] RenderDrawData done\n");
 
     barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
     barrier.Transition.StateAfter  = D3D12_RESOURCE_STATE_PRESENT;
     g_cmdList->ResourceBarrier(1, &barrier);
-    if (g_presentCount <= 3) dbg("[render] ResourceBarrier(RT->PRESENT) done\n");
+    if (g_presentCount <= 3) logger::write("[render] ResourceBarrier(RT->PRESENT) done\n");
     rhr = g_cmdList->Close();
-    if (g_presentCount <= 3) dbg("[render] cmdList->Close hr=%08lx\n", rhr);
+    if (g_presentCount <= 3) logger::write("[render] cmdList->Close hr=%08lx\n", rhr);
 
     // Use the trampoline directly so we don't recurse through our own hook
     ID3D12CommandList* cmdLists[] = { g_cmdList.Get() };
     oExecCmdLists(g_queue, 1, cmdLists);
-    if (g_presentCount <= 3) dbg("[render] oExecCmdLists done\n");
+    if (g_presentCount <= 3) logger::write("[render] oExecCmdLists done\n");
 
     g_queue->Signal(g_fence.Get(), ++g_fenceVal);
     g_frameFenceVals[frameIdx] = g_fenceVal;
-    if (g_presentCount <= 3) dbg("[render] Signal done, calling oPresent\n");
+    if (g_presentCount <= 3) logger::write("[render] Signal done, calling oPresent\n");
 
     return oPresent(sc, syncInterval, flags);
 }
@@ -352,18 +376,18 @@ static bool get_vtable_targets(void** outPresent, void** outResize, void** outEx
 bool hook::d3d12::init(const VtableHints* hints) {
     void *presentTarget, *resizeTarget, *execTarget;
     if (hints && hints->present && hints->resize_buffers && hints->exec_cmd_lists) {
-        dbg("[init] using pre-discovered vtable hints\n");
+        logger::write("[init] using pre-discovered vtable hints\n");
         presentTarget = hints->present;
         resizeTarget  = hints->resize_buffers;
         execTarget    = hints->exec_cmd_lists;
     } else {
-        dbg("[init] running in-process vtable discovery\n");
+        logger::write("[init] running in-process vtable discovery\n");
         if (!get_vtable_targets(&presentTarget, &resizeTarget, &execTarget)) {
-            dbg("[init] vtable discovery FAILED\n");
+            logger::write("[init] vtable discovery FAILED\n");
             return false;
         }
     }
-    dbg("[init] present=%p  resize=%p  exec=%p\n", presentTarget, resizeTarget, execTarget);
+    logger::write("[init] present=%p  resize=%p  exec=%p\n", presentTarget, resizeTarget, execTarget);
 
     MH_Initialize();
     game::install_hooks();
@@ -371,7 +395,7 @@ bool hook::d3d12::init(const VtableHints* hints) {
     MH_STATUS s2 = MH_CreateHook(resizeTarget,  reinterpret_cast<void*>(hooked_resize_buffers), reinterpret_cast<void**>(&oResizeBuffers));
     MH_STATUS s3 = MH_CreateHook(execTarget,    reinterpret_cast<void*>(hooked_exec_cmd_lists), reinterpret_cast<void**>(&oExecCmdLists));
     MH_STATUS s4 = MH_EnableHook(MH_ALL_HOOKS);
-    dbg("[init] MH_CreateHook: present=%d resize=%d exec=%d  EnableAll=%d\n", s1, s2, s3, s4);
+    logger::write("[init] MH_CreateHook: present=%d resize=%d exec=%d  EnableAll=%d\n", s1, s2, s3, s4);
     return true;
 }
 
@@ -380,6 +404,11 @@ void hook::d3d12::shutdown() {
     Sleep(100); // let any in-flight hook calls finish
 
     if (g_inited) {
+        // Restore unconditionally: if something subclassed on top of us it loses
+        // its handler, but leaving our WndProc installed while the DLL unloads
+        // would leave the window calling into freed memory.
+        if (reinterpret_cast<WNDPROC>(GetWindowLongPtrW(g_hwnd, GWLP_WNDPROC)) != hooked_wnd_proc)
+            logger::write("[shutdown] WndProc was subclassed after us, restoring anyway\n");
         SetWindowLongPtrW(g_hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(g_origWndProc));
         flush_gpu();
         ImGui_ImplDX12_Shutdown();

@@ -53,16 +53,18 @@ void features::menu::render() {
         }
 
         if (ImGui::BeginTabItem("Race")) {
-            ImGui::Checkbox("Speed hack", &features::speedhack::enabled);
-            if (features::speedhack::enabled) {
-                ImGui::Indent();
-                ImGui::SliderFloat("Multiplier", &features::speedhack::multiplier,
-                                   1.0f, 10.0f, "%.1fx");
-                ImGui::Unindent();
-            }
+            ImGui::Checkbox("Infinite nitro", &features::nitro::enabled);
             ImGui::Separator();
-            ImGui::Checkbox("Infinite nitro",   &features::nitro::enabled);
-            ImGui::Checkbox("Invulnerability",  &features::invuln::enabled);
+
+            // Declared and persisted, but no per-frame implementation is wired up
+            // yet — showing them as live toggles just makes the menu lie.
+            ImGui::TextDisabled("Not implemented yet");
+            ImGui::BeginDisabled();
+            ImGui::Checkbox("Speed hack", &features::speedhack::enabled);
+            ImGui::SliderFloat("Multiplier", &features::speedhack::multiplier,
+                               1.0f, 10.0f, "%.1fx");
+            ImGui::Checkbox("Invulnerability", &features::invuln::enabled);
+            ImGui::EndDisabled();
             ImGui::Separator();
             ImGui::Checkbox("Unlimited tokens", &features::tokens::enabled);
             if (features::tokens::enabled) {
@@ -95,15 +97,14 @@ void features::menu::render() {
             }
             ImGui::Separator();
             {
-                uintptr_t base     = mem::module_base();
-                uintptr_t app_mgr  = mem::read<uintptr_t>(base + offsets::TOKENS_APP_MGR_RVA);
-                uintptr_t prof_mgr = app_mgr  ? mem::read<uintptr_t>(app_mgr  + offsets::TOKENS_PROFILE_MGR_OFF)  : 0;
-                uintptr_t prof_obj = prof_mgr ? mem::read<uintptr_t>(prof_mgr + offsets::TOKENS_PROFILE_OBJ_OFF) : 0;
-                int32_t   tok_val  = prof_obj ? mem::read<int32_t>  (prof_obj + offsets::TOKENS_FIELD_OFF)        : -1;
-                ImGui::Text("app_mgr:  %p", (void*)app_mgr);
-                ImGui::Text("prof_mgr: %p", (void*)prof_mgr);
-                ImGui::Text("prof_obj: %p", (void*)prof_obj);
-                ImGui::Text("tokens:   %d", tok_val);
+                features::tokens::Chain c;
+                bool live = features::tokens::resolve(mem::module_base(), c);
+                ImGui::Text("app_mgr:  %p", (void*)c.app_mgr);
+                ImGui::Text("prof_mgr: %p", (void*)c.profile_mgr);
+                ImGui::Text("prof_obj: %p", (void*)c.profile_obj);
+                if (live) ImGui::Text("tokens:   %d",
+                    mem::read<int32_t>(c.profile_obj + offsets::TOKENS_FIELD_OFF));
+                else      ImGui::TextDisabled("tokens:   chain not resolved");
             }
             ImGui::EndTabItem();
         }

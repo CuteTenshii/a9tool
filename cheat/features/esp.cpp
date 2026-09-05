@@ -25,10 +25,19 @@ void features::esp::render() {
     dl->AddRect(ImVec2(px, py), ImVec2(px + PANEL_SIZE, py + PANEL_SIZE),
                 IM_COL32(100, 100, 100, 200));
 
-    // Compute world bounding box for dynamic minimap scale
-    float minX = game::g_racers[0].pos.x, maxX = minX;
-    float minZ = game::g_racers[0].pos.z, maxZ = minZ;
-    for (int i = 1; i < game::g_racer_count; i++) {
+    // Compute world bounding box for dynamic minimap scale.
+    // Seeded from the first *valid* racer — racer 0 can be stale between races,
+    // and using its position then squashes every marker into one corner.
+    const int count = game::g_racer_count < game::MAX_RACERS
+                        ? game::g_racer_count : game::MAX_RACERS;
+    int first = -1;
+    for (int i = 0; i < count; i++)
+        if (game::g_racers[i].valid) { first = i; break; }
+    if (first < 0) return;
+
+    float minX = game::g_racers[first].pos.x, maxX = minX;
+    float minZ = game::g_racers[first].pos.z, maxZ = minZ;
+    for (int i = first + 1; i < count; i++) {
         if (!game::g_racers[i].valid) continue;
         float wx = game::g_racers[i].pos.x;
         float wz = game::g_racers[i].pos.z;
@@ -46,7 +55,7 @@ void features::esp::render() {
     float centerX = (minX + maxX) * 0.5f;
     float centerZ = (minZ + maxZ) * 0.5f;
 
-    for (int i = 0; i < game::g_racer_count; i++) {
+    for (int i = 0; i < count; i++) {
         if (!game::g_racers[i].valid) continue;
 
         float sx = px + PANEL_SIZE * 0.5f + (game::g_racers[i].pos.x - centerX) * scale;
