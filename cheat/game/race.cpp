@@ -191,7 +191,24 @@ static void nitro_hold_full(void* race, void* racer, void* ent) {
 }
 
 static void* hk_race_update(void* a1, void* a2, void* a3) {
+    // Speed hack: arg2 is a float* delta time. Scaling it before the original runs
+    // advances the whole simulation faster; the caller owns that float, so put the
+    // real value back before returning.
+    float saved_dt = 0.0f;
+    bool  scaled   = false;
+    if (features::speedhack::enabled && is_valid_ptr(a2)) {
+        float* dt = static_cast<float*>(a2);
+        float  scaled_dt = features::speedhack::scale_delta(*dt);
+        if (scaled_dt != *dt) {
+            saved_dt = *dt;
+            *dt      = scaled_dt;
+            scaled   = true;
+        }
+    }
+
     void* result = o_race_update(a1, a2, a3);
+
+    if (scaled) *static_cast<float*>(a2) = saved_dt;
 
     if (!is_valid_ptr(a1)) { game::g_racer_count = 0; return result; }
 
@@ -227,9 +244,10 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
         memcpy(&snap.nitroNorm, eb + offsets::RS_NITRO_NORM, sizeof(float));
         snap.valid = true;
 
-        if (!features::nitro::enabled) continue;
+        // Everything below acts on the local player only, so skip the lookup
+        // entirely when no per-racer feature is on.
+        if (!features::nitro::enabled && !features::invuln::enabled) continue;
 
-        // Infinite nitro — local player only
         void* pA = *reinterpret_cast<void**>(rb + offsets::RACER_PA);
         if (!is_valid_ptr(pA)) continue;
         uint32_t pidx = *reinterpret_cast<uint32_t*>(
@@ -237,11 +255,16 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
 
         static bool s_pidx_logged = false;
         if (!s_pidx_logged) {
-            logger::write("[nitro] racer[%d] pA=%p pidx=%u\n", idx, pA, pidx);
+            logger::write("[race] racer[%d] pA=%p pidx=%u\n", idx, pA, pidx);
             if (pidx == offsets::PA_PLAYER_IDX_LOCAL) s_pidx_logged = true;
         }
 
-        if (pidx == offsets::PA_PLAYER_IDX_LOCAL)
+        if (pidx != offsets::PA_PLAYER_IDX_LOCAL) continue;
+
+        if (features::invuln::enabled)
+            features::invuln::apply(reinterpret_cast<uintptr_t>(ent));
+
+        if (features::nitro::enabled)
             nitro_hold_full(a1, racer, ent);
     }
     game::g_racer_count = idx;

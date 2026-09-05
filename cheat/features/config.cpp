@@ -95,8 +95,10 @@ void features::config::load() {
     logger::write("[config] load: read %d keys\n", count);
 
     // Clamp anything a hand-edited file could have put out of range.
-    if (features::speedhack::multiplier < 1.0f)  features::speedhack::multiplier = 1.0f;
-    if (features::speedhack::multiplier > 10.0f) features::speedhack::multiplier = 10.0f;
+    if (features::speedhack::multiplier < features::speedhack::MIN_MULTIPLIER)
+        features::speedhack::multiplier = features::speedhack::MIN_MULTIPLIER;
+    if (features::speedhack::multiplier > features::speedhack::MAX_MULTIPLIER)
+        features::speedhack::multiplier = features::speedhack::MAX_MULTIPLIER;
     if (features::tokens::fixed_value < 0)       features::tokens::fixed_value   = 0;
 }
 

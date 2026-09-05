@@ -53,18 +53,20 @@ void features::menu::render() {
         }
 
         if (ImGui::BeginTabItem("Race")) {
-            ImGui::Checkbox("Infinite nitro", &features::nitro::enabled);
-            ImGui::Separator();
-
-            // Declared and persisted, but no per-frame implementation is wired up
-            // yet — showing them as live toggles just makes the menu lie.
-            ImGui::TextDisabled("Not implemented yet");
-            ImGui::BeginDisabled();
             ImGui::Checkbox("Speed hack", &features::speedhack::enabled);
-            ImGui::SliderFloat("Multiplier", &features::speedhack::multiplier,
-                               1.0f, 10.0f, "%.1fx");
+            ImGui::SetItemTooltip("Scales the delta time Race::Update runs on, so the\n"
+                                  "whole race simulation advances faster.");
+            if (features::speedhack::enabled) {
+                ImGui::Indent();
+                ImGui::SliderFloat("Multiplier", &features::speedhack::multiplier,
+                                   features::speedhack::MIN_MULTIPLIER,
+                                   features::speedhack::MAX_MULTIPLIER, "%.1fx");
+                ImGui::Unindent();
+            }
+            ImGui::Separator();
+            ImGui::Checkbox("Infinite nitro",  &features::nitro::enabled);
             ImGui::Checkbox("Invulnerability", &features::invuln::enabled);
-            ImGui::EndDisabled();
+            ImGui::SetItemTooltip("Rewrites the local player isInvulnerable flag every frame.");
             ImGui::Separator();
             ImGui::Checkbox("Unlimited tokens", &features::tokens::enabled);
             if (features::tokens::enabled) {
