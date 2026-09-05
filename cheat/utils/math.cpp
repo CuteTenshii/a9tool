@@ -4,12 +4,14 @@
 bool math::world_to_screen(const Vec3& world,
                             const float* m,
                             int vw, int vh,
-                            Vec2& out) {
+                            Vec2& out,
+                            float* depth_out) {
     // Row-major VP: clip = worldPos * M
     float clipX = m[0]*world.x + m[4]*world.y + m[8] *world.z + m[12];
     float clipY = m[1]*world.x + m[5]*world.y + m[9] *world.z + m[13];
     float clipW = m[3]*world.x + m[7]*world.y + m[11]*world.z + m[15];
 
+    if (depth_out) *depth_out = clipW;
     if (clipW <= 0.001f) return false;
 
     float ndcX = clipX / clipW;

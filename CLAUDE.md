@@ -30,14 +30,17 @@ Outputs: `build/cheat/a9cheat.dll`, `build/injector/a9inject.exe`
 | `game/race.cpp` | `Race::Update` + `Race::Setup` trampolines; per-frame feature dispatch |
 | `features/features.h` | All feature namespace declarations (`speedhack`, `nitro`, `invuln`, `tokens`) |
 | `features/<name>.cpp` | One feature each: state definitions + implementation |
-| `features/esp.cpp` | World-to-screen projection, minimap overlay |
+| `features/esp.cpp` | Minimap panel + world-space boxes (needs `features/camera`) |
+| `features/camera.cpp` | Background search for the view-projection matrix; verified against moving racers |
 | `features/tokens.cpp` | Token override — pointer chain resolve (`tokens::resolve`) + write each frame |
 | `features/config.cpp` | Table-driven ini load/save next to the DLL |
 | `features/menu.cpp` | ImGui window; INSERT = toggle, END = unload |
 | `utils/log.cpp` | `logger::write()` — the only logging path; printf-formatted, thread-safe |
 | `utils/memory.cpp` | `pattern_scan`, `rip_relative`, `read<T>`, `write<T>`, `read_chain` |
 | `utils/math.cpp` | `world_to_screen()`, `distance()` |
-| `utils/crash.cpp` | VEH handler: exception + register dump + stack walk into the log |
+| `utils/crash.cpp` | VEH handler: exception + register dump + stack walk + one minidump |
+| `utils/unwind.cpp` | Registers `.pdata` with `RtlAddFunctionTable` for the manual-mapped image |
+| `utils/hookguard.h` | Refcount of threads inside hook bodies; shutdown drains it before unload |
 | `utils/comptr.h` | Minimal COM smart pointer (no WRL dependency) |
 
 ### D3D12 hook strategy
@@ -45,11 +48,13 @@ Outputs: `build/cheat/a9cheat.dll`, `build/injector/a9inject.exe`
 1. Throwaway device + swapchain at startup to extract vtable pointers.
 2. MinHook patches three vtable slots: `Present` [8], `ResizeBuffers` [13], `ExecuteCommandLists` [10].
 3. ImGui renders onto game back buffers via per-frame command allocators + CPU/GPU fence sync.
-4. WndProc subclassed for keyboard input.
+4. WndProc subclassed for keyboard input; input is swallowed while the menu has focus.
 
 ### `injector/`
 
-`main.cpp` — `CreateRemoteThread` + `LoadLibraryW`. Built with `-municode`.
+`main.cpp` — manual PE mapper (sections, relocations, imports, shellcode call into
+`DllMainCRTStartup`), plus injector-side D3D12 vtable pre-discovery passed to `DllMain`
+through `lpvReserved`. Built with `-municode`.
 
 ### `vendor/`
 
@@ -100,3 +105,6 @@ MCP tools are available when the `.bndb` is open in a Claude Code session.
 - **Speed hack = delta-time scaling:** there is no single car-speed field. `hk_race_update` scales `*(float*)arg2` before calling the trampoline and restores the caller's value afterwards, so the whole simulation advances faster. `scale_delta()` passes dt through untouched unless it looks like a real frame time (`0 < dt < 1`) and caps the scaled step at 0.5 s.
 - **Invulnerability:** the flag at `entity + RS_IS_INVULNERABLE` is cleared by the game when the grace period ends, so it is rewritten every frame for the local player.
 - **Reactive UI:** The game's HUD reads values through an observable/subscription layer. Direct memory writes update what game logic reads but won't refresh the displayed number until the next server-pushed observable notification.
+- **Game build guard:** every RVA is build-specific. On attach the DLL logs `[build] ... SizeOfImage=... TimeDateStamp=...`; paste those into `EXPECTED_*` in `offsets.h` and a wrong build skips the race hooks instead of patching random code. Hook targets are also checked to land in an executable section, and `RACE_*_PATTERN` (AOB, empty by default) takes precedence over the RVA when filled in.
+- **VP matrix is searched, not hardcoded:** `features/camera.cpp` scans memory for a `float[16]` that projects the known racer positions on screen, then re-verifies it across frames before trusting it. Reads go through `ReadProcessMemory` on our own process so a page freed mid-scan fails the read instead of faulting.
+- **Unload safety:** every hook body opens with `hookguard::Scope`; `hook::d3d12::shutdown()` drains that count after `MH_DisableHook`. When manual-mapped, `FreeLibrary` cannot unmap the image, so it stays resident but inert.

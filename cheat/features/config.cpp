@@ -30,6 +30,8 @@ const Entry kEntries[] = {
     { "tokens_enabled",       Kind::Bool,  &features::tokens::enabled        },
     { "tokens_fixed_value",   Kind::Int,   &features::tokens::fixed_value    },
     { "esp_enabled",          Kind::Bool,  &features::esp::enabled           },
+    { "esp_world_enabled",    Kind::Bool,  &features::esp::world_enabled     },
+    { "esp_show_distance",    Kind::Bool,  &features::esp::show_distance     },
     { "show_fps",             Kind::Bool,  &features::menu::show_fps         },
 };
 
@@ -100,6 +102,29 @@ void features::config::load() {
     if (features::speedhack::multiplier > features::speedhack::MAX_MULTIPLIER)
         features::speedhack::multiplier = features::speedhack::MAX_MULTIPLIER;
     if (features::tokens::fixed_value < 0)       features::tokens::fixed_value   = 0;
+}
+
+namespace {
+    volatile LONG s_dirty     = 0;
+    ULONGLONG     s_last_save = 0;
+    constexpr ULONGLONG kSaveIntervalMs = 3000;
+}
+
+void features::config::mark_dirty() {
+    InterlockedExchange(&s_dirty, 1);
+}
+
+void features::config::flush_if_dirty() {
+    if (!InterlockedCompareExchange(&s_dirty, 0, 0)) return;
+
+    ULONGLONG now = GetTickCount64();
+    if (s_last_save && now - s_last_save < kSaveIntervalMs) return;
+
+    // Clear first: a change made while we are writing should re-arm the flag
+    // rather than be swallowed by this save.
+    InterlockedExchange(&s_dirty, 0);
+    s_last_save = now;
+    save();
 }
 
 void features::config::save() {

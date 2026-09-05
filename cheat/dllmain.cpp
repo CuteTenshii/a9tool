@@ -1,9 +1,11 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "hooks/d3d12_hook.h"
+#include "features/camera.h"
 #include "features/config.h"
 #include "utils/crash.h"
 #include "utils/log.h"
+#include "utils/unwind.h"
 
 HINSTANCE                       g_hInst = nullptr;
 static hook::d3d12::VtableHints g_hints{};
@@ -21,15 +23,20 @@ static DWORD WINAPI main_thread(LPVOID param) {
         Sleep(50);
 
     logger::write("[thread] END pressed, shutting down\n");
+    features::camera::stop_scan();
     features::config::save();
 
     // Order matters: unhook first so no game thread can still be inside our code,
     // then drop the crash handler, and only close the log once nothing can log.
     hook::d3d12::shutdown();
     crash::uninstall();
+    unwind::unregister();
     logger::write("[thread] shutdown complete\n");
     logger::shutdown();
 
+    // Note: when a9inject manual-mapped us, g_hInst is not a loader module handle,
+    // so FreeLibrary silently fails and the image stays resident — hooks are gone
+    // and the thread exits, but the memory is not reclaimed until the game does.
     FreeLibraryAndExitThread(g_hInst, 0);
     return 0;
 }
@@ -41,6 +48,11 @@ BOOL WINAPI DllMain(HINSTANCE hInst, DWORD reason, LPVOID reserved) {
 
         logger::init("a9cheat_debug.txt");
         logger::write("[dllmain] attached\n");
+
+        // A manual-mapped image is not in the loader list, so nothing has told the
+        // OS unwinder where our .pdata is. Do that before anything can throw or fault.
+        unwind::register_image(hInst);
+
         crash::install();
         logger::write("[dllmain] crash handler installed\n");
 

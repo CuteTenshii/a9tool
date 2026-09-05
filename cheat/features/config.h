@@ -3,4 +3,12 @@
 namespace features::config {
     void load();
     void save();
+
+    // Menu widgets call this when the user changes something. The settings then
+    // get written by the next throttled flush, so a game crash no longer loses
+    // everything the user set up this session (save() alone only ran on unload).
+    void mark_dirty();
+
+    // Called once per rendered frame; writes at most once every few seconds.
+    void flush_if_dirty();
 }

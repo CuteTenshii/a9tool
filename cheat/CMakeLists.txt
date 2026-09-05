@@ -3,6 +3,7 @@ add_library(cheat SHARED
     hooks/d3d12_hook.cpp
     game/race.cpp
     features/esp.cpp
+    features/camera.cpp
     features/speedhack.cpp
     features/nitro.cpp
     features/invuln.cpp
@@ -10,6 +11,7 @@ add_library(cheat SHARED
     features/menu.cpp
     features/config.cpp
     utils/log.cpp
+    utils/unwind.cpp
     utils/memory.cpp
     utils/math.cpp
     utils/crash.cpp

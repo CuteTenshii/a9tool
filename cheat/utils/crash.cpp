@@ -40,6 +40,42 @@ static void addr_to_module(uintptr_t addr, char* out, size_t outLen, uintptr_t* 
     *outOffset = addr - reinterpret_cast<uintptr_t>(hmod);
 }
 
+// Writes one minidump per session next to the log. A text stack walk needs the
+// unwinder to cooperate; a dump can be opened later in a debugger with the real
+// registers, stack and loaded module list, which is the difference between
+// guessing at a fault and actually finding it.
+static void write_minidump(EXCEPTION_POINTERS* ep) {
+    static LONG s_written = 0;
+    if (InterlockedCompareExchange(&s_written, 1, 0) != 0) return;
+
+    char path[MAX_PATH];
+    DWORD len = GetTempPathA(MAX_PATH, path);
+    if (len == 0 || len >= MAX_PATH - 48) len = 0;
+    wsprintfA(path + len, "a9cheat_crash_%lu.dmp", GetCurrentProcessId());
+
+    HANDLE f = CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ, nullptr,
+                           CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) {
+        logger::write("[crash]   minidump: CreateFile failed (%lu)\n", GetLastError());
+        return;
+    }
+
+    MINIDUMP_EXCEPTION_INFORMATION mei{};
+    mei.ThreadId          = GetCurrentThreadId();
+    mei.ExceptionPointers = ep;
+    mei.ClientPointers    = FALSE;
+
+    auto type = static_cast<MINIDUMP_TYPE>(MiniDumpWithThreadInfo |
+                                           MiniDumpWithIndirectlyReferencedMemory |
+                                           MiniDumpWithUnloadedModules);
+
+    BOOL ok = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(),
+                                f, type, &mei, nullptr, nullptr);
+    CloseHandle(f);
+    logger::write(ok ? "[crash]   minidump written: %s\n"
+                     : "[crash]   minidump FAILED: %s\n", path);
+}
+
 static PVOID            g_veh_handle = nullptr;
 static CRITICAL_SECTION g_walk_lock;
 static bool             g_walk_lock_ready = false;
@@ -126,6 +162,8 @@ static LONG WINAPI veh_crash_handler(EXCEPTION_POINTERS* ep) {
                       i, modName, static_cast<unsigned long long>(offset));
     }
     logger::write("[crash] *** end of trace ***\n\n");
+
+    write_minidump(ep);
 
     if (g_walk_lock_ready) LeaveCriticalSection(&g_walk_lock);
     InterlockedExchange(&g_in_handler, 0);

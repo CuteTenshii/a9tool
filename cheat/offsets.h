@@ -3,6 +3,23 @@
 
 namespace offsets {
 
+    // ---- Game build guard ----
+    // Every address below is a hardcoded RVA for one specific build. Against any
+    // other build they point into unrelated code, and hooking them kills the game
+    // with no useful clue why. On startup the DLL logs the running image's
+    // SizeOfImage and TimeDateStamp as a "[build]" line; paste them here and a
+    // mismatch will refuse to install the game hooks instead of crashing.
+    // Leave at 0 to skip the check (the executable-section check still runs).
+    constexpr uint32_t EXPECTED_SIZE_OF_IMAGE = 0;
+    constexpr uint32_t EXPECTED_TIMESTAMP     = 0;
+
+    // Optional AOB signatures, IDA style ("48 89 5C 24 ? 55 56"), used in
+    // preference to the RVA when non-empty so the tool survives a game patch.
+    // Derive them in Binary Ninja from the bytes at the function entry, keeping
+    // wildcards over anything relocated or version-specific.
+    constexpr const char* RACE_UPDATE_PATTERN = "";
+    constexpr const char* RACE_SETUP_PATTERN  = "";
+
     // ---- RVAs (relative to GetModuleHandleA(nullptr)) ----
     // sub_1448c7c80: called once after Race construction
     // arg1 = race_object + 0x4c0  →  race_object = arg1 - 0x4c0

@@ -9,13 +9,22 @@ constexpr int MAX_RACERS = 12;
 struct RacerSnapshot {
     Vec3  pos;
     Vec3  velocity;
-    float nitroNorm;  // 0..1
+    Vec3  angVelocity;
+    float nitroNorm;   // 0..1
+    float throttle;
+    float steering;
+    bool  nitroActive;
+    bool  isLocal;
     bool  valid;
 };
 
 extern RacerSnapshot g_racers[MAX_RACERS];
 extern int           g_racer_count;
 extern void*         g_race;
+
+// Why the race hooks are or are not live — shown in the menu's Debug tab.
+extern const char*   g_hook_status;
+extern bool          g_hooks_live;
 
 void install_hooks();
 

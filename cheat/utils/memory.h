@@ -8,6 +8,18 @@ namespace mem {
 
     uintptr_t module_base(const char* module_name = nullptr);
 
+    // PE identity of a loaded image, used to tell one game build from another.
+    struct ImageInfo {
+        uint32_t size_of_image = 0;
+        uint32_t timestamp     = 0;  // IMAGE_FILE_HEADER::TimeDateStamp
+    };
+    bool image_info(uintptr_t base, ImageInfo& out);
+
+    // True when addr falls inside a section of the image marked executable.
+    // An RVA taken from a different build usually lands outside .text, which is
+    // the cheapest way to catch a version mismatch before patching anything.
+    bool is_executable_address(uintptr_t base, uintptr_t addr);
+
     // IDA-style pattern scan: pattern = "48 8B 05 ? ? ? ? 48"
     uintptr_t pattern_scan(uintptr_t base, size_t size, const char* pattern);
     uintptr_t pattern_scan_module(const char* module, const char* pattern);

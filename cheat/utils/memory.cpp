@@ -9,6 +9,15 @@ uintptr_t mem::module_base(const char* module_name) {
 
 namespace {
 
+IMAGE_NT_HEADERS64* nt_headers(uintptr_t base) {
+    if (!base) return nullptr;
+    auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return nullptr;
+    auto* nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE) return nullptr;
+    return nt;
+}
+
 int hex_digit(char c) {
     if (c >= '0' && c <= '9') return c - '0';
     if (c >= 'a' && c <= 'f') return c - 'a' + 10;
@@ -63,6 +72,28 @@ uintptr_t mem::pattern_scan_module(const char* module, const char* pattern) {
     if (!hMod) return 0;
     if (!GetModuleInformation(GetCurrentProcess(), hMod, &info, sizeof(info))) return 0;
     return pattern_scan(reinterpret_cast<uintptr_t>(info.lpBaseOfDll), info.SizeOfImage, pattern);
+}
+
+bool mem::image_info(uintptr_t base, ImageInfo& out) {
+    IMAGE_NT_HEADERS64* nt = nt_headers(base);
+    if (!nt) return false;
+    out.size_of_image = nt->OptionalHeader.SizeOfImage;
+    out.timestamp     = nt->FileHeader.TimeDateStamp;
+    return true;
+}
+
+bool mem::is_executable_address(uintptr_t base, uintptr_t addr) {
+    IMAGE_NT_HEADERS64* nt = nt_headers(base);
+    if (!nt || addr < base) return false;
+
+    uintptr_t rva = addr - base;
+    IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
+    for (WORD i = 0; i < nt->FileHeader.NumberOfSections; i++, sec++) {
+        DWORD size = sec->Misc.VirtualSize ? sec->Misc.VirtualSize : sec->SizeOfRawData;
+        if (rva >= sec->VirtualAddress && rva < sec->VirtualAddress + size)
+            return (sec->Characteristics & IMAGE_SCN_MEM_EXECUTE) != 0;
+    }
+    return false;
 }
 
 uintptr_t mem::rip_relative(uintptr_t addr, int instr_offset, int instr_len) {

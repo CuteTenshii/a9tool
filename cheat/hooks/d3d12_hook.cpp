@@ -5,6 +5,7 @@
 #include "../game/race.h"
 #include "../utils/memory.h"
 #include "../utils/log.h"
+#include "../utils/hookguard.h"
 
 #include <windows.h>
 #include <d3d12.h>
@@ -205,6 +206,7 @@ static void init_imgui(IDXGISwapChain3* sc) {
 static void WINAPI hooked_exec_cmd_lists(ID3D12CommandQueue* self,
                                           UINT count,
                                           ID3D12CommandList* const* lists) {
+    hookguard::Scope guard;
     // Only a DIRECT queue can present. Games also submit on COPY/COMPUTE queues,
     // and capturing one of those would make every later Signal/ExecuteCommandLists
     // land on the wrong queue.
@@ -219,6 +221,7 @@ static void WINAPI hooked_exec_cmd_lists(ID3D12CommandQueue* self,
 static HRESULT WINAPI hooked_resize_buffers(IDXGISwapChain3* sc,
                                              UINT bufCount, UINT w, UINT h,
                                              DXGI_FORMAT fmt, UINT flags) {
+    hookguard::Scope guard;
     if (g_inited) {
         for (auto& f : g_frames) f.rt.Reset();
         flush_gpu();
@@ -230,6 +233,7 @@ static HRESULT WINAPI hooked_resize_buffers(IDXGISwapChain3* sc,
 // ---- Present hook ----
 static int g_presentCount = 0;
 static HRESULT WINAPI hooked_present(IDXGISwapChain3* sc, UINT syncInterval, UINT flags) {
+    hookguard::Scope guard;
     if (++g_presentCount <= 3)
         logger::write("[hook] Present fired #%d  sc=%p  queue=%p  inited=%d\n",
             g_presentCount, sc, g_queue, g_inited);
@@ -401,7 +405,11 @@ bool hook::d3d12::init(const VtableHints* hints) {
 
 void hook::d3d12::shutdown() {
     MH_DisableHook(MH_ALL_HOOKS);
-    Sleep(100); // let any in-flight hook calls finish
+
+    // MinHook relocates threads parked in a trampoline, but a thread already
+    // running one of our hook bodies has to be waited out before this DLL can go.
+    if (!hookguard::drain(2000))
+        logger::write("[shutdown] WARNING: hook bodies still active after 2s\n");
 
     if (g_inited) {
         // Restore unconditionally: if something subclassed on top of us it loses

@@ -2,6 +2,7 @@
 #include "../offsets.h"
 #include "../utils/memory.h"
 #include "../utils/log.h"
+#include "../utils/hookguard.h"
 #include "../features/features.h"
 #include <MinHook.h>
 #include <windows.h>
@@ -13,6 +14,8 @@ namespace game {
 RacerSnapshot g_racers[MAX_RACERS]{};
 int           g_racer_count = 0;
 void*         g_race        = nullptr;
+const char*   g_hook_status = "not installed yet";
+bool          g_hooks_live  = false;
 
 } // namespace game
 
@@ -191,6 +194,8 @@ static void nitro_hold_full(void* race, void* racer, void* ent) {
 }
 
 static void* hk_race_update(void* a1, void* a2, void* a3) {
+    hookguard::Scope guard;
+
     // Speed hack: arg2 is a float* delta time. Scaling it before the original runs
     // advances the whole simulation faster; the caller owns that float, so put the
     // real value back before returning.
@@ -237,29 +242,35 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
         if (!is_valid_ptr(ent)) continue;
         auto* eb = static_cast<uint8_t*>(ent);
 
-        // ESP snapshot
+        // ESP / telemetry snapshot
         game::RacerSnapshot& snap = game::g_racers[idx];
-        memcpy(&snap.pos,       eb + offsets::RS_POSITION,   sizeof(Vec3));
-        memcpy(&snap.velocity,  eb + offsets::RS_VELOCITY,   sizeof(Vec3));
-        memcpy(&snap.nitroNorm, eb + offsets::RS_NITRO_NORM, sizeof(float));
-        snap.valid = true;
+        memcpy(&snap.pos,         eb + offsets::RS_POSITION,       sizeof(Vec3));
+        memcpy(&snap.velocity,    eb + offsets::RS_VELOCITY,       sizeof(Vec3));
+        memcpy(&snap.angVelocity, eb + offsets::RS_ANG_VELOCITY,   sizeof(Vec3));
+        memcpy(&snap.nitroNorm,   eb + offsets::RS_NITRO_NORM,     sizeof(float));
+        memcpy(&snap.throttle,    eb + offsets::RS_INPUT_THROTTLE, sizeof(float));
+        memcpy(&snap.steering,    eb + offsets::RS_INPUT_STEERING, sizeof(float));
+        snap.nitroActive = false;
+        snap.isLocal     = false;
+        snap.valid       = true;
 
-        // Everything below acts on the local player only, so skip the lookup
-        // entirely when no per-racer feature is on.
-        if (!features::nitro::enabled && !features::invuln::enabled) continue;
+        void* pB = *reinterpret_cast<void**>(rb + offsets::RACER_PB);
+        if (is_valid_ptr(pB))
+            snap.nitroActive = *(static_cast<uint8_t*>(pB) + offsets::PB_NITRO_ACTIVE) != 0;
 
         void* pA = *reinterpret_cast<void**>(rb + offsets::RACER_PA);
         if (!is_valid_ptr(pA)) continue;
         uint32_t pidx = *reinterpret_cast<uint32_t*>(
             static_cast<uint8_t*>(pA) + offsets::PA_PLAYER_IDX);
+        snap.isLocal = (pidx == offsets::PA_PLAYER_IDX_LOCAL);
 
         static bool s_pidx_logged = false;
         if (!s_pidx_logged) {
             logger::write("[race] racer[%d] pA=%p pidx=%u\n", idx, pA, pidx);
-            if (pidx == offsets::PA_PLAYER_IDX_LOCAL) s_pidx_logged = true;
+            if (snap.isLocal) s_pidx_logged = true;
         }
 
-        if (pidx != offsets::PA_PLAYER_IDX_LOCAL) continue;
+        if (!snap.isLocal) continue;
 
         if (features::invuln::enabled)
             features::invuln::apply(reinterpret_cast<uintptr_t>(ent));
@@ -273,17 +284,60 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
 }
 
 static void* hk_race_setup(void* a1, void* a2) {
+    hookguard::Scope guard;
     game::g_race = static_cast<uint8_t*>(a1) - 0x4c0;
     logger::write("[race] hk_race_setup fired: a1=%p  g_race=%p\n", a1, game::g_race);
     return o_race_setup(a1, a2);
 }
 
+// Resolves one hook target, preferring an AOB signature over the hardcoded RVA so
+// the tool can survive a game patch. Returns 0 when the address is unusable.
+static void* resolve_target(const char* name, uintptr_t rva, const char* pattern) {
+    uintptr_t addr = 0;
+
+    if (pattern && pattern[0]) {
+        addr = mem::pattern_scan_module(nullptr, pattern);
+        if (addr) logger::write("[race] %s found by pattern at +0x%llx (RVA says +0x%llx)\n",
+                                name, (unsigned long long)(addr - s_base), (unsigned long long)rva);
+        else      logger::write("[race] %s pattern did not match, falling back to the RVA\n", name);
+    }
+    if (!addr) addr = s_base + rva;
+
+    if (!mem::is_executable_address(s_base, addr)) {
+        logger::write("[race] %s target %p is not in an executable section - refusing to hook\n",
+                      name, reinterpret_cast<void*>(addr));
+        return nullptr;
+    }
+    return reinterpret_cast<void*>(addr);
+}
+
 void game::install_hooks() {
     s_base = mem::module_base();
-    void* update_target = reinterpret_cast<void*>(s_base + offsets::RACE_UPDATE_RVA);
-    void* setup_target  = reinterpret_cast<void*>(s_base + offsets::RACE_SETUP_RVA);
-    logger::write("[race] module_base=%p  update_target=%p  setup_target=%p\n",
-                  reinterpret_cast<void*>(s_base), update_target, setup_target);
+
+    mem::ImageInfo img{};
+    if (mem::image_info(s_base, img)) {
+        // Paste these two numbers into offsets.h to turn the version guard on.
+        logger::write("[build] base=%p  SizeOfImage=0x%08x  TimeDateStamp=0x%08x\n",
+                      reinterpret_cast<void*>(s_base), img.size_of_image, img.timestamp);
+    }
+
+    if ((offsets::EXPECTED_SIZE_OF_IMAGE && img.size_of_image != offsets::EXPECTED_SIZE_OF_IMAGE) ||
+        (offsets::EXPECTED_TIMESTAMP     && img.timestamp     != offsets::EXPECTED_TIMESTAMP)) {
+        logger::write("[build] MISMATCH - expected SizeOfImage=0x%08x TimeDateStamp=0x%08x. "
+                      "Race hooks disabled; the offsets are for a different build.\n",
+                      offsets::EXPECTED_SIZE_OF_IMAGE, offsets::EXPECTED_TIMESTAMP);
+        game::g_hook_status = "game build mismatch - race hooks disabled";
+        return;
+    }
+
+    void* update_target = resolve_target("Race::Update", offsets::RACE_UPDATE_RVA,
+                                         offsets::RACE_UPDATE_PATTERN);
+    void* setup_target  = resolve_target("Race::Setup",  offsets::RACE_SETUP_RVA,
+                                         offsets::RACE_SETUP_PATTERN);
+    if (!update_target || !setup_target) {
+        game::g_hook_status = "hook target outside .text - race hooks disabled";
+        return;
+    }
 
     MH_STATUS s1 = MH_CreateHook(update_target,
         reinterpret_cast<void*>(hk_race_update),
@@ -292,4 +346,11 @@ void game::install_hooks() {
         reinterpret_cast<void*>(hk_race_setup),
         reinterpret_cast<void**>(&o_race_setup));
     logger::write("[race] MH_CreateHook race_update=%d  race_setup=%d\n", s1, s2);
+
+    if (s1 == MH_OK && s2 == MH_OK) {
+        game::g_hooks_live  = true;
+        game::g_hook_status = "installed";
+    } else {
+        game::g_hook_status = "MH_CreateHook failed";
+    }
 }
