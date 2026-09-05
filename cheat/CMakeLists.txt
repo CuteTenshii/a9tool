@@ -2,6 +2,7 @@ add_library(cheat SHARED
     dllmain.cpp
     hooks/d3d12_hook.cpp
     game/race.cpp
+    game/racer_state.cpp
     features/esp.cpp
     features/camera.cpp
     features/speedhack.cpp

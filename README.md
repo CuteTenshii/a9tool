@@ -216,6 +216,21 @@ racers visible to judge a candidate.
 
 ---
 
+## Locating RacerState
+
+Position, velocity, throttle, nitro and the invulnerability flag all live in a `RacerState`
+struct. Its layout is confirmed from the game's own state serialiser, which pairs each
+field name with its offset — but the object the racer list hands you is a car object with
+a vtable, not that struct.
+
+So the struct is found rather than assumed: `game::racer_state` fingerprints candidates
+(seventeen consecutive bools at `+0x08..+0x18`, a normalised quaternion, throttle and
+steering inside `[-1,1]`) across the entity and the racer, both directly and one pointer
+deep. The Debug tab shows where it landed. When nothing matches, the features that depend
+on it stand down instead of writing into whatever happens to be there.
+
+---
+
 ## Reactive UI limitation
 
 The game drives its HUD through an observable/subscription layer. Writing a struct field

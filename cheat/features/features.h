@@ -26,9 +26,9 @@ namespace nitro {
 
 namespace invuln {
     extern bool enabled;
-    // Holds the local player's isInvulnerable flag set. `entity` is the racer
-    // entity (RacerState) pointer, not the racer itself.
-    void apply(uintptr_t entity);
+    // Holds the local player's isInvulnerable flag set. `state` is a located
+    // RacerState (see game::racer_state), not the racer or its entity.
+    void apply(uintptr_t state);
 }
 
 namespace tokens {

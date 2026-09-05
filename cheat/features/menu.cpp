@@ -4,6 +4,7 @@
 #include "esp.h"
 #include "features.h"
 #include "../game/race.h"
+#include "../game/racer_state.h"
 #include "../offsets.h"
 #include "../utils/memory.h"
 
@@ -153,6 +154,7 @@ void features::menu::render() {
             ImGui::Text("hooks:       %s", game::g_hook_status);
             ImGui::Text("race ptr:    %p", game::g_race);
             ImGui::Text("racer count: %d", game::g_racer_count);
+            ImGui::Text("RacerState:  %s", game::racer_state::status_text());
 
             if (const game::RacerSnapshot* me = local_racer()) {
                 float spd = sqrtf(me->velocity.x * me->velocity.x +

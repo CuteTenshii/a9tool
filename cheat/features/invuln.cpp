@@ -8,15 +8,14 @@ bool features::invuln::enabled = false;
 // The game clears isInvulnerable when the post-wreck / post-respawn grace period
 // expires, so this has to be rewritten every frame rather than set once.
 //
-// RS_IS_INVULNERABLE could not be confirmed statically (the field-name strings in
-// the binary have no reachable reference to a layout table), so treat the offset
-// as a claim to be checked rather than a fact: a bool field only ever holds 0 or
-// 1, and anything else means we are pointed at the wrong struct. Bail in that
-// case instead of corrupting a live object 60 times a second.
-void features::invuln::apply(uintptr_t entity) {
-    if (!entity) return;
+// `state` must be a real RacerState (game::racer_state::resolve finds one); the
+// offset itself is confirmed - sub_145e2f9a0 pairs "isInvulnerable" with +0x14.
+// The bool check stays as a second line of defence: if this is somehow not a
+// RacerState, refuse rather than corrupt a live object 60 times a second.
+void features::invuln::apply(uintptr_t state) {
+    if (!state) return;
 
-    uint8_t current = mem::read<uint8_t>(entity + offsets::RS_IS_INVULNERABLE);
+    uint8_t current = mem::read<uint8_t>(state + offsets::RS_IS_INVULNERABLE);
     if (current > 1) {
         static bool s_warned = false;
         if (!s_warned) {
@@ -29,5 +28,5 @@ void features::invuln::apply(uintptr_t entity) {
     }
 
     if (current == 0)
-        mem::write<uint8_t>(entity + offsets::RS_IS_INVULNERABLE, 1);
+        mem::write<uint8_t>(state + offsets::RS_IS_INVULNERABLE, 1);
 }

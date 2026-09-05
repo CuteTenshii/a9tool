@@ -1,4 +1,5 @@
 #include "race.h"
+#include "racer_state.h"
 #include "../offsets.h"
 #include "../utils/memory.h"
 #include "../utils/log.h"
@@ -241,7 +242,13 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
 
         void* ent = *reinterpret_cast<void**>(rb + offsets::RACER_ENTITY);
         if (!is_valid_ptr(ent)) continue;
-        auto* eb = static_cast<uint8_t*>(ent);
+
+        // The entity is a polymorphic car object, not a RacerState — it has a
+        // vtable where RacerState keeps a float. Ask for the real one.
+        uintptr_t state = game::racer_state::resolve(reinterpret_cast<uintptr_t>(racer),
+                                                     reinterpret_cast<uintptr_t>(ent));
+        if (!state) continue;
+        auto* eb = reinterpret_cast<uint8_t*>(state);
 
         // ESP / telemetry snapshot
         game::RacerSnapshot& snap = game::g_racers[idx];
@@ -274,7 +281,7 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
         if (!snap.isLocal) continue;
 
         if (features::invuln::enabled)
-            features::invuln::apply(reinterpret_cast<uintptr_t>(ent));
+            features::invuln::apply(state);
 
         if (features::nitro::enabled)
             nitro_hold_full(a1, racer, ent);

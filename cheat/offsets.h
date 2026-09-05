@@ -53,12 +53,19 @@ namespace offsets {
     constexpr uintptr_t RACER_ENTITY_ALT = 0x50;   // legacy: second entity pointer, currently unused
 
     // ---- RacerState field offsets ----
-    // UNVERIFIED. Taken relative to a live RacerState* seen as arg3 of a per-car
-    // tick during an earlier session, and used here against *(racer + RACER_ENTITY).
-    // The field names below exist as strings in the binary (0x146958c10..0x146958df0)
-    // but nothing in .rdata or the racer code region references them, so the layout
-    // could not be confirmed statically. Sanity-check them in the menu Debug tab:
-    // position should track the car, throttle 0..1, nitro 0..1.
+    // CONFIRMED against sub_145e2f9a0, the state serialiser, which pairs each field
+    // name with its address: `lea rax, [rel "isInvulnerable"]` / `lea rax, [r8+0x14]`.
+    //
+    // These are offsets into a RacerState, which is NOT *(racer + RACER_ENTITY):
+    // Race::Update calls through that pointer (`mov rax,[rbx]` / `call [rax+0x48]`),
+    // so its first 8 bytes are a vtable and cannot also hold the float at +0x04.
+    // game::racer_state::resolve() locates the real struct at runtime by fingerprint.
+    //
+    // The full bool block runs +0x08..+0x18: isJumping, isLanding, isDrifting,
+    // isBarrelRolling, isSpinning, isReversing, isFullyOnGround, isGeneratingSlipStream,
+    // isConsumingSlipStream, isOverlappingWithGhost, isOverlappingWithNitroGhost,
+    // isGainingNitroFromGhost, isInvulnerable, ...DueToLag, ...DueToRules,
+    // isLogicEnabled, isPhysicsEnabled.
     constexpr uintptr_t RS_NITRO_NORM       = 0x04; // float normalizedNitroPoints  [0..1]
     constexpr uintptr_t RS_IS_INVULNERABLE  = 0x14; // bool  isInvulnerable
     constexpr uintptr_t RS_POSITION         = 0x28; // float[3] world position  x,y,z
