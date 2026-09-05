@@ -31,6 +31,12 @@ namespace invuln {
     void apply(uintptr_t state);
 }
 
+namespace online {
+    // Rewrites any transition to Offline / OfflineMode into Online, so the
+    // offline UI gating never engages. See game::connection.
+    extern bool enabled;
+}
+
 namespace tokens {
     extern bool    enabled;
     extern int32_t fixed_value;

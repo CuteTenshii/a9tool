@@ -13,6 +13,7 @@ What each toggle is really asking:
 | Infinite nitro | Is nitro charge server-authoritative, or reconstructed from client state? |
 | Invulnerability | Is the wreck/respawn state checked server-side? |
 | Token override | Is the currency balance re-derived server-side on every transaction? |
+| Never go offline | Does anything server-side notice a client that refuses to enter offline mode? |
 
 ---
 

@@ -1,5 +1,6 @@
 #include "race.h"
 #include "racer_state.h"
+#include "connection.h"
 #include "../offsets.h"
 #include "../utils/memory.h"
 #include "../utils/log.h"
@@ -354,6 +355,9 @@ void game::install_hooks() {
         reinterpret_cast<void*>(hk_race_setup),
         reinterpret_cast<void**>(&o_race_setup));
     logger::write("[race] MH_CreateHook race_update=%d  race_setup=%d\n", s1, s2);
+
+    // Reached only once the build guard passed, so this inherits that check.
+    game::connection::install_hooks(s_base);
 
     if (s1 == MH_OK && s2 == MH_OK) {
         game::g_hooks_live  = true;

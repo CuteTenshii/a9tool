@@ -115,6 +115,21 @@ namespace offsets {
     constexpr uintptr_t TOKENS_PROFILE_OBJ_OFF  = 0xe38;     // ProfileManager → ProfileStruct*
     constexpr uintptr_t TOKENS_FIELD_OFF         = 0x18;     // int32_t token count in ProfileStruct
 
+    // ---- Connection state ----
+    // sub_141e46310(this, newState) is the single setter every transition goes
+    // through; the current value sits at this + CONN_STATE_FIELD. The enum names
+    // come from the table at 0x1467ae7f8:
+    //   "Online, Connecting, Busy, Offline, OfflineMode, Terminating"
+    constexpr uintptr_t CONN_SET_STATE_RVA = 0x1e46310;
+    constexpr uintptr_t CONN_STATE_FIELD   = 0x7bc;   // int32 on the connection manager
+
+    constexpr int32_t CONN_ONLINE       = 0;
+    constexpr int32_t CONN_CONNECTING   = 1;
+    constexpr int32_t CONN_BUSY         = 2;
+    constexpr int32_t CONN_OFFLINE      = 3;
+    constexpr int32_t CONN_OFFLINE_MODE = 4;
+    constexpr int32_t CONN_TERMINATING  = 5;
+
     // ---- Per-racer local-player detection ----
     // pA+0x20: value 3 = local player, 1 = AI
     constexpr uintptr_t PA_PLAYER_IDX       = 0x20;

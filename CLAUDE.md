@@ -29,6 +29,7 @@ Outputs: `build/cheat/a9cheat.dll`, `build/injector/a9inject.exe`
 | `hooks/d3d12_hook.cpp` | Vtable hook setup + ImGui render loop |
 | `game/race.cpp` | `Race::Update` + `Race::Setup` trampolines; per-frame feature dispatch |
 | `game/racer_state.cpp` | Finds the RacerState struct by fingerprint — the racer entity is not one |
+| `game/connection.cpp` | Hooks the connection-state setter; `features::online` rewrites Offline → Online |
 | `features/features.h` | All feature namespace declarations (`speedhack`, `nitro`, `invuln`, `tokens`) |
 | `features/<name>.cpp` | One feature each: state definitions + implementation |
 | `features/esp.cpp` | Minimap panel + world-space boxes (needs `features/camera`) |
@@ -105,6 +106,8 @@ count: RVA `0x490ab10` is VA `0x14490ab10`, not `0x1490ab10`.
 | `SetEncFloat` | `0x2a2ec0` | XOR-encrypts float into 3 redundant tamper-check slots |
 | `GetEncFloat` | `0x2b5a40` | Decrypts; fires tamper handler if slots diverge |
 | AppManager global | `0x6e8e4a0` | `.data` singleton — `*(base + RVA)` = AppManager* |
+| `SetConnectionState` | `0x1e46310` | `(this, int32 newState)`; state kept at `this+0x7bc`, 13 call sites all funnel through it |
+| RacerState serialiser | `0x5e2f9a0` | `sub_145e2f9a0` — pairs every field name with its offset; the source of truth for `RS_*` |
 
 ## Key details
 
@@ -119,6 +122,7 @@ count: RVA `0x490ab10` is VA `0x14490ab10`, not `0x1490ab10`.
 - **Invulnerability:** the flag at `RacerState + RS_IS_INVULNERABLE` is cleared by the game when the grace period ends, so it is rewritten every frame for the local player. It writes only into a struct `game::racer_state::resolve()` located, and only when the byte already reads 0 or 1 — anything else logs once and stops.
 - **`RS_*` offsets are confirmed, the base pointer was not.** `sub_145e2f9a0` is the state serialiser and pairs every field name with its offset (`lea rax, [rel "isInvulnerable"]` then `lea rax, [r8+0x14]`), so the layout is settled. But `*(racer + RACER_ENTITY)` is a polymorphic car object — Race::Update does `mov rax,[rbx]` / `call [rax+0x48]` through it, so bytes 0..7 are a vtable and cannot also be `normalizedNitroPoints` at +0x04. Applying `RS_*` to the entity, as the code used to, reads and writes the wrong object.
 - **RacerState is located at runtime:** `game::racer_state::resolve()` fingerprints candidates — seventeen consecutive bools at +0x08..+0x18, a normalised quaternion at +0x34, and `[0,1]`/`[-1,1]` floats — searching the entity and the racer both directly and one pointer deep. It caches the hit, re-verifies it each frame, and re-probes if it stops matching. The Debug tab shows where it landed. If nothing matches, the snapshot and the invuln write are skipped rather than aimed at a guess.
+- **Never go offline:** `features::online` does not write the state field. `game::connection` hooks the one setter every transition passes through and substitutes `CONN_ONLINE` for `CONN_OFFLINE`/`CONN_OFFLINE_MODE`, so all thirteen call sites are covered without having to find the owning object. Substituting rather than dropping the call keeps observers firing. Default off: if the network really is down, flows that wait on the server hang instead of failing over to offline mode.
 - **Reactive UI:** The game's HUD reads values through an observable/subscription layer. Direct memory writes update what game logic reads but won't refresh the displayed number until the next server-pushed observable notification.
 - **Game build guard:** every RVA is build-specific. On attach the DLL logs `[build] ... SizeOfImage=... TimeDateStamp=...`; paste those into `EXPECTED_*` in `offsets.h` and a wrong build skips the race hooks instead of patching random code. Hook targets are also checked to land in an executable section, and `RACE_*_PATTERN` (AOB, empty by default) takes precedence over the RVA when filled in.
 - **VP matrix is searched, not hardcoded:** `features/camera.cpp` scans memory for a `float[16]` that projects the known racer positions on screen, then re-verifies it across frames before trusting it. Reads go through `ReadProcessMemory` on our own process so a page freed mid-scan fails the read instead of faulting.

@@ -5,6 +5,7 @@
 #include "features.h"
 #include "../game/race.h"
 #include "../game/racer_state.h"
+#include "../game/connection.h"
 #include "../offsets.h"
 #include "../utils/memory.h"
 
@@ -134,6 +135,24 @@ void features::menu::render() {
                 if (features::tokens::fixed_value < 0) features::tokens::fixed_value = 0;
                 ImGui::Unindent();
             }
+            ImGui::Separator();
+            ImGui::TextDisabled("Network");
+            changed |= ImGui::Checkbox("Never go offline", &features::online::enabled);
+            ImGui::SetItemTooltip("Rewrites every Offline / OfflineMode transition to Online,\n"
+                                  "so the offline UI and offline quick race never engage.\n"
+                                  "If the connection really is down, flows that wait on the\n"
+                                  "server will hang instead of failing over.");
+            if (!game::connection::hook_live) {
+                ImGui::SameLine();
+                ImGui::TextColored(ImVec4(1.f, 0.5f, 0.4f, 1.f), "(hook not installed)");
+            }
+            if (game::connection::last_requested >= 0) {
+                ImGui::Indent();
+                ImGui::TextDisabled("last state requested: %s",
+                    game::connection::state_name(game::connection::last_requested));
+                ImGui::Unindent();
+            }
+
             if (!game::g_hooks_live) {
                 ImGui::Separator();
                 ImGui::TextColored(ImVec4(1.f, 0.5f, 0.4f, 1.f),
