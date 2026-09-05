@@ -98,16 +98,45 @@ count: RVA `0x490ab10` is VA `0x14490ab10`, not `0x1490ab10`.
 
 ### Known Asphalt 9 Steam x64 addresses
 
-| Symbol | RVA | Notes |
-|--------|-----|-------|
-| `Race::Update` | `0x48caef0` | per-frame; `int64_t(void* race, int64_t* deltaTicks)` — arg2 is an integer tick delta, **not** a float |
-| `Race::Setup` | `0x48c7c80` | once post-construction; arg1 = race+0x4c0 |
-| `NitroActivate` | `0x490ab10` | `int64_t(void* pB, int32_t state, float @ xmm1)` — 1=on, 0=off, 3=depleted; third arg unidentified |
-| `SetEncFloat` | `0x2a2ec0` | XOR-encrypts float into 3 redundant tamper-check slots |
-| `GetEncFloat` | `0x2b5a40` | Decrypts; fires tamper handler if slots diverge |
-| AppManager global | `0x6e8e4a0` | `.data` singleton — `*(base + RVA)` = AppManager* |
-| `SetConnectionState` | `0x1e46310` | `(this, int32 newState)`; state kept at `this+0x7bc`, 13 call sites all funnel through it |
-| RacerState serialiser | `0x5e2f9a0` | `sub_145e2f9a0` — pairs every field name with its offset; the source of truth for `RS_*` |
+RVAs below are for the **2026-07-23** build (`SizeOfImage=0x07866000`,
+`TimeDateStamp=0x6a624362`). The column after it is the same symbol on the
+2026-04-14 build, kept because the delta is what makes the next re-derivation easy.
+
+| Symbol | RVA (07-23) | was (04-14) | Notes |
+|--------|-------------|-------------|-------|
+| `Race::Update` | `0x38bcb50` | `0x48caef0` | per-frame; `int64_t(void* race, int64_t* deltaTicks)` — arg2 is an integer tick delta, **not** a float |
+| `Race::Setup` | *unresolved* | `0x48c7c80` | prologue changed in the update; only feeds the Debug readout |
+| `NitroActivate` | `0x38fd730` | `0x490ab10` | `int64_t(void* pB, int32_t state, float @ xmm1)` — 1=on, 0=off, 3=depleted; third arg unidentified |
+| `NitroMaxTotal` | `0x3614060` | `0x4666cb0` | `(owner, int32* out) -> out` |
+| `SetEncFloat` | *unresolved* | `0x2a2ec0` | XOR-encrypts float into 3 redundant tamper-check slots |
+| `GetEncFloat` | *unresolved* | `0x2b5a40` | Decrypts; fires tamper handler if slots diverge |
+| `GetEncInt` | *unresolved* | `0x238e80` | second encrypted system |
+| `SetEncInt` | `0x275000` | `0x23a6a0` | second encrypted system |
+| AppManager global | *unresolved* | `0x6e8e4a0` | `.data` singleton — `*(base + RVA)` = AppManager* |
+| `SetConnectionState` | `0xb74620` | `0x1e46310` | `(this, int32 newState)`; state kept at `this+0x7bc`, 13 call sites all funnel through it |
+| RacerState serialiser | `0x37f38b0` | `0x5e2f9a0` | pairs every field name with its offset; the source of truth for `RS_*` |
+
+### Re-deriving after a game update
+
+The struct offsets have survived every update so far; it is the RVAs that move.
+Two techniques, neither of which needs the new binary analysed in Binary Ninja:
+
+1. **Prologue matching.** Keep the *old* build open in BN, read the first ~96
+   bytes of each known function with `bn_memory_read`, and search the new exe on
+   disk for that byte string. Take the longest prefix that matches exactly once.
+   Works well for large or distinctive functions; fails for small
+   template-generated helpers (the encrypted-value accessors have many
+   near-identical siblings — one of them tied exactly), and those are worth
+   leaving at 0 rather than guessing.
+2. **Decoding the serialiser.** Once `RACER_STATE_SERIALISER_RVA` is located, its
+   body is a run of `48 8D 05 <disp32>` (name) followed by `49 8D 4x <imm8>`
+   (field) pairs. Walking those bytes recovers the whole `RS_*` layout from the
+   file, and getting readable field names back out is itself proof the function
+   was identified correctly.
+
+Fill in the AOB patterns in `offsets.h` for anything re-derived this way — both
+current patterns are unique in `.text` at 16 bytes, so the next patch resolves
+them with no work at all.
 
 ## Key details
 
