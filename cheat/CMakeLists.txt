@@ -4,10 +4,9 @@ add_library(cheat SHARED
     game/race.cpp
     game/racer_state.cpp
     game/build_guard.cpp
-    game/connection.cpp
-    features/online.cpp
     features/esp.cpp
     features/camera.cpp
+    features/scanner.cpp
     features/speedhack.cpp
     features/nitro.cpp
     features/invuln.cpp

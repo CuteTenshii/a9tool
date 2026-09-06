@@ -1,6 +1,5 @@
 #include "race.h"
 #include "racer_state.h"
-#include "connection.h"
 #include "build_guard.h"
 #include "../offsets.h"
 #include "../utils/memory.h"
@@ -368,6 +367,9 @@ void game::install_hooks() {
         reinterpret_cast<void**>(&o_race_update));
     logger::write("[race] MH_CreateHook race_update=%d\n", s1);
 
+    // Read-only: captures the live RacerState pointer the serialiser is handed.
+    game::racer_state::install_serialiser_hook(s_base);
+
     // Race::Setup is optional: it only captures the Race pointer for the Debug
     // tab, so an unresolved address costs a readout, not a feature.
     MH_STATUS s2 = MH_OK;
@@ -383,8 +385,6 @@ void game::install_hooks() {
         logger::write("[race] Race::Setup unresolved for this build - skipping that hook\n");
     }
 
-    // Reached only once the build guard passed, so this inherits that check.
-    game::connection::install_hooks(s_base);
 
     if (s1 == MH_OK && s2 == MH_OK) {
         game::g_hooks_live  = true;

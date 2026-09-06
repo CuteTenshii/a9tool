@@ -2,6 +2,7 @@
 #include <windows.h>
 #include "hooks/d3d12_hook.h"
 #include "features/camera.h"
+#include "features/scanner.h"
 #include "features/config.h"
 #include "utils/crash.h"
 #include "utils/log.h"
@@ -24,6 +25,7 @@ static DWORD WINAPI main_thread(LPVOID param) {
 
     logger::write("[thread] END pressed, shutting down\n");
     features::camera::stop_scan();
+    features::scanner::cancel();
     features::config::save();
 
     // Order matters: unhook first so no game thread can still be inside our code,

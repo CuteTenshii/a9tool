@@ -29,7 +29,6 @@ const Entry kEntries[] = {
     { "invuln_enabled",       Kind::Bool,  &features::invuln::enabled        },
     { "tokens_enabled",       Kind::Bool,  &features::tokens::enabled        },
     { "tokens_fixed_value",   Kind::Int,   &features::tokens::fixed_value    },
-    { "online_force",         Kind::Bool,  &features::online::enabled        },
     { "esp_enabled",          Kind::Bool,  &features::esp::enabled           },
     { "esp_world_enabled",    Kind::Bool,  &features::esp::world_enabled     },
     { "esp_show_distance",    Kind::Bool,  &features::esp::show_distance     },

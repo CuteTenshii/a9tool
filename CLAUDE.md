@@ -29,10 +29,10 @@ Outputs: `build/cheat/a9cheat.dll`, `build/injector/a9inject.exe`
 | `hooks/d3d12_hook.cpp` | Vtable hook setup + ImGui render loop |
 | `game/race.cpp` | `Race::Update` + `Race::Setup` trampolines; per-frame feature dispatch |
 | `game/racer_state.cpp` | Finds the RacerState struct by fingerprint — the racer entity is not one |
-| `game/connection.cpp` | Hooks the connection-state setter; `features::online` rewrites Offline → Online |
 | `features/features.h` | All feature namespace declarations (`speedhack`, `nitro`, `invuln`, `tokens`) |
 | `features/<name>.cpp` | One feature each: state definitions + implementation |
 | `features/esp.cpp` | Minimap panel + world-space boxes (needs `features/camera`) |
+| `features/scanner.cpp` | Cheat-Engine-style value scanner: first/next scan, freeze list |
 | `features/camera.cpp` | Background search for the view-projection matrix; verified against moving racers |
 | `features/tokens.cpp` | Token override — pointer chain resolve (`tokens::resolve`) + write each frame |
 | `features/config.cpp` | Table-driven ini load/save next to the DLL |
@@ -99,22 +99,20 @@ count: RVA `0x490ab10` is VA `0x14490ab10`, not `0x1490ab10`.
 ### Known Asphalt 9 Steam x64 addresses
 
 RVAs below are for the **2026-07-23** build (`SizeOfImage=0x07866000`,
-`TimeDateStamp=0x6a624362`). The column after it is the same symbol on the
-2026-04-14 build, kept because the delta is what makes the next re-derivation easy.
+`TimeDateStamp=0x6a624362`).
 
-| Symbol | RVA (07-23) | was (04-14) | Notes |
-|--------|-------------|-------------|-------|
-| `Race::Update` | `0x38bcb50` | `0x48caef0` | per-frame; `int64_t(void* race, int64_t* deltaTicks)` — arg2 is an integer tick delta, **not** a float |
-| `Race::Setup` | *unresolved* | `0x48c7c80` | prologue changed in the update; only feeds the Debug readout |
-| `NitroActivate` | `0x38fd730` | `0x490ab10` | `int64_t(void* pB, int32_t state, float @ xmm1)` — 1=on, 0=off, 3=depleted; third arg unidentified |
-| `NitroMaxTotal` | `0x3614060` | `0x4666cb0` | `(owner, int32* out) -> out` |
-| `SetEncFloat` | *unresolved* | `0x2a2ec0` | XOR-encrypts float into 3 redundant tamper-check slots |
-| `GetEncFloat` | *unresolved* | `0x2b5a40` | Decrypts; fires tamper handler if slots diverge |
-| `GetEncInt` | *unresolved* | `0x238e80` | second encrypted system |
-| `SetEncInt` | `0x275000` | `0x23a6a0` | second encrypted system |
-| AppManager global | *unresolved* | `0x6e8e4a0` | `.data` singleton — `*(base + RVA)` = AppManager* |
-| `SetConnectionState` | `0xb74620` | `0x1e46310` | `(this, int32 newState)`; state kept at `this+0x7bc`, 13 call sites all funnel through it |
-| RacerState serialiser | `0x37f38b0` | `0x5e2f9a0` | pairs every field name with its offset; the source of truth for `RS_*` |
+| Symbol | RVA | Notes |
+|--------|-----|-------|
+| `Race::Update` | `0x38bcb50` | per-frame; `int64_t(void* race, int64_t* deltaTicks)` — arg2 is an integer tick delta, **not** a float |
+| `Race::Setup` | *unresolved* | prologue changed in the update; only feeds the Debug readout |
+| `NitroActivate` | `0x38fd730` | `int64_t(void* pB, int32_t state, float @ xmm1)` — 1=on, 0=off, 3=depleted; third arg unidentified |
+| `NitroMaxTotal` | `0x3614060` | `(owner, int32* out) -> out` |
+| `SetEncFloat` | *unresolved* | XOR-encrypts float into 3 redundant tamper-check slots |
+| `GetEncFloat` | *unresolved* | Decrypts; fires tamper handler if slots diverge |
+| `GetEncInt` | *unresolved* | second encrypted system |
+| `SetEncInt` | `0x275000` | second encrypted system |
+| AppManager global | *unresolved* | `.data` singleton — `*(base + RVA)` = AppManager* |
+| RacerState serialiser | `0x37f38b0` | pairs every field name with its offset; the source of truth for `RS_*` |
 
 ### Re-deriving after a game update
 
@@ -151,7 +149,7 @@ them with no work at all.
 - **Invulnerability:** the flag at `RacerState + RS_IS_INVULNERABLE` is cleared by the game when the grace period ends, so it is rewritten every frame for the local player. It writes only into a struct `game::racer_state::resolve()` located, and only when the byte already reads 0 or 1 — anything else logs once and stops.
 - **`RS_*` offsets are confirmed, the base pointer was not.** `sub_145e2f9a0` is the state serialiser and pairs every field name with its offset (`lea rax, [rel "isInvulnerable"]` then `lea rax, [r8+0x14]`), so the layout is settled. But `*(racer + RACER_ENTITY)` is a polymorphic car object — Race::Update does `mov rax,[rbx]` / `call [rax+0x48]` through it, so bytes 0..7 are a vtable and cannot also be `normalizedNitroPoints` at +0x04. Applying `RS_*` to the entity, as the code used to, reads and writes the wrong object.
 - **RacerState is located at runtime:** `game::racer_state::resolve()` fingerprints candidates — seventeen consecutive bools at +0x08..+0x18, a normalised quaternion at +0x34, and `[0,1]`/`[-1,1]` floats — searching the entity and the racer both directly and one pointer deep. It caches the hit, re-verifies it each frame, and re-probes if it stops matching. The Debug tab shows where it landed. If nothing matches, the snapshot and the invuln write are skipped rather than aimed at a guess.
-- **Never go offline:** `features::online` does not write the state field. `game::connection` hooks the one setter every transition passes through and substitutes `CONN_ONLINE` for `CONN_OFFLINE`/`CONN_OFFLINE_MODE`, so all thirteen call sites are covered without having to find the owning object. Substituting rather than dropping the call keeps observers firing. Default off: if the network really is down, flows that wait on the server hang instead of failing over to offline mode.
+- **Prefer the scanner over static RE for account-side values.** This binary has no usable string xrefs, so walking a UI string to its data costs a 20-minute `.text` lea scan per hop. Anything the game *shows* and *changes* (fuel, condition progress, currency) is far cheaper to find with the Scan tab: first scan the displayed number, do the thing that changes it, next-scan. Static analysis is still the right tool for functions to hook.
 - **Reactive UI:** The game's HUD reads values through an observable/subscription layer. Direct memory writes update what game logic reads but won't refresh the displayed number until the next server-pushed observable notification.
 - **Game build guard:** every RVA is build-specific. On attach the DLL logs `[build] ... SizeOfImage=... TimeDateStamp=...`; paste those into `EXPECTED_*` in `offsets.h` and a wrong build skips the race hooks instead of patching random code. Hook targets are also checked to land in an executable section, and `RACE_*_PATTERN` (AOB, empty by default) takes precedence over the RVA when filled in.
 - **VP matrix is searched, not hardcoded:** `features/camera.cpp` scans memory for a `float[16]` that projects the known racer positions on screen, then re-verifies it across frames before trusting it. Reads go through `ReadProcessMemory` on our own process so a page freed mid-scan fails the read instead of faulting.

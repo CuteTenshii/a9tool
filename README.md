@@ -13,7 +13,6 @@ What each toggle is really asking:
 | Infinite nitro | Is nitro charge server-authoritative, or reconstructed from client state? |
 | Invulnerability | Is the wreck/respawn state checked server-side? |
 | Token override | Is the currency balance re-derived server-side on every transaction? |
-| Never go offline | Does anything server-side notice a client that refuses to enter offline mode? |
 
 ---
 
@@ -31,6 +30,7 @@ a9tool/
 │   ├── features/
 │   │   ├── esp               minimap panel + world-space boxes
 │   │   ├── camera            runtime search for the view-projection matrix
+│   │   ├── scanner           value scanner: first/next scan, freeze list
 │   │   ├── speedhack         scales the delta time Race::Update runs on
 │   │   ├── nitro             holds the encrypted nitro charge at its configured max
 │   │   ├── invuln            rewrites the local player isInvulnerable flag
@@ -143,6 +143,17 @@ The injector waits up to 30 seconds for the process to appear, so it can be star
 Settings are written to `a9tool_settings.ini` next to the DLL, a few seconds after any
 change and again on unload.
 
+### Finding values with the Scan tab
+
+Most account-side numbers (fuel, condition progress, currency) are easier to find while
+the game runs than in a disassembler. Type the number the game is showing, **First scan**,
+do something that changes it, then **Next: exact** with the new number — or
+**Decreased** / **Changed** if you cannot read the exact value. Repeat until a handful of
+addresses remain, then **freeze** one: it gets rewritten every frame.
+
+Scanning only covers writable committed pages and reads through `ReadProcessMemory`, so a
+page freed mid-scan fails that read rather than faulting the game.
+
 ### Logs
 
 `%TEMP%\a9cheat_debug.txt` — everything the DLL does, including the `[build]` line
@@ -170,8 +181,8 @@ Two things guard against that:
    Paste those two values into `EXPECTED_SIZE_OF_IMAGE` / `EXPECTED_TIMESTAMP` in
    `offsets.h`. From then on a mismatched build skips the race hooks entirely and the
    menu says so, instead of crashing. They are currently set to the build the offsets
-   were derived from (`SizeOfImage=0x07376000`, `TimeDateStamp=0x69de672e`), so a game
-   update will disable the race hooks until the offsets are re-derived.
+   were derived from (`SizeOfImage=0x07866000`, `TimeDateStamp=0x6a624362`), so a game
+   update will disable offset-dependent features until the offsets are re-derived.
 
 `offsets.h` also has `RACE_UPDATE_PATTERN` / `RACE_SETUP_PATTERN`. Fill either with an
 IDA-style AOB signature (`"48 89 5C 24 ? 55 56"`) and it is used in preference to the

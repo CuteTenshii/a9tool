@@ -10,10 +10,10 @@ namespace speedhack {
     constexpr float MIN_MULTIPLIER = 1.0f;
     constexpr float MAX_MULTIPLIER = 10.0f;
 
-    // One second in nanoseconds. Race::Update's delta is an integer tick count of
-    // unidentified unit; this is an upper sanity bound that holds for nanoseconds
-    // and for any coarser unit.
-    constexpr int64_t kMaxPlausibleDelta = 1000000000LL;
+    // Race::Update's delta is in MICROSECONDS: a live capture logged 16665 ticks,
+    // which is 1/60 s. So one second is 1e6, and this bound is a quarter-second
+    // frame - anything longer is a stall the game itself would not step.
+    constexpr int64_t kMaxPlausibleDelta = 250000LL;
 
     // Returns the tick delta Race::Update should be given this frame. Passes it
     // through unchanged when disabled, or when it is not a plausible frame delta.
@@ -29,12 +29,6 @@ namespace invuln {
     // Holds the local player's isInvulnerable flag set. `state` is a located
     // RacerState (see game::racer_state), not the racer or its entity.
     void apply(uintptr_t state);
-}
-
-namespace online {
-    // Rewrites any transition to Offline / OfflineMode into Online, so the
-    // offline UI gating never engages. See game::connection.
-    extern bool enabled;
 }
 
 namespace tokens {

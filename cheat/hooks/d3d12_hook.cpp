@@ -63,13 +63,18 @@ static LRESULT WINAPI hooked_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp))
         return 1;
 
-    // While the menu has focus, keep clicks and keystrokes out of the game — the
-    // car would otherwise steer and accelerate under the cursor as the user
-    // interacts with the window.
+    // Keep menu interaction out of the game, but only what actually belongs to
+    // the menu.
+    //
+    // WantCaptureKeyboard is the wrong test: it is true for as long as an ImGui
+    // window is focused, so gating on it swallowed every keystroke while the menu
+    // was open — including the accelerate key. WantTextInput is true only while a
+    // text field is being typed into, which is the only time the game genuinely
+    // must not see the keys.
     if (features::menu::visible && ImGui::GetCurrentContext() && is_input_msg(msg)) {
         ImGuiIO& io = ImGui::GetIO();
         bool mouse = (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST) || msg == WM_SETCURSOR;
-        if (mouse ? io.WantCaptureMouse : io.WantCaptureKeyboard)
+        if (mouse ? io.WantCaptureMouse : io.WantTextInput)
             return 1;
     }
 
@@ -173,7 +178,10 @@ static void init_imgui(IDXGISwapChain3* sc) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    // Deliberately NOT enabling ImGuiConfigFlags_NavEnableKeyboard: it makes ImGui
+    // claim the keyboard whenever a window is focused, which in an overlay means
+    // taking the arrow keys, space and WASD away from the game that is still
+    // running underneath. The menu is driven with the mouse.
     io.IniFilename  = nullptr;
     ImGui::StyleColorsDark();
 
