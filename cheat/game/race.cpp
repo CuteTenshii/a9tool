@@ -60,22 +60,59 @@ static bool read_racers(void* race, RacerSpan& out) {
            static_cast<size_t>(out.end - out.begin) <= 64;
 }
 
-// Logs once per slot: a per-frame line would flood the log if no slot ever matches.
-static bool is_local_racer(uintptr_t racer, int idx) {
-    void* pA = nullptr;
-    uint32_t pidx = 0;
-    if (!mem::safe_read(racer + offsets::RACER_PA, &pA, sizeof(pA)) || !is_valid_ptr(pA) ||
-        !mem::safe_read(reinterpret_cast<uintptr_t>(pA) + offsets::PA_PLAYER_IDX,
-                        &pidx, sizeof(pidx)))
-        return false;
+// The switch that hands the player's car to the AI. Proof only while no other car has one.
+static bool has_drive_controller(uintptr_t racer) {
+    uintptr_t controller = 0, vtable = 0, set_mode = 0;
+    return mem::safe_read(racer + offsets::RACER_DRIVE_CONTROLLER, &controller, sizeof(controller)) &&
+           mem::safe_read(controller, &vtable, sizeof(vtable)) &&
+           mem::safe_read(vtable + offsets::DRIVE_VT_SET_MODE, &set_mode, sizeof(set_mode)) &&
+           set_mode == s_base + offsets::DRIVE_SET_MODE_RVA;
+}
 
-    const bool local = pidx == offsets::PA_PLAYER_IDX_LOCAL;
-    static bool s_logged[game::MAX_RACERS] = {};
-    if (!s_logged[idx]) {
-        s_logged[idx] = true;
-        logger::write("[race] racer[%d] pA=%p pidx=%u%s\n", idx, pA, pidx,
-                      local ? "  <== LOCAL" : "");
+static uint32_t participant_mark(uintptr_t racer) {
+    uintptr_t participant = 0;
+    uint32_t  mark        = 0;
+    if (!mem::safe_read(racer + offsets::RACER_PA, &participant, sizeof(participant)) ||
+        !mem::safe_read(participant + offsets::PA_MARK, &mark, sizeof(mark)))
+        return 0;
+    return mark;
+}
+
+// 0 when none or several match, because a wrong pick would drive somebody else's car.
+template<typename Matches>
+static uintptr_t only_racer(const RacerSpan& racers, Matches matches) {
+    uintptr_t found = 0;
+    for (void** it = racers.begin; it != racers.end; ++it) {
+        uintptr_t racer = 0;
+        if (!mem::safe_read(reinterpret_cast<uintptr_t>(it), &racer, sizeof(racer)) || !racer ||
+            !matches(racer))
+            continue;
+        if (found) return 0;
+        found = racer;
     }
+    return found;
+}
+
+// Searched once per list of racers: the speed hack runs this many times per frame.
+static uintptr_t find_local_racer(const RacerSpan& racers, bool new_race) {
+    static uintptr_t s_local = 0;
+    static RacerSpan s_searched;
+    if (s_local && !new_race && racers.begin == s_searched.begin && racers.end == s_searched.end)
+        return s_local;
+    s_searched = racers;
+
+    const char* rule  = "drive controller";
+    uintptr_t   local = only_racer(racers, has_drive_controller);
+    if (!local) {
+        rule  = "participant mark";
+        local = only_racer(racers, [](uintptr_t racer) {
+            return participant_mark(racer) > offsets::PA_MARK_AI;
+        });
+    }
+    if (local)
+        logger::write("[race] the player's car is racer %p, found by its %s (mark=%u)\n",
+                      reinterpret_cast<void*>(local), rule, participant_mark(local));
+    s_local = local;
     return local;
 }
 
@@ -106,13 +143,10 @@ static void check_local_found(const RacerSpan& racers, bool found, bool new_race
     logger::write("[race] the player's car was not found for %llu s\n", kGraceMs / 1000);
     int idx = 0;
     for (void** it = racers.begin; it != racers.end && idx < game::MAX_RACERS; ++it, ++idx) {
-        uintptr_t racer = 0, player = 0;
-        uint32_t  pidx  = 0;
-        const bool readable =
-            mem::safe_read(reinterpret_cast<uintptr_t>(it), &racer, sizeof(racer)) &&
-            mem::safe_read(racer + offsets::RACER_PA, &player, sizeof(player)) &&
-            mem::safe_read(player + offsets::PA_PLAYER_IDX, &pidx, sizeof(pidx));
-        logger::write("[race]   racer[%d] readable=%d pidx=%u car=%d\n", idx, readable, pidx,
+        uintptr_t racer = 0;
+        if (!mem::safe_read(reinterpret_cast<uintptr_t>(it), &racer, sizeof(racer))) continue;
+        logger::write("[race]   racer[%d] controller=%d mark=%u car=%d\n", idx,
+                      has_drive_controller(racer), participant_mark(racer),
                       racer && game::car::from_racer(racer) != 0);
     }
 }
@@ -139,6 +173,7 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
     // Snapshots are read by the render thread; stale entries must not stay valid.
     for (auto& snap : game::g_racers) snap.valid = false;
 
+    const uintptr_t local_racer = find_local_racer(racers, new_race);
     uintptr_t local_physics = 0;
     bool      local_found   = false;
     int idx = 0;
@@ -148,8 +183,7 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
         if (!is_valid_ptr(racer)) continue;
         const uintptr_t racer_addr = reinterpret_cast<uintptr_t>(racer);
 
-        // Before the car lookup, so the log names the local slot even if that fails.
-        const bool local = is_local_racer(racer_addr, idx);
+        const bool local = racer_addr == local_racer;
         const uintptr_t car = game::car::from_racer(racer_addr);
         if (!car) continue;
 

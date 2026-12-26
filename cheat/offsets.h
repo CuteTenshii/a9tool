@@ -54,14 +54,15 @@ namespace offsets {
     // frame delta), +0x28 = the violation detector (sub_1446c5140 records a code),
     // +0x20 the player, queried for its interfaces by id (see DRIVE_CONTROLLER_ID),
     // +0x38 updated via its vt[0xe], +0x40 holds a config chain, +0x50 the car
-    // interface. PA is pinned back at +0x10: the slot is confirmed live, and the pidx
-    // semantics (pA+0x20 == 2 for the local player) re-verify live via the
-    // "[race] racer[i] pA=... pidx=..." log line.
+    // interface. PA is pinned back at +0x10: the slot is confirmed live, see PA_MARK.
     constexpr uintptr_t RACER_ENTITY     = 0x08;   // *(elem + 0x08) = racer object (accumulator +0x2c8)
-    constexpr uintptr_t RACER_PA         = 0x10;   // *(elem + 0x10) = participant-info object (see PA_PLAYER_IDX)
+    constexpr uintptr_t RACER_PA         = 0x10;   // *(elem + 0x10) = participant-info object (see PA_MARK)
     constexpr uintptr_t RACER_PB         = 0x18;   // *(elem + 0x18) = respawn/stuck manager
     constexpr uintptr_t RACER_PLAYER     = 0x20;   // *(elem + 0x20) = player, vt[0] is queryInterface(id*)
     constexpr uintptr_t RACER_PD         = 0x28;   // *(elem + 0x28) = per-car violation detector, never written
+    // The player's DRIVE_CONTROLLER_ID interface, null without one. Stored by the racer's
+    // constructor (sub_1446cf810).
+    constexpr uintptr_t RACER_DRIVE_CONTROLLER = 0x30;
     constexpr uintptr_t RACER_P38        = 0x38;   // *(elem + 0x38) = updated each frame via its vt[0xe]
     constexpr uintptr_t RACER_P40        = 0x40;   // *(elem + 0x40) = config-chain holder
     constexpr uintptr_t RACER_CAR        = 0x50;   // *(elem + 0x50) = car interface (see CAR_VT_*)
@@ -537,8 +538,9 @@ namespace offsets {
     constexpr uintptr_t GET_GARAGE_LEVEL_RVA = 0x37ddc90;
 
     // ---- Per-racer local-player detection ----
-    // pA+0x20: 1 = AI, 2 = local player (seen live: five 1s and one 2 in a six-car race).
-    constexpr uintptr_t PA_PLAYER_IDX       = 0x20;
-    constexpr uint32_t  PA_PLAYER_IDX_LOCAL = 2;
+    // Meaning unknown. 1 for AI cars; 2, 3 and 4 were all seen for the player on one build, and
+    // it changes from race to race, so never compare it with one of those.
+    constexpr uintptr_t PA_MARK    = 0x20;
+    constexpr uint32_t  PA_MARK_AI = 1;
 
 } // namespace offsets

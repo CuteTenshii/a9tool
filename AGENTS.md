@@ -147,8 +147,9 @@ Pinned: `Race::Update 0x46de0f0` (AOB), serialiser `0x463a1d0` (every `RS_*`
 offset unchanged), racer vector at `race+0x178..0x180`,
 garage level getter `0x37ddc90` (`profile+0x298`). The
 `RACER_*` slots are unchanged. The local
-player is now `pidx==2`; it was 3 on the previous build, so re-check the
-`[race] racer[i] pA=… pidx=…` log line after every update.
+player is the only racer with a drive controller (`RACER_DRIVE_CONTROLLER`). `PA_MARK` is
+only the fallback: it is 1 for AI cars, but 2, 3 or 4 for the player depending on the race.
+Check the `[race] the player's car is racer …` log line after every update.
 
 The state serialiser's caller chain turned out to be the "raw_observations"
 recorder: the state it is handed is a copy inside a recording vector, not the
