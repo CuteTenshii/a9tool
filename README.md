@@ -14,9 +14,15 @@ Proton.
 | Speed hack | Runs the race simulation 1x to 10x faster |
 | Infinite nitro | Refills your nitro whenever it drops below 90% |
 | Invulnerability | Stops collisions from wrecking your car |
+| Race goals | Reports the finishing position or stats a career race asks for |
 | Token override | Writes a chosen token balance |
 | Garage level spoof | Makes the client read a garage level you choose |
 | Value scanner | Finds, inspects and freezes values in memory |
+
+Race goals change the position and stats a career race reports, only as far as its goals ask.
+A server that checks the race itself can still refuse them. Goals about the car you drive
+(class, tier, model) stay as they are. Only position goals have been confirmed in
+game so far.
 
 The token override does nothing on the current game build: its base address has not been
 found again since the game updated.

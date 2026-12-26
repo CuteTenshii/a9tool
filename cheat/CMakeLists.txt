@@ -13,6 +13,7 @@ add_library(cheat SHARED
     features/invuln.cpp
     features/tokens.cpp
     features/garage.cpp
+    features/goals.cpp
     features/menu.cpp
     features/notify.cpp
     features/config.cpp

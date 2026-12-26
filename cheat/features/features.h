@@ -68,4 +68,14 @@ namespace garage {
     int32_t real_level();
 }
 
+namespace goals {
+    // Counts every condition of a race's goals as completed.
+    extern bool enabled;
+
+    void install_hook(uintptr_t base);
+
+    // False when the career result could not be hooked on this build.
+    bool available();
+}
+
 } // namespace features

@@ -160,7 +160,12 @@ The race features go through the car interface at `racer+0x50` (`CAR_VT_*`,
 getters, and nitro is refilled with the game's own gain call. Invulnerability
 hooks the wreck-state setter `0x47d9440`, and finds the local physics through a
 forwarding wrapper (`PHYSICS_WRAPPER_VTABLE_RVA`); the speed hack scales the delta of the
-race step `0x5682d0`. To name slots after an update, find a
+race step `0x5682d0`. Race goals override the end-of-race check
+`GOAL_MET_RVA` and the display states from `GOAL_LIVE_STATES_RVA`; to find them again,
+look for the 0x22-case switch that returns one race stat per case. Career races use neither:
+they send a RaceStats through `CAREER_FINISH_RACE_RVA` (it holds the string
+`CareerFinishRace`), and the flag shows the profile's answer. The hook there raises only the
+stats the race's conditions need, which `GOAL_SHOW_FLAG_RVA` collects per race id. To name slots after an update, find a
 `::scripting::Racer::*` string: in the registration code the handler is loaded
 just *before* its name, and it ends in the vtable slot.
 

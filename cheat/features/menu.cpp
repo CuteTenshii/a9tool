@@ -147,6 +147,13 @@ void features::menu::render() {
             ImGui::SetItemTooltip("Refills your nitro whenever it drops below 90%%.");
             changed |= ImGui::Checkbox("Invulnerability", &features::invuln::enabled);
             ImGui::SetItemTooltip("Collisions can no longer wreck your car.");
+            ImGui::BeginDisabled(!features::goals::available());
+            changed |= ImGui::Checkbox("Complete all race goals", &features::goals::enabled);
+            ImGui::SetItemTooltip("Reports the position and stats each goal asks for when\n"
+                                  "the race ends. The server can still refuse them.");
+            ImGui::EndDisabled();
+            if (!features::goals::available())
+                ImGui::TextDisabled("Race goals: not available on this game build");
             ImGui::Separator();
             changed |= ImGui::Checkbox("Unlimited tokens", &features::tokens::enabled);
             if (features::tokens::enabled) {

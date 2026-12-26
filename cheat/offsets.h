@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include <cstdint>
 
 namespace offsets {
@@ -125,6 +126,39 @@ namespace offsets {
     // int64_t(mode, int64_t* delta_us): one race frame. Hands the delta to the physics
     // step (sub_1446bc850), the race logic and the timers.
     constexpr uintptr_t RACE_STEP_RVA = 0x5682d0;
+
+    // ---- Race goals ----
+    // A goal is a vector of 0x20-byte conditions (jtl::variant, type at +0x18). The race
+    // stat each one compares comes from sub_1437e0f40.
+    // bool(result, goal*): all conditions met. Only called when the race ends, by the
+    // loop that records completed goals on the profile (sub_140741b20).
+    constexpr uintptr_t GOAL_MET_RVA = 0x37e0c10;
+    // vector<int>*(out, race, racer, stats, conditions*, int): one state per condition for
+    // the in-race display; 0 undecided, 1 completed, 2 failed.
+    constexpr uintptr_t GOAL_LIVE_STATES_RVA = 0x17c9a00;
+
+    // Career races use neither of those: they send their stats, and the flag shows what the
+    // profile says afterwards.
+    // int64_t(service, int* raceId, RaceStats*, opponents, token, callback)
+    constexpr uintptr_t CAREER_FINISH_RACE_RVA = 0x1ec1150;
+    // int64_t(widget, goal**, condition*, bool completed): draws one condition's flag.
+    constexpr uintptr_t GOAL_SHOW_FLAG_RVA = 0x2403d40;
+    constexpr uintptr_t GOAL_VT_DEFINITION = 0x00;  // RaceDefinition*(goal)
+    constexpr uintptr_t GOAL_VT_RACE_ID    = 0x10;  // int*(goal, int* out)
+    constexpr uintptr_t RACE_DEF_CONDITIONS = 0x130; // vector of conditions
+    // RaceStats: finishing position, 1 = first, 0 = none.
+    constexpr uintptr_t RACE_STATS_POSITION = 0x00;
+    // Everything before the first field that owns memory.
+    constexpr size_t RACE_STATS_PLAIN_SIZE = 0xd0;
+    // RaceStats field of each stat id, from the switch in sub_1437e0f40.
+    constexpr uint16_t RACE_STAT_OFFSETS[] = {
+        0x04, 0x08, 0x10, 0x14, 0x18, 0x1c, 0x20, 0x24, 0x30, 0x34, 0x40, 0x44, 0x8c, 0xb8,
+        0xc0, 0xb4, 0x54, 0x70, 0x6c, 0x5c, 0x84, 0x0c, 0x9c, 0xa0, 0xa4, 0xa8, 0xac, 0xb0,
+    };
+    constexpr size_t RACE_STAT_COUNT = sizeof(RACE_STAT_OFFSETS) / sizeof(RACE_STAT_OFFSETS[0]);
+    // Goals give these three (nitro, air and race time) in ms, the stats hold microseconds.
+    constexpr uint8_t RACE_STAT_FIRST_TIME = 0x0d;
+    constexpr uint8_t RACE_STAT_LAST_TIME  = 0x0f;
 
     // ---- RacerState serialiser ----
     // Not called by the DLL, recorded because it is the source of truth for the
