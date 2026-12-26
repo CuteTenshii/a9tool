@@ -4,6 +4,8 @@
 #include "features/camera.h"
 #include "features/scanner.h"
 #include "features/config.h"
+#include "features/notify.h"
+#include "game/race.h"
 #include "game/racer_state.h"
 #include "utils/crash.h"
 #include "utils/log.h"
@@ -41,6 +43,14 @@ static DWORD WINAPI main_thread(LPVOID param) {
     bool ok = hook::d3d12::init(static_cast<const hook::d3d12::VtableHints*>(param));
     logger::write(ok ? "[thread] hook::d3d12::init succeeded\n"
                      : "[thread] hook::d3d12::init FAILED\n");
+
+    if (ok) {
+        using features::notify::Kind;
+        features::notify::push(Kind::Info, "a9tool injected",
+                               "INSERT opens or closes the menu. END unloads.");
+        if (!game::g_hooks_live)
+            features::notify::push(Kind::Warning, "Race features are off", game::g_hook_status);
+    }
 
     logger::write("[thread] entering key loop\n");
     while (!(GetAsyncKeyState(VK_END) & 1))

@@ -12,6 +12,7 @@ add_library(cheat SHARED
     features/invuln.cpp
     features/tokens.cpp
     features/menu.cpp
+    features/notify.cpp
     features/config.cpp
     utils/log.cpp
     utils/unwind.cpp

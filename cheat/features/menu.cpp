@@ -2,6 +2,7 @@
 #include "camera.h"
 #include "config.h"
 #include "esp.h"
+#include "notify.h"
 #include "scanner.h"
 #include "features.h"
 #include "../game/race.h"
@@ -55,6 +56,7 @@ void features::menu::render() {
     features::config::flush_if_dirty();
     features::scanner::tick();
     features::esp::render();
+    features::notify::render();
 
     if (features::menu::show_fps) {
         ImGui::SetNextWindowSize(ImVec2(120, 36), ImGuiCond_Always);
