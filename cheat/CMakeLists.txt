@@ -26,6 +26,7 @@ add_library(cheat SHARED
     features/triumph.cpp
     features/screen_log.cpp
     features/multiplier.cpp
+    features/ads_block.cpp
     features/farm.cpp
     features/restart.cpp
     game/daily_event.cpp

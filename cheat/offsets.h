@@ -316,6 +316,13 @@ namespace offsets {
     constexpr int32_t   TUTORIAL_PREMIUM_PACK   = 0x17;
     constexpr uintptr_t ALLOWANCE_VT_ACTIVE     = 0x18;  // bool(): replaces ads
     constexpr uintptr_t ALLOWANCE_VT_LEFT       = 0x30;  // int(allowance, uint8_t kind)
+    // Both checks only read ALLOWANCE_STATE, and no other class shares their code.
+    constexpr uintptr_t ALLOWANCE_ACTIVE_RVA      = 0x1a6a480;
+    constexpr uintptr_t ALLOWANCE_NEEDS_POPUP_RVA = 0x1a6ab10;
+    // int32_t: 2 allowed, 3 switched off, else blocked by a linked platform that has ads.
+    constexpr uintptr_t ALLOWANCE_STATE           = 0xe4;
+    constexpr int32_t   ALLOWANCE_BLOCKED         = 0;  // claiming opens the popup
+    constexpr int32_t   ALLOWANCE_BLOCKED_HIDDEN  = 1;  // the offers are not shown
     constexpr uint8_t   ALLOWANCE_FUEL_REFILL   = 3;
     constexpr uint8_t   ALLOWANCE_BONUS_PACK    = 4;
     constexpr uintptr_t MENU_CONTEXT            = 0x1b0;

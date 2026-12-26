@@ -140,6 +140,16 @@ namespace claims {
     bool available();
 }
 
+namespace ads_block {
+    // Keeps the free claims open on an account once linked to a platform that has ads.
+    extern bool ignore_enabled;
+
+    void install_hook(uintptr_t base);
+
+    // False when the check could not be hooked on this build.
+    bool available();
+}
+
 namespace packs {
     // The free Premium Pack of each garage level, and the Bonus Packs.
     extern bool card_enabled;

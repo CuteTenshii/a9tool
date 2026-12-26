@@ -42,6 +42,7 @@ const Entry kEntries[] = {
     { "map_rewards_enabled",  Kind::Bool,  &features::map_rewards::enabled   },
     { "skip_triumph_enabled", Kind::Bool,  &features::triumph::skip_enabled  },
     { "multiplier_enabled",   Kind::Bool,  &features::multiplier::enabled    },
+    { "ignore_ads_block",     Kind::Bool,  &features::ads_block::ignore_enabled },
     { "goals_enabled",        Kind::Bool,  &features::goals::enabled         },
     { "free_restart_enabled", Kind::Bool,  &features::restart::enabled       },
     { "ignore_underpowered",  Kind::Bool,  &features::underpowered::ignore_enabled },

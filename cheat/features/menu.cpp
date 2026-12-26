@@ -164,6 +164,15 @@ static void render_rewards_tab(bool& changed) {
     ImGui::EndDisabled();
     if (!features::multiplier::available())
         ImGui::TextDisabled("Credits multiplier: not available on this game build");
+    ImGui::BeginDisabled(!features::ads_block::available());
+    changed |= ImGui::Checkbox("Ignore linked ads platform",
+                               &features::ads_block::ignore_enabled);
+    ImGui::SetItemTooltip("Skips the \"Free Bonus Credits unavailable\" block, so the\n"
+                          "credits multiplier, Bonus Packs and fuel refills can be\n"
+                          "claimed. The server can still refuse them.");
+    ImGui::EndDisabled();
+    if (!features::ads_block::available())
+        ImGui::TextDisabled("Linked ads platform: not available on this game build");
     ImGui::BeginDisabled(!features::packs::available());
     changed |= ImGui::Checkbox("Auto-claim card packs", &features::packs::card_enabled);
     ImGui::SetItemTooltip("Claims the Premium Pack when it is free, and the Bonus Packs\n"

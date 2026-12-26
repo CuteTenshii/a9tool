@@ -27,6 +27,7 @@ Proton.
 | Auto-claim card packs | Claims the Premium Pack when it is free and the Bonus Packs you have left. Never spends tokens |
 | Auto-claim free pack | Claims the Classic Pack once its timer has run out |
 | Auto-claim VIP pack | Claims the free daily pack of your VIP level once its timer has run out |
+| Ignore linked ads platform | Skips the "Free Bonus Credits unavailable" block on accounts once linked to a platform that has ads, so the free claims can be sent. The server can still refuse them |
 | Auto-claim Legend Season | Claims the season tiers you have reached, like the CLAIM NOW button. Skips the "tier unlocked" popup, never buys tiers, and leaves mission rewards alone |
 | Auto-claim career map rewards | Claims the unlocked rewards between career events, such as "10 Tokens" |
 | Skip Triumph reward screen | Shows a short message instead of the "Triumph reward unlocked" screen, whose CLAIM button only closes it. Not confirmed in game yet |
