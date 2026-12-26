@@ -13,6 +13,13 @@ project(a9tool LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# MSVC: embed the CRT statically (always /MT, both configs). The injected DLL
+# must have no runtime DLL dependencies - the same reason the MinGW build uses
+# -static.
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
+endif()
+
 if(NOT EXISTS "${CMAKE_SOURCE_DIR}/vendor/minhook/CMakeLists.txt")
     message(FATAL_ERROR "vendor/minhook missing — init submodules first:\n"
         "  git submodule update --init")

@@ -25,7 +25,9 @@ target_include_directories(cheat PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # Warnings on our own code only — vendor/ builds as separate targets and is not
 # affected. -Wno-invalid-offsetof/-Wno-cast-function-type would just be noise
 # here: reinterpreting game pointers is the whole point of this DLL.
-target_compile_options(cheat PRIVATE -Wall -Wextra -Wno-unused-parameter)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(cheat PRIVATE -Wall -Wextra -Wno-unused-parameter)
+endif()
 
 target_link_libraries(cheat PRIVATE
     imgui
@@ -43,7 +45,10 @@ target_link_libraries(cheat PRIVATE
 # injected DLL has no external MinGW dependencies. -static lets the linker use
 # .a over .dll.a where available; Windows system DLLs (d3d12, dxgi, kernel32...)
 # have no static counterpart in MinGW so they remain dynamic as intended.
-target_link_options(cheat PRIVATE -static)
+# MSVC builds get the equivalent from CMAKE_MSVC_RUNTIME_LIBRARY at the root.
+if(MINGW)
+    target_link_options(cheat PRIVATE -static)
+endif()
 
 set_target_properties(cheat PROPERTIES
     OUTPUT_NAME "a9cheat"

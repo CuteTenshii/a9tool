@@ -91,20 +91,15 @@ also swallows input while the menu has focus so the car does not drive itself.
 
 ## Prerequisites
 
-Install MinGW-w64 via [MSYS2](https://www.msys2.org/):
+Install Visual Studio 2022 (or the free [Build Tools](https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2022))
+with the **Desktop development with C++** workload, and
+[CMake](https://cmake.org/download/) (or let `build.ps1` find it under
+`C:\Program Files\CMake`).
+
+**Vendors** — fetch once via submodules before building:
 
 ```powershell
-pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ninja
-```
-
-Install [CMake](https://cmake.org/download/) and ensure it's on `PATH` (or let `build.ps1`
-find it automatically under `C:\Program Files\CMake`).
-
-**Vendors** — clone into `vendor/` before building:
-
-```powershell
-git clone --depth 1 https://github.com/TsudaKageyu/minhook vendor/minhook
-git clone --depth 1 https://github.com/ocornut/imgui vendor/imgui
+git submodule update --init
 ```
 
 ---
@@ -119,16 +114,18 @@ Output:
 - `build/cheat/a9cheat.dll`
 - `build/injector/a9inject.exe`
 
-The script auto-detects MinGW and cmake, prefers Ninja over MinGW Makefiles, wipes the
-CMake compiler cache on every run, and verifies no MinGW runtime DLLs leaked into the
-final DLL (they would not exist in the game process, so injection would fail).
+The script locates Visual Studio via `vswhere`, configures with CMake's default
+Visual Studio generator (`-A x64`), and builds the Release config. It verifies the
+DLL carries no CRT DLL imports (`vcruntime*`, `msvcp*`, `ucrtbase`) — the root
+CMakeLists pins the static CRT (`/MT`) for exactly that reason, since the injected
+DLL cannot rely on any runtime being present in the game process.
 
 ---
 
 ## Usage
 
 ```powershell
-.\build\injector\a9inject.exe MyGame.exe .\build\cheat\a9cheat.dll
+.\build\injector\Release\a9inject.exe MyGame.exe .\build\cheat\Release\a9cheat.dll
 ```
 
 The injector waits up to 30 seconds for the process to appear, so it can be started first.
@@ -181,7 +178,7 @@ Two things guard against that:
    Paste those two values into `EXPECTED_SIZE_OF_IMAGE` / `EXPECTED_TIMESTAMP` in
    `offsets.h`. From then on a mismatched build skips the race hooks entirely and the
    menu says so, instead of crashing. They are currently set to the build the offsets
-   were derived from (`SizeOfImage=0x07866000`, `TimeDateStamp=0x6a624362`), so a game
+   were derived from (`SizeOfImage=0x07cd3000`, `TimeDateStamp=0x6ad0ebb2`), so a game
    update will disable offset-dependent features until the offsets are re-derived.
 
 `offsets.h` also has `RACE_UPDATE_PATTERN` / `RACE_SETUP_PATTERN`. Fill either with an

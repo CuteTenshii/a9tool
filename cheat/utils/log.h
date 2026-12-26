@@ -13,6 +13,10 @@ namespace logger {
     void shutdown();
     bool active();
 
-    void write(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+    // The format check is GCC/clang-only; MSVC has no equivalent attribute.
+#if defined(__GNUC__)
+    __attribute__((format(printf, 1, 2)))
+#endif
+    void write(const char* fmt, ...);
 
 } // namespace logger
