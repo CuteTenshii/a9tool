@@ -47,6 +47,13 @@ namespace mem {
         return reinterpret_cast<R(*)(void*, Args...)>(vtable[slot / sizeof(void*)])(object, args...);
     }
 
+    // Safe on any pointer: tells whether it points at an object of the class with this vtable.
+    inline bool has_vtable(const void* object, uintptr_t vtable) {
+        uintptr_t actual = 0;
+        return object && safe_read(reinterpret_cast<uintptr_t>(object), &actual, sizeof(actual)) &&
+               actual == vtable;
+    }
+
     // Dereference a pointer chain: base → [+off0] → [+off1] → ... read<T>(+offN)
     template<typename T>
     T read_chain(uintptr_t base, std::initializer_list<uintptr_t> offsets) {

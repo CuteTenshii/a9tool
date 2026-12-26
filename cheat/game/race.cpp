@@ -1,5 +1,6 @@
 #include "race.h"
 #include "car.h"
+#include "career.h"
 #include "racer_state.h"
 #include "build_guard.h"
 #include "../offsets.h"
@@ -191,6 +192,7 @@ void game::install_hooks() {
     features::speedhack::install_hook(s_base);
     features::fov::install_hook(s_base);
     features::invuln::install_hook(s_base);
+    game::career::init(s_base);
     features::goals::install_hook(s_base);
     features::underpowered::install_hook(s_base);
     features::packs::init(s_base);

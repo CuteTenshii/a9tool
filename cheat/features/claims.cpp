@@ -132,7 +132,7 @@ void* context_member(const uint8_t* menu, void* provider, uintptr_t offset) {
 
     static bool s_logged = false;
     if (!s_logged)
-        logger::write("[claims] main menu context not recognised, ad and map rewards skipped\n");
+        logger::write("[claims] main menu context not recognised, ads, map rewards and career races skipped\n");
     s_logged = true;
     return nullptr;
 }
@@ -151,8 +151,9 @@ int64_t hk_update_badge(uint8_t* menu) {
     s_provider     = is_provider(provider) ? provider : nullptr;
     if (s_provider.load()) {
         s_ads_offered = ads_offered(menu, provider);
-        if (void* game_modes = context_member(menu, provider, offsets::CONTEXT_GAME_MODES))
-            features::map_rewards::collect(game_modes);
+        void* game_modes = context_member(menu, provider, offsets::CONTEXT_GAME_MODES);
+        features::goals::set_game_modes(game_modes);
+        if (game_modes) features::map_rewards::collect(game_modes);
     }
     features::claims::claim_ready();
     return result;
@@ -161,7 +162,8 @@ int64_t hk_update_badge(uint8_t* menu) {
 void hk_destroy_provider(void* provider) {
     hookguard::Scope guard;
     void* expected = provider;
-    s_provider.compare_exchange_strong(expected, nullptr);
+    if (s_provider.compare_exchange_strong(expected, nullptr))
+        features::goals::set_game_modes(nullptr);
     o_destroy_provider(provider);
 }
 

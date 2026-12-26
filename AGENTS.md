@@ -168,7 +168,10 @@ puts the old mode back. Race goals override the end-of-race check
 look for the 0x22-case switch that returns one race stat per case. Career races use neither:
 they send a RaceStats through `CAREER_FINISH_RACE_RVA` (it holds the string
 `CareerFinishRace`), and the flag shows the profile's answer. The hook there raises only the
-stats the race's conditions need, which `GOAL_SHOW_FLAG_RVA` collects per race id. Auto-claim runs from
+stats the race's goals need. The id in that request is new for every attempt; the event id
+comes from the start request before it (`CAREER_START_RACE_RVA`). The event's definition has a
+vector of goals, and each goal is itself a vector of conditions plus an id. Both are 0x20
+bytes, so they are easy to mix up. Auto-claim runs from
 `UPDATE_REWARD_BADGE_RVA`, which already walks every claimable reward on the main thread, and
 calls the claim services directly; they hold the strings `ClaimDailyTasks` and
 `ClaimAllMissionReward`. The credits multiplier hooks the end-race screen where its offer

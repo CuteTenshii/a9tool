@@ -151,17 +151,25 @@ namespace offsets {
 
     // Career races use neither of those: they send their stats, and the flag shows what the
     // profile says afterwards.
-    // int64_t(service, int* raceId, RaceStats*, opponents, token, callback)
+    // int64_t(service, const int* eventId, const int* carId, int, callback). Holds the
+    // string CareerStartRace.
+    constexpr uintptr_t CAREER_START_RACE_RVA = 0x1ec1520;
+    // int64_t(service, const int* attemptId, RaceStats*, opponents, token, callback). The id
+    // is new for every attempt and says nothing about the event.
     constexpr uintptr_t CAREER_FINISH_RACE_RVA = 0x1ec1150;
-    // int64_t(widget, goal**, condition*, bool completed): draws one condition's flag.
-    constexpr uintptr_t GOAL_SHOW_FLAG_RVA = 0x2403d40;
-    constexpr uintptr_t GOAL_VT_DEFINITION = 0x00;  // RaceDefinition*(goal)
-    constexpr uintptr_t GOAL_VT_RACE_ID    = 0x10;  // int*(goal, int* out)
-    constexpr uintptr_t RACE_DEF_CONDITIONS = 0x130; // vector of conditions
     // RaceStats: finishing position, 1 = first, 0 = none.
     constexpr uintptr_t RACE_STATS_POSITION = 0x00;
     // Everything before the first field that owns memory.
     constexpr size_t RACE_STATS_PLAIN_SIZE = 0xd0;
+    // RaceStats: optional variant with the results only one game mode has.
+    constexpr uintptr_t RACE_STATS_MODE         = 0xe8;
+    constexpr uintptr_t RACE_STATS_MODE_TYPE    = 0x100;
+    constexpr uintptr_t RACE_STATS_MODE_PRESENT = 0x104;
+    // Where each mode type keeps its "won" byte, from the table filled in sub_1437e0cf0.
+    // Classic races have none: there, winning is finishing first.
+    constexpr uint8_t RACE_MODE_CLASSIC       = 1;
+    constexpr uint8_t RACE_MODE_WON_OFFSETS[] = { 8, 0, 4, 8, 2, 2, 0, 0, 0, 1 };
+    constexpr size_t  RACE_MODE_COUNT = sizeof(RACE_MODE_WON_OFFSETS) / sizeof(RACE_MODE_WON_OFFSETS[0]);
     // RaceStats field of each stat id, from the switch in sub_1437e0f40.
     constexpr uint16_t RACE_STAT_OFFSETS[] = {
         0x04, 0x08, 0x10, 0x14, 0x18, 0x1c, 0x20, 0x24, 0x30, 0x34, 0x40, 0x44, 0x8c, 0xb8,
@@ -285,16 +293,19 @@ namespace offsets {
     // Legend Season. The flag is at +4.
     constexpr uintptr_t SEASON_VT_EVENT          = 0x20;
 
-    // ---- Career map rewards ----
+    // ---- Career ----
     // The round nodes between events. The game calls them satellites, and each belongs to
     // the event before it: the request takes that event's id.
     constexpr uintptr_t CONTEXT_GAME_MODES           = 0x130;
+    constexpr uintptr_t MODES_VTABLE_RVA             = 0x629f068;
     constexpr uintptr_t MODES_VT_CAREER              = 0x18;  // void(modes, out)
     constexpr uintptr_t CAREER_VTABLE_RVA            = 0x6287000;
     constexpr uintptr_t CAREER_SEASONS               = 0xd8;  // vector of season pointers
     constexpr uintptr_t CAREER_SEASON_VTABLE_RVA     = 0x63cb5d8;
     constexpr uintptr_t CAREER_SEASON_EVENTS         = 0x68;  // vector of event pointers
     constexpr uintptr_t CAREER_EVENT_VTABLE_RVA      = 0x63cb308;
+    constexpr uintptr_t EVENT_DEFINITION             = 0x88;  // definition**
+    constexpr uintptr_t EVENT_DEFINITION_GOALS       = 0x1c8; // vector of 0x20-byte goals
     constexpr uintptr_t EVENT_VT_ID                  = 0x0;   // int32_t*(event, out)
     constexpr uintptr_t EVENT_VT_HAS_SATELLITE       = 0x88;  // bool()
     constexpr uintptr_t EVENT_VT_SATELLITE_CLAIMABLE = 0x90;  // bool()

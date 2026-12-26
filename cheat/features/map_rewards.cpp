@@ -1,5 +1,6 @@
 #include "features.h"
 #include "claim_request.h"
+#include "../game/career.h"
 #include "../offsets.h"
 #include "../utils/log.h"
 #include "../utils/memory.h"
@@ -13,8 +14,6 @@ namespace {
 using namespace claim_request;
 using mem::vcall;
 
-// Far above any real count; stops a walk over a vector that is not one.
-constexpr ptrdiff_t kMaxItems     = 512;
 constexpr ULONGLONG kRetryAfterMs = 10 * 60 * 1000;
 
 using ClaimSatellite_t = int64_t(*)(void* service, const int32_t* id, void* callback);
@@ -30,32 +29,6 @@ std::map<int32_t, ULONGLONG> s_retry_at;
 void log_once(bool& logged, const char* what) {
     if (!logged) logger::write("[map] %s not recognised, map rewards skipped\n", what);
     logged = true;
-}
-
-bool is_a(void* object, uintptr_t vtable_rva) {
-    uintptr_t vtable = 0;
-    return object &&
-           mem::safe_read(reinterpret_cast<uintptr_t>(object), &vtable, sizeof(vtable)) &&
-           vtable == s_base + vtable_rva;
-}
-
-// False when the vector or one of its objects is not of the expected kind.
-template<typename Visit>
-bool for_each(void* owner, uintptr_t vector_offset, uintptr_t item_vtable_rva, Visit visit) {
-    void** range[2] = {};
-    if (!mem::safe_read(reinterpret_cast<uintptr_t>(owner) + vector_offset, range, sizeof(range)) ||
-        range[1] < range[0] || range[1] - range[0] > kMaxItems)
-        return false;
-    for (void** item = range[0]; item != range[1]; ++item)
-        if (!is_a(*item, item_vtable_rva) || !visit(*item)) return false;
-    return true;
-}
-
-void* career_of(void* game_modes) {
-    // Some of the game's getters write a flag after the pointer, so leave room for one.
-    void* out[4] = {};
-    vcall<void*>(game_modes, offsets::MODES_VT_CAREER, static_cast<void*>(out));
-    return out[0];
 }
 
 bool collect_event(void* event, int& total) {
@@ -105,20 +78,10 @@ void features::map_rewards::collect(void* game_modes) {
     s_ready.clear();
     if (!s_base || !enabled) return;
 
-    void*       career   = career_of(game_modes);
+    int         total    = 0;
     static bool s_logged = false;
-    if (!is_a(career, offsets::CAREER_VTABLE_RVA)) {
-        log_once(s_logged, "career");
-        return;
-    }
-
-    int        total = 0;
-    const bool known = for_each(
-        career, offsets::CAREER_SEASONS, offsets::CAREER_SEASON_VTABLE_RVA, [&](void* season) {
-            return for_each(season, offsets::CAREER_SEASON_EVENTS, offsets::CAREER_EVENT_VTABLE_RVA,
-                            [&](void* event) { return collect_event(event, total); });
-        });
-    if (!known) {
+    if (!game::career::for_each_event(game_modes,
+                                      [&](void* event) { return collect_event(event, total); })) {
         s_ready.clear();
         log_once(s_logged, "career event list");
         return;

@@ -1,11 +1,12 @@
 #include "features.h"
+#include "../game/career.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
 #include <windows.h>
+#include <atomic>
 #include <cstddef>
 #include <cstring>
-#include <unordered_map>
 #include <vector>
 
 bool features::goals::enabled = false;
@@ -24,7 +25,7 @@ enum class ConditionType : uint8_t { Finish = 0, Position = 1, Stat = 2 };
 enum class Comparison : uint8_t { AtMost = 0, AtLeast = 1 };
 
 struct Condition {
-    uint8_t       subject; // highest accepted position, or the stat id
+    uint8_t       subject; // must win (Finish), highest accepted position, or the stat id
     Comparison    comparison;
     uint8_t       pad_02[2];
     uint32_t      threshold;
@@ -36,23 +37,32 @@ static_assert(offsetof(Condition, threshold) == 0x04);
 static_assert(offsetof(Condition, type) == 0x18);
 static_assert(sizeof(Condition) == 0x20);
 
+struct Goal {
+    const Condition* begin;
+    const Condition* end;
+    const Condition* capacity;
+    int32_t          id;
+};
+static_assert(sizeof(Goal) == 0x20);
+
 using GoalMet_t      = bool(*)(void* race_result, const void* goal);
 using LiveStates_t   = StateList*(*)(StateList* out, void* race, void* racer, void* stats,
                                      const void* conditions, int32_t kind);
-using ShowFlag_t     = int64_t(*)(void* widget, void** goal, void* condition, uint8_t completed);
-using CareerFinish_t = int64_t(*)(void* service, const int32_t* race_id, uint8_t* stats,
+using CareerStart_t  = int64_t(*)(void* service, const int32_t* event_id, const int32_t* car_id,
+                                  int32_t option, void* callback);
+using CareerFinish_t = int64_t(*)(void* service, const int32_t* attempt_id, uint8_t* stats,
                                   void* opponents, void* token, void* callback);
-using Definition_t   = uint8_t*(*)(void* goal);
-using RaceId_t       = const int32_t*(*)(void* goal, void* out);
 
 GoalMet_t      o_goal_met      = nullptr;
 LiveStates_t   o_live_states   = nullptr;
-ShowFlag_t     o_show_flag     = nullptr;
+CareerStart_t  o_career_start  = nullptr;
 CareerFinish_t o_career_finish = nullptr;
 bool           s_hooked        = false;
 
-SRWLOCK                                             s_lock = SRWLOCK_INIT;
-std::unordered_map<int32_t, std::vector<Condition>> s_career_conditions;
+constexpr int32_t kNoEvent = -1;
+
+std::atomic<void*>   s_game_modes{nullptr};
+std::atomic<int32_t> s_event_id{kNoEvent};
 
 bool hk_goal_met(void* race_result, const void* goal) {
     hookguard::Scope guard;
@@ -81,43 +91,53 @@ StateList* hk_live_states(StateList* out, void* race, void* racer, void* stats,
     return states;
 }
 
-void remember_conditions(void* goal) {
-    constexpr size_t kMaxConditions = 16;
-
-    void* const* vtable = *static_cast<void* const* const*>(goal);
-    uint8_t id_storage[16] = {};
-    const int32_t race_id = *reinterpret_cast<RaceId_t>(
-        vtable[offsets::GOAL_VT_RACE_ID / sizeof(void*)])(goal, id_storage);
-    const uint8_t* definition = reinterpret_cast<Definition_t>(
-        vtable[offsets::GOAL_VT_DEFINITION / sizeof(void*)])(goal);
-
-    const Condition* range[2] = {};
-    if (!mem::safe_read(reinterpret_cast<uintptr_t>(definition) + offsets::RACE_DEF_CONDITIONS,
-                        range, sizeof(range)) || range[1] <= range[0])
-        return;
-    const size_t count = static_cast<size_t>(range[1] - range[0]);
-    if (count > kMaxConditions) return;
-
-    std::vector<Condition> conditions(count);
-    if (!mem::safe_read(reinterpret_cast<uintptr_t>(range[0]), conditions.data(),
-                        count * sizeof(Condition)))
-        return;
-
-    AcquireSRWLockExclusive(&s_lock);
-    const bool is_new = s_career_conditions.insert_or_assign(race_id, conditions).second;
-    ReleaseSRWLockExclusive(&s_lock);
-
-    if (!is_new) return;
-    for (const Condition& c : conditions)
-        logger::write("[goals] race %d wants: type=%d subject=%d comparison=%d threshold=%u\n",
-                      race_id, static_cast<int>(c.type), c.subject,
-                      static_cast<int>(c.comparison), c.threshold);
+// Empty unless range is a readable vector with a believable number of items.
+template<typename T>
+std::vector<T> copy_items(const T* begin, const T* end) {
+    constexpr ptrdiff_t kMaxItems = 16;
+    if (!begin || end <= begin || end - begin > kMaxItems) return {};
+    std::vector<T> items(static_cast<size_t>(end - begin));
+    if (!mem::safe_read(reinterpret_cast<uintptr_t>(begin), items.data(), items.size() * sizeof(T)))
+        return {};
+    return items;
 }
 
-int64_t hk_show_flag(void* widget, void** goal, void* condition, uint8_t completed) {
-    hookguard::Scope guard;
-    if (goal && *goal) remember_conditions(*goal);
-    return o_show_flag(widget, goal, condition, completed);
+std::vector<Condition> conditions_of(void* event) {
+    uintptr_t   handle     = 0;
+    uintptr_t   definition = 0;
+    const Goal* range[2]   = {};
+    if (!mem::safe_read(reinterpret_cast<uintptr_t>(event) + offsets::EVENT_DEFINITION, &handle,
+                        sizeof(handle)) ||
+        !mem::safe_read(handle, &definition, sizeof(definition)) ||
+        !mem::safe_read(definition + offsets::EVENT_DEFINITION_GOALS, range, sizeof(range)))
+        return {};
+
+    std::vector<Condition> all;
+    for (const Goal& goal : copy_items(range[0], range[1]))
+        for (const Condition& c : copy_items(goal.begin, goal.end)) {
+            logger::write("[goals] goal %d wants: type=%d subject=%d comparison=%d threshold=%u\n",
+                          goal.id, static_cast<int>(c.type), c.subject,
+                          static_cast<int>(c.comparison), c.threshold);
+            all.push_back(c);
+        }
+    return all;
+}
+
+std::vector<Condition> conditions_of_event(int32_t event_id) {
+    std::vector<Condition> conditions;
+    bool       found = false;
+    const bool known = game::career::for_each_event(s_game_modes.load(), [&](void* event) {
+        int32_t id = 0;
+        mem::vcall<void*>(event, offsets::EVENT_VT_ID, &id);
+        if (id != event_id) return true;
+        found      = true;
+        conditions = conditions_of(event);
+        return false;
+    });
+    if (!found)
+        logger::write("[goals] career event %d not found, career %s\n", event_id,
+                      known ? "read fully" : "not recognised");
+    return conditions;
 }
 
 void satisfy_position(uint8_t* stats, uint8_t worst_accepted) {
@@ -125,6 +145,25 @@ void satisfy_position(uint8_t* stats, uint8_t worst_accepted) {
     if (*field != 0 && *field <= worst_accepted) return;
     logger::write("[goals] position %d reported as %d\n", *field, worst_accepted);
     *field = worst_accepted;
+}
+
+// The byte that says whether a race of this mode was won, or null when it has none.
+uint8_t* won_flag(uint8_t* stats) {
+    const uint8_t mode = stats[offsets::RACE_STATS_MODE_TYPE];
+    if (!stats[offsets::RACE_STATS_MODE_PRESENT] || mode == offsets::RACE_MODE_CLASSIC ||
+        mode >= offsets::RACE_MODE_COUNT)
+        return nullptr;
+    return stats + offsets::RACE_STATS_MODE + offsets::RACE_MODE_WON_OFFSETS[mode];
+}
+
+void satisfy_win(uint8_t* stats, uint8_t* won) {
+    if (!won) {
+        satisfy_position(stats, 1);
+        return;
+    }
+    if (*won) return;
+    logger::write("[goals] race mode %d reported as won\n", stats[offsets::RACE_STATS_MODE_TYPE]);
+    *won = 1;
 }
 
 void satisfy_stat(uint8_t* stats, const Condition& c) {
@@ -147,22 +186,28 @@ void satisfy_stat(uint8_t* stats, const Condition& c) {
     memcpy(stats + offset, &wanted, sizeof(wanted));
 }
 
-int64_t hk_career_finish(void* service, const int32_t* race_id, uint8_t* stats,
+int64_t hk_career_start(void* service, const int32_t* event_id, const int32_t* car_id,
+                        int32_t option, void* callback) {
+    hookguard::Scope guard;
+    s_event_id = *event_id;
+    logger::write("[goals] career event %d started\n", *event_id);
+    return o_career_start(service, event_id, car_id, option, callback);
+}
+
+int64_t hk_career_finish(void* service, const int32_t* attempt_id, uint8_t* stats,
                          void* opponents, void* token, void* callback) {
     hookguard::Scope guard;
-    std::vector<Condition> conditions;
-    AcquireSRWLockShared(&s_lock);
-    const auto known = s_career_conditions.find(*race_id);
-    if (known != s_career_conditions.end()) conditions = known->second;
-    ReleaseSRWLockShared(&s_lock);
-
-    logger::write("[goals] career race %d finished: position=%d, %d known condition(s), %s\n",
-                  *race_id, stats[offsets::RACE_STATS_POSITION],
+    const int32_t                event_id   = s_event_id.load();
+    const std::vector<Condition> conditions = conditions_of_event(event_id);
+    logger::write("[goals] career event %d finished: position=%d, %d known condition(s), %s\n",
+                  event_id, stats[offsets::RACE_STATS_POSITION],
                   static_cast<int>(conditions.size()),
                   features::goals::enabled ? "completing them" : "reporting real stats");
 
     uint8_t real_stats[offsets::RACE_STATS_PLAIN_SIZE];
     memcpy(real_stats, stats, sizeof(real_stats));
+    uint8_t* const won      = won_flag(stats);
+    const uint8_t  real_won = won ? *won : 0;
     if (features::goals::enabled) {
         if (conditions.empty()) satisfy_position(stats, 1);
         for (const Condition& c : conditions) {
@@ -170,13 +215,16 @@ int64_t hk_career_finish(void* service, const int32_t* race_id, uint8_t* stats,
                 satisfy_position(stats, c.subject);
             else if (c.type == ConditionType::Stat)
                 satisfy_stat(stats, c);
-            else if (c.type != ConditionType::Finish)
+            else if (c.type == ConditionType::Finish) {
+                if (c.subject != 0) satisfy_win(stats, won);
+            } else
                 logger::write("[goals] condition type %d is about the car, not the race stats\n",
                               static_cast<int>(c.type));
         }
     }
-    const int64_t result = o_career_finish(service, race_id, stats, opponents, token, callback);
+    const int64_t result = o_career_finish(service, attempt_id, stats, opponents, token, callback);
     memcpy(stats, real_stats, sizeof(real_stats));
+    if (won) *won = real_won;
     return result;
 }
 
@@ -186,9 +234,12 @@ void features::goals::install_hook(uintptr_t base) {
     hook::create("goal_met", base, offsets::GOAL_MET_RVA, hk_goal_met, &o_goal_met);
     hook::create("goal_live_states", base, offsets::GOAL_LIVE_STATES_RVA, hk_live_states,
                  &o_live_states);
-    hook::create("goal_show_flag", base, offsets::GOAL_SHOW_FLAG_RVA, hk_show_flag, &o_show_flag);
+    hook::create("career_start", base, offsets::CAREER_START_RACE_RVA, hk_career_start,
+                 &o_career_start);
     s_hooked = hook::create("career_finish", base, offsets::CAREER_FINISH_RACE_RVA,
                             hk_career_finish, &o_career_finish);
 }
+
+void features::goals::set_game_modes(void* game_modes) { s_game_modes = game_modes; }
 
 bool features::goals::available() { return s_hooked; }

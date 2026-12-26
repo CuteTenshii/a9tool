@@ -33,8 +33,9 @@ Every successful auto-claim shows a short message on screen.
 
 Race goals change the position and stats a career race reports, only as far as its goals ask.
 A server that checks the race itself can still refuse them. Goals about the car you drive
-(class, tier, model) stay as they are. Only position goals have been confirmed in
-game so far.
+(class, tier, model) stay as they are. Winning and stat goals are confirmed in game for
+classic races, and winning for one other race type. Inject before starting the race: its
+goals are looked up from the event it was started with.
 
 The token override does nothing on the current game build: its base address has not been
 found again since the game updated.
