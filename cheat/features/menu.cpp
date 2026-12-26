@@ -8,9 +8,7 @@
 #include "../game/race.h"
 #include "../game/racer_state.h"
 #include "../game/build_guard.h"
-#include "../offsets.h"
 #include "../utils/log.h"
-#include "../utils/memory.h"
 
 #include <imgui.h>
 #include <windows.h>
@@ -41,6 +39,22 @@ static const char* camera_state_name() {
     case S::NotFound:  return "not found";
     }
     return "?";
+}
+
+static void render_balance_spoof(const char* label, const char* amount_label,
+                                 features::wallet::Spoof& spoof, int32_t real, bool& changed) {
+    changed |= ImGui::Checkbox(label, &spoof.enabled);
+    ImGui::SetItemTooltip("Changes the balance this client shows. The server keeps the real\n"
+                          "one, so you cannot spend more than you have. Screens already\n"
+                          "open may need to be reopened.");
+    if (spoof.enabled) {
+        ImGui::Indent();
+        ImGui::InputInt(amount_label, &spoof.amount);
+        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+        features::wallet::clamp_amounts();
+        ImGui::Unindent();
+    }
+    if (real >= 0) ImGui::TextDisabled("Real %s: %d", amount_label, real);
 }
 
 static void render_visuals_tab(bool& changed) {
@@ -77,14 +91,14 @@ static void render_visuals_tab(bool& changed) {
         ImGui::TextDisabled("Garage level: not available on this game build");
     else if (features::garage::real_level() >= 0)
         ImGui::TextDisabled("Real level: %d", features::garage::real_level());
-    changed |= ImGui::Checkbox("Unlimited tokens", &features::tokens::enabled);
-    if (features::tokens::enabled) {
-        ImGui::Indent();
-        ImGui::InputInt("Amount", &features::tokens::fixed_value);
-        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
-        if (features::tokens::fixed_value < 0) features::tokens::fixed_value = 0;
-        ImGui::Unindent();
-    }
+    ImGui::BeginDisabled(!features::wallet::available());
+    render_balance_spoof("Spoof credits", "Credits", features::wallet::credits,
+                         features::wallet::real_credits(), changed);
+    render_balance_spoof("Spoof tokens", "Tokens", features::wallet::tokens,
+                         features::wallet::real_tokens(), changed);
+    ImGui::EndDisabled();
+    if (!features::wallet::available())
+        ImGui::TextDisabled("Credits and tokens: not available on this game build");
     ImGui::Separator();
     ImGui::BeginDisabled(!features::underpowered::available());
     changed |= ImGui::Checkbox("Ignore underpowered car warning",
@@ -556,17 +570,6 @@ void features::menu::render() {
                             me->nitroActive ? "(firing)" : "");
             }
 
-            ImGui::Separator();
-            {
-                features::tokens::Chain c;
-                bool live = features::tokens::resolve(mem::module_base(), c);
-                ImGui::Text("app_mgr:  %p", (void*)c.app_mgr);
-                ImGui::Text("prof_mgr: %p", (void*)c.profile_mgr);
-                ImGui::Text("prof_obj: %p", (void*)c.profile_obj);
-                if (live) ImGui::Text("tokens:   %d",
-                    mem::read<int32_t>(c.profile_obj + offsets::TOKENS_FIELD_OFF));
-                else      ImGui::TextDisabled("tokens:   chain not resolved");
-            }
             ImGui::EndTabItem();
         }
 

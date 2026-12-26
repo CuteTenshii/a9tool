@@ -351,18 +351,15 @@ namespace offsets {
     // stays as a diagnostic, but resolve() must not write through its pointer.
     constexpr uintptr_t RACER_STATE_SERIALISER_RVA = 0x463a1d0;
 
-    // ---- Tokens (premium currency) ----
-    // Pointer chain: *(base + APP_MGR_RVA) → AppManager
-    //   *(AppManager + PROFILE_MGR_OFF)      → ProfileManager
-    //   *(ProfileManager + PROFILE_OBJ_OFF)  → ProfileStruct
-    //   *(ProfileStruct + TOKENS_FIELD_OFF)  = int32_t token count
-    // UNRESOLVED: this is a .data address, not code, so
-    // the prologue-matching trick does not apply - it has to be re-derived from
-    // the instruction that references it. Tokens stand down until then.
-    constexpr uintptr_t TOKENS_APP_MGR_RVA      = 0;
-    constexpr uintptr_t TOKENS_PROFILE_MGR_OFF  = 0x178;     // AppManager → ProfileManager*
-    constexpr uintptr_t TOKENS_PROFILE_OBJ_OFF  = 0xe38;     // ProfileManager → ProfileStruct*
-    constexpr uintptr_t TOKENS_FIELD_OFF         = 0x18;     // int32_t token count in ProfileStruct
+    // ---- Credits and tokens ----
+    // Wallet: one per currency, held by the object from the provider's slot 0xb8. The main
+    // menu reads its token counter through that object's slot 0x90, which asks for currency 1.
+    constexpr uintptr_t WALLET_VTABLE_RVA      = 0x6427040;
+    constexpr uintptr_t WALLET_VT_BALANCE      = 0x18;  // int32_t*(wallet, out)
+    constexpr uintptr_t WALLET_GET_BALANCE_RVA = 0x684b10;
+    constexpr uintptr_t WALLET_CURRENCY        = 0x38;  // int32_t: 0 credits, 1 tokens
+    constexpr int32_t   CURRENCY_CREDITS       = 0;
+    constexpr int32_t   CURRENCY_TOKENS        = 1;
 
     // ---- Garage level ----
     // uint16_t*(profile, uint16_t* out): reads the word at profile+0x298. The profile

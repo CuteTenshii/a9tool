@@ -25,7 +25,7 @@ Proton.
 | Auto-claim Legend Season | Claims the season tiers you have reached, like the CLAIM NOW button. Skips the "tier unlocked" popup, never buys tiers, and leaves mission rewards alone |
 | Auto-claim career map rewards | Claims the unlocked rewards between career events, such as "10 Tokens" |
 | Skip Triumph reward screen | Shows a short message instead of the "Triumph reward unlocked" screen, whose CLAIM button only closes it. Not confirmed in game yet |
-| Token override | Writes a chosen token balance |
+| Credits and token spoof | Shows balances you choose. The server keeps the real ones |
 | Garage level spoof | Makes the client read a garage level you choose |
 | Value scanner | Finds, inspects and freezes values in memory |
 
@@ -36,9 +36,6 @@ A server that checks the race itself can still refuse them. Goals about the car 
 (class, tier, model) stay as they are. Winning and stat goals are confirmed in game for
 classic races, and winning for one other race type. Inject before starting the race: its
 goals are looked up from the event it was started with.
-
-The token override does nothing on the current game build: its base address has not been
-found again since the game updated.
 
 The HUD caches the numbers it shows. A changed value can be live in the game logic while
 the screen still shows the old one, until the next update from the server.

@@ -187,6 +187,7 @@ void game::install_hooks() {
 
     // Independent of the race hooks, so a stale Race::Update must not disable it.
     features::garage::install_hook(s_base);
+    features::wallet::install(s_base);
     game::car::init(s_base);
     features::autopilot::init(s_base);
     features::speedhack::install_hook(s_base);

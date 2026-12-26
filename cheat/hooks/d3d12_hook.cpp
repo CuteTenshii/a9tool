@@ -3,7 +3,6 @@
 #include "../features/menu.h"
 #include "../features/features.h"
 #include "../game/race.h"
-#include "../utils/memory.h"
 #include "../utils/log.h"
 #include "../utils/hookguard.h"
 
@@ -358,9 +357,6 @@ static HRESULT WINAPI hooked_present(IDXGISwapChain3* sc, UINT syncInterval, UIN
     ImGui::NewFrame();
     if (g_presentCount <= 3) logger::write("[render] NewFrame done\n");
 
-    if (features::tokens::enabled)
-        features::tokens::tick(mem::module_base());
-
     features::menu::render();
     if (g_presentCount <= 3) logger::write("[render] menu::render done\n");
 
@@ -483,6 +479,7 @@ bool hook::d3d12::init(const VtableHints* hints) {
 
 bool hook::d3d12::shutdown() {
     MH_DisableHook(MH_ALL_HOOKS);
+    features::wallet::remove();
 
     // MinHook relocates threads parked in a trampoline, but a thread already
     // running one of our hook bodies has to be waited out before anything it

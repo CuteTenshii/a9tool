@@ -193,9 +193,11 @@ the fuel still drained. To name slots after an update, find a `::scripting::Race
 string: in the registration code the handler is loaded just *before* its name, and it ends
 in the vtable slot.
 
-Zeroed on purpose: `Race::Setup` (Debug readout only), AppManager global (tokens dormant — it is a .data address,
-so it has to be derived from the instruction that reads it, not by prologue
-matching).
+The credits and token spoof replaces one entry in the wallet's vtable (`WALLET_VTABLE_RVA`)
+instead of hooking the getter: the linker merged that getter with identical ones of unrelated
+classes. Such an entry must be put back on unload, `MH_DisableHook` does not know about it.
+
+Zeroed on purpose: `Race::Setup` (Debug readout only).
 
 ## Verification
 

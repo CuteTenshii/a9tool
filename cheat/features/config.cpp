@@ -28,8 +28,10 @@ const Entry kEntries[] = {
     { "nitro_enabled",        Kind::Bool,  &features::nitro::enabled         },
     { "invuln_enabled",       Kind::Bool,  &features::invuln::enabled        },
     { "autopilot_enabled",    Kind::Bool,  &features::autopilot::enabled     },
-    { "tokens_enabled",       Kind::Bool,  &features::tokens::enabled        },
-    { "tokens_fixed_value",   Kind::Int,   &features::tokens::fixed_value    },
+    { "credits_enabled",      Kind::Bool,  &features::wallet::credits.enabled },
+    { "credits_amount",       Kind::Int,   &features::wallet::credits.amount },
+    { "tokens_enabled",       Kind::Bool,  &features::wallet::tokens.enabled },
+    { "tokens_fixed_value",   Kind::Int,   &features::wallet::tokens.amount  },
     { "garage_enabled",       Kind::Bool,  &features::garage::enabled        },
     { "garage_level",         Kind::Int,   &features::garage::level          },
     { "claims_enabled",       Kind::Bool,  &features::claims::enabled        },
@@ -110,7 +112,7 @@ void features::config::load() {
         features::speedhack::multiplier = features::speedhack::MIN_MULTIPLIER;
     if (features::speedhack::multiplier > features::speedhack::MAX_MULTIPLIER)
         features::speedhack::multiplier = features::speedhack::MAX_MULTIPLIER;
-    if (features::tokens::fixed_value < 0)       features::tokens::fixed_value   = 0;
+    features::wallet::clamp_amounts();
     features::garage::clamp_level();
 }
 

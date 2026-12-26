@@ -59,22 +59,31 @@ namespace autopilot {
     void release();
 }
 
-namespace tokens {
-    extern bool    enabled;
-    extern int32_t fixed_value;
+namespace wallet {
+    // Largest int32 a float holds exactly. Anything closer to INT32_MAX can round up to 2^31,
+    // which the game shows as a negative number.
+    constexpr int32_t MAX_AMOUNT = 2147483520;
 
-    // Resolved pointer chain: global -> AppManager -> ProfileManager -> ProfileStruct.
-    struct Chain {
-        uintptr_t app_mgr     = 0;
-        uintptr_t profile_mgr = 0;
-        uintptr_t profile_obj = 0;
+    // Shows amount as the balance of one currency. The server keeps the real one.
+    struct Spoof {
+        bool    enabled = false;
+        int32_t amount  = 999999;
     };
+    extern Spoof credits;
+    extern Spoof tokens;
 
-    // Fills as much of the chain as is currently live; returns true only when
-    // profile_obj resolved, i.e. the token field is safe to read or write.
-    bool resolve(uintptr_t base, Chain& out);
+    void clamp_amounts();
+    void install(uintptr_t base);
 
-    void tick(uintptr_t base);
+    // Puts the game's own getter back. Call before waiting for the hook bodies to finish.
+    void remove();
+
+    // False when the wallet was not recognised on this build.
+    bool available();
+
+    // Balances the game last read before spoofing, or -1 if it has not asked yet.
+    int32_t real_credits();
+    int32_t real_tokens();
 }
 
 namespace garage {
