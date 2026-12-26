@@ -20,6 +20,11 @@ namespace mem {
     // the cheapest way to catch a version mismatch before patching anything.
     bool is_executable_address(uintptr_t base, uintptr_t addr);
 
+    // ReadProcessMemory on our own process: a failed read replaces the access
+    // violation a raw dereference of a speculative pointer would raise. Use for
+    // any game-memory hop that has not been proven mapped this frame.
+    bool safe_read(uintptr_t addr, void* out, size_t len);
+
     // IDA-style pattern scan: pattern = "48 8B 05 ? ? ? ? 48"
     uintptr_t pattern_scan(uintptr_t base, size_t size, const char* pattern);
     uintptr_t pattern_scan_module(const char* module, const char* pattern);

@@ -254,12 +254,14 @@ void features::camera::start_scan() {
 }
 
 void features::camera::stop_scan() {
-    if (!g_thread) return;
+    // Single-owner pop, same reason as scanner::cancel: shutdown can race a
+    // render-thread start_scan().
+    HANDLE t = InterlockedExchangePointer(reinterpret_cast<PVOID volatile*>(&g_thread), nullptr);
+    if (!t) return;
     InterlockedExchange(&g_stop, 1);
-    if (WaitForSingleObject(g_thread, 5000) == WAIT_TIMEOUT)
+    if (WaitForSingleObject(t, 5000) == WAIT_TIMEOUT)
         logger::write("[camera] WARNING: scan thread did not stop in time\n");
-    CloseHandle(g_thread);
-    g_thread = nullptr;
+    CloseHandle(t);
     if (state == State::Scanning) { state = State::Idle; set_status("scan stopped"); }
 }
 

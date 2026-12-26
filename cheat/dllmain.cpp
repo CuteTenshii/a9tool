@@ -4,6 +4,7 @@
 #include "features/camera.h"
 #include "features/scanner.h"
 #include "features/config.h"
+#include "game/racer_state.h"
 #include "utils/crash.h"
 #include "utils/log.h"
 #include "utils/unwind.h"
@@ -12,12 +13,21 @@ HINSTANCE                       g_hInst = nullptr;
 static hook::d3d12::VtableHints g_hints{};
 
 static DWORD WINAPI main_thread(LPVOID param) {
+    // SymInitialize walks every loaded module; under the loader lock inside
+    // DllMain that can deadlock a LoadLibrary injection. No hook exists yet, so
+    // installing here loses no coverage.
+    crash::install();
+    logger::write("[thread] crash handler installed\n");
+
+    // Load before the hooks exist: the render thread reads these flags, and
+    // loading after init leaves a window where it reads half-written ones.
+    features::config::load();
+    logger::write("[thread] config loaded\n");
+
     logger::write("[thread] calling hook::d3d12::init\n");
     bool ok = hook::d3d12::init(static_cast<const hook::d3d12::VtableHints*>(param));
     logger::write(ok ? "[thread] hook::d3d12::init succeeded\n"
                      : "[thread] hook::d3d12::init FAILED\n");
-    features::config::load();
-    logger::write("[thread] config loaded\n");
 
     logger::write("[thread] entering key loop\n");
     while (!(GetAsyncKeyState(VK_END) & 1))
@@ -26,11 +36,26 @@ static DWORD WINAPI main_thread(LPVOID param) {
     logger::write("[thread] END pressed, shutting down\n");
     features::camera::stop_scan();
     features::scanner::cancel();
+    game::racer_state::cancel_deep_search();
+
+    bool drained = hook::d3d12::shutdown();
+    if (!drained) {
+        // A hook body is still running our code; freeing anything it can reach
+        // (crash handler, log, the image itself) would crash under it. Hooks are
+        // disabled, so this only ends the thread and everything stays resident.
+        logger::write("[thread] shutdown incomplete - staying resident but inert\n");
+        return 0;
+    }
+
+    // The render thread is gone, so no worker can be started after this round
+    // and the handle ownership above can no longer be raced.
+    features::camera::stop_scan();
+    features::scanner::cancel();
+    game::racer_state::cancel_deep_search();
     features::config::save();
 
     // Order matters: unhook first so no game thread can still be inside our code,
     // then drop the crash handler, and only close the log once nothing can log.
-    hook::d3d12::shutdown();
     crash::uninstall();
     unwind::unregister();
     logger::write("[thread] shutdown complete\n");
@@ -54,9 +79,6 @@ BOOL WINAPI DllMain(HINSTANCE hInst, DWORD reason, LPVOID reserved) {
         // A manual-mapped image is not in the loader list, so nothing has told the
         // OS unwinder where our .pdata is. Do that before anything can throw or fault.
         unwind::register_image(hInst);
-
-        crash::install();
-        logger::write("[dllmain] crash handler installed\n");
 
         // reserved != nullptr when manual-mapped by a9inject: points to VtableHints.
         // Copy into a DLL-lifetime static so the injector can free its allocation

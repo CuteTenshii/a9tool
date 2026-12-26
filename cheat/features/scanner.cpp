@@ -321,12 +321,15 @@ void features::scanner::reset() {
 }
 
 void features::scanner::cancel() {
-    if (!g_thread) return;
+    // Pop the handle atomically so exactly one caller owns the join and the
+    // close: shutdown can run this while the render thread is still inside
+    // start(), and a plain check-then-close could double-close the handle.
+    HANDLE t = InterlockedExchangePointer(reinterpret_cast<PVOID volatile*>(&g_thread), nullptr);
+    if (!t) return;
     InterlockedExchange(&g_stop, 1);
-    if (WaitForSingleObject(g_thread, 10000) == WAIT_TIMEOUT)
+    if (WaitForSingleObject(t, 10000) == WAIT_TIMEOUT)
         logger::write("[scan] WARNING: scan thread did not stop in time\n");
-    CloseHandle(g_thread);
-    g_thread = nullptr;
+    CloseHandle(t);
     scanning = false;
 }
 

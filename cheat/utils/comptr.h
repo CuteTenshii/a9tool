@@ -17,6 +17,14 @@ public:
     ComPtr& operator=(ComPtr&& o) noexcept {
         release(); p_ = o.p_; o.p_ = nullptr; return *this;
     }
+    ComPtr& operator=(T* p) noexcept {
+        if (p_ != p) {
+            release();
+            p_ = p;
+            if (p_) p_->AddRef();
+        }
+        return *this;
+    }
 
     ~ComPtr() { release(); }
 

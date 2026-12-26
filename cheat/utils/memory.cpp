@@ -96,6 +96,13 @@ bool mem::is_executable_address(uintptr_t base, uintptr_t addr) {
     return false;
 }
 
+bool mem::safe_read(uintptr_t addr, void* out, size_t len) {
+    if (addr < 0x10000 || addr > 0x7FFFFFFFFFFFULL) return false;
+    SIZE_T got = 0;
+    return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(addr),
+                             out, len, &got) && got == len;
+}
+
 uintptr_t mem::rip_relative(uintptr_t addr, int instr_offset, int instr_len) {
     int32_t rel = *reinterpret_cast<int32_t*>(addr + instr_offset);
     return addr + instr_len + rel;

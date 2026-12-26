@@ -27,9 +27,14 @@ static ResizeBuffers_t oResizeBuffers = nullptr;
 static ExecCmdLists_t  oExecCmdLists  = nullptr;
 
 // ---- captured game objects ----
-static ID3D12CommandQueue* g_queue  = nullptr;
-static bool                g_inited = false;
-static bool                g_needRebuild = false;
+// Owned, not borrowed: the game can destroy and recreate its queue after a
+// device-lost recovery, and calling into the freed one would crash the render
+// thread. Re-captured on every direct-queue ExecuteCommandLists so a recreated
+// queue is picked up automatically.
+static ComPtr<ID3D12CommandQueue> g_queue;
+static IDXGISwapChain3*  g_init_sc = nullptr;   // identity only, never dereferenced
+static bool              g_inited = false;
+static bool              g_needRebuild = false;
 
 // ---- our D3D12 resources ----
 struct FrameCtx {
@@ -60,6 +65,10 @@ static bool is_input_msg(UINT msg) {
 }
 
 static LRESULT WINAPI hooked_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    // Into the drain set: shutdown must not free ImGui's Win32 backend data
+    // while a message is still inside the handler below.
+    hookguard::Scope guard;
+
     if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp))
         return 1;
 
@@ -82,23 +91,26 @@ static LRESULT WINAPI hooked_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 }
 
 // ---- helpers ----
-static void wait_for_frame(UINT frameIdx) {
-    if (!g_fence || !g_fenceEvent) return;
-    if (frameIdx >= g_frameFenceVals.size()) return;
+// False when the fence did not signal in time. A lost device or a wedged queue
+// would otherwise park the render thread here forever, holding the hookguard
+// count above zero and stalling shutdown forever with it.
+static bool wait_for_frame(UINT frameIdx) {
+    if (!g_fence || !g_fenceEvent) return true;
+    if (frameIdx >= g_frameFenceVals.size()) return true;
     UINT64 required = g_frameFenceVals[frameIdx];
-    if (g_fence->GetCompletedValue() < required) {
-        g_fence->SetEventOnCompletion(required, g_fenceEvent);
-        WaitForSingleObject(g_fenceEvent, INFINITE);
-    }
+    if (g_fence->GetCompletedValue() >= required) return true;
+    if (FAILED(g_fence->SetEventOnCompletion(required, g_fenceEvent))) return false;
+    return WaitForSingleObject(g_fenceEvent, 1000) == WAIT_OBJECT_0;
 }
 
-static void flush_gpu() {
+static bool flush_gpu() {
     // Stall until all queued work is done; only used during init/shutdown.
-    if (!g_queue || !g_fence || !g_fenceEvent) return;
-    g_queue->Signal(g_fence.Get(), ++g_fenceVal);
-    g_fence->SetEventOnCompletion(g_fenceVal, g_fenceEvent);
-    WaitForSingleObject(g_fenceEvent, INFINITE);
+    if (!g_queue || !g_fence || !g_fenceEvent) return false;
+    if (FAILED(g_queue->Signal(g_fence.Get(), ++g_fenceVal))) return false;
+    if (FAILED(g_fence->SetEventOnCompletion(g_fenceVal, g_fenceEvent))) return false;
+    if (WaitForSingleObject(g_fenceEvent, 2000) != WAIT_OBJECT_0) return false;
     for (auto& v : g_frameFenceVals) v = 0;
+    return true;
 }
 
 static void create_rtvs(IDXGISwapChain3* sc) {
@@ -139,6 +151,16 @@ static void create_rtvs(IDXGISwapChain3* sc) {
 static void init_imgui(IDXGISwapChain3* sc) {
     logger::write("[imgui] init start\n");
 
+    // A failed attempt leaves half-built state behind; clearing it up front
+    // keeps retries from leaking a device, heap or fence each time.
+    g_device.Reset();
+    g_srvHeap.Reset();
+    g_cmdList.Reset();
+    g_fence.Reset();
+    g_rtvHeap.Reset();
+    g_frames.clear();
+    g_frameFenceVals.clear();
+
     HRESULT hr = g_queue->GetDevice(IID_PPV_ARGS(&g_device));
     logger::write("[imgui] GetDevice hr=%08lx  dev=%p\n", hr, g_device.Get());
     if (FAILED(hr) || !g_device) return;
@@ -172,7 +194,7 @@ static void init_imgui(IDXGISwapChain3* sc) {
     hr = g_device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&g_fence));
     logger::write("[imgui] CreateFence hr=%08lx\n", hr);
     if (FAILED(hr)) return;
-    g_fenceEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (!g_fenceEvent) g_fenceEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
 
     logger::write("[imgui] ImGui::CreateContext\n");
     IMGUI_CHECKVERSION();
@@ -190,7 +212,7 @@ static void init_imgui(IDXGISwapChain3* sc) {
 
     ImGui_ImplDX12_InitInfo dx12Info{};
     dx12Info.Device             = g_device.Get();
-    dx12Info.CommandQueue       = g_queue;  // required for font texture upload
+    dx12Info.CommandQueue       = g_queue.Get();  // required for font texture upload
     dx12Info.NumFramesInFlight  = static_cast<int>(desc.BufferCount);
     dx12Info.RTVFormat          = desc.BufferDesc.Format;
     dx12Info.DSVFormat          = DXGI_FORMAT_UNKNOWN;
@@ -199,14 +221,20 @@ static void init_imgui(IDXGISwapChain3* sc) {
     dx12Info.LegacySingleSrvGpuDescriptor = g_srvHeap->GetGPUDescriptorHandleForHeapStart();
     bool dx12ok = ImGui_ImplDX12_Init(&dx12Info);
     logger::write("[imgui] ImGui_ImplDX12_Init returned %d\n", dx12ok);
-    if (!dx12ok) return;
+    if (!dx12ok) {
+        // The context and its Win32 backend data would leak on every retry.
+        ImGui_ImplWin32_Shutdown();
+        ImGui::DestroyContext();
+        return;
+    }
 
     logger::write("[imgui] SetWindowLongPtrW\n");
     g_origWndProc = reinterpret_cast<WNDPROC>(
         SetWindowLongPtrW(g_hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(hooked_wnd_proc))
     );
 
-    g_inited = true;
+    g_init_sc = sc;
+    g_inited  = true;
     logger::write("[imgui] init complete\n");
 }
 
@@ -218,9 +246,9 @@ static void WINAPI hooked_exec_cmd_lists(ID3D12CommandQueue* self,
     // Only a DIRECT queue can present. Games also submit on COPY/COMPUTE queues,
     // and capturing one of those would make every later Signal/ExecuteCommandLists
     // land on the wrong queue.
-    if (!g_queue && self->GetDesc().Type == D3D12_COMMAND_LIST_TYPE_DIRECT) {
-        g_queue = self;
-        logger::write("[hook] ExecCmdLists fired, direct queue captured: %p\n", self);
+    if (self->GetDesc().Type == D3D12_COMMAND_LIST_TYPE_DIRECT && g_queue.Get() != self) {
+        g_queue = self;   // holds a reference; releases the previous capture
+        logger::write("[hook] direct queue captured: %p\n", self);
     }
     oExecCmdLists(self, count, lists);
 }
@@ -230,7 +258,9 @@ static HRESULT WINAPI hooked_resize_buffers(IDXGISwapChain3* sc,
                                              UINT bufCount, UINT w, UINT h,
                                              DXGI_FORMAT fmt, UINT flags) {
     hookguard::Scope guard;
-    if (g_inited) {
+    // Only our own chain: a second window resizing must not drop our render
+    // targets, and the rebuild in Present must not run against its buffers.
+    if (g_inited && sc == g_init_sc) {
         for (auto& f : g_frames) f.rt.Reset();
         flush_gpu();
         g_needRebuild = true;
@@ -239,12 +269,14 @@ static HRESULT WINAPI hooked_resize_buffers(IDXGISwapChain3* sc,
 }
 
 // ---- Present hook ----
-static int g_presentCount = 0;
+static int  g_presentCount  = 0;
+static int  g_fenceTimeouts = 0;    // consecutive; one good frame resets it
+static bool g_render_dead   = false;
 static HRESULT WINAPI hooked_present(IDXGISwapChain3* sc, UINT syncInterval, UINT flags) {
     hookguard::Scope guard;
     if (++g_presentCount <= 3)
         logger::write("[hook] Present fired #%d  sc=%p  queue=%p  inited=%d\n",
-            g_presentCount, sc, g_queue, g_inited);
+            g_presentCount, sc, g_queue.Get(), g_inited);
     // init_imgui bails out on any failed D3D call. Retrying it every frame would
     // leak a device/heap per frame, so give it a bounded number of attempts.
     static int s_initAttempts = 0;
@@ -257,6 +289,15 @@ static HRESULT WINAPI hooked_present(IDXGISwapChain3* sc, UINT syncInterval, UIN
 
     if (!g_inited)
         return oPresent(sc, syncInterval, flags);
+
+    // After repeated fence timeouts the GPU path is presumed wedged. Stop
+    // burning a second per frame on it; probe once every 10 s so a recovered
+    // device brings the overlay back on its own.
+    static ULONGLONG s_nextReviveCheck = 0;
+    if (g_render_dead) {
+        if (GetTickCount64() < s_nextReviveCheck)
+            return oPresent(sc, syncInterval, flags);
+    }
 
     if (g_needRebuild) {
         create_rtvs(sc);
@@ -275,7 +316,21 @@ static HRESULT WINAPI hooked_present(IDXGISwapChain3* sc, UINT syncInterval, UIN
         logger::write("[render] frameIdx=%u  alloc=%p  rt=%p\n",
             frameIdx, frame.alloc.Get(), frame.rt.Get());
 
-    wait_for_frame(frameIdx);
+    if (!wait_for_frame(frameIdx)) {
+        if (++g_fenceTimeouts >= 5 && !g_render_dead) {
+            g_render_dead = true;
+            logger::write("[render] fence timed out %d frames in a row - "
+                          "overlay paused, will retry\n", g_fenceTimeouts);
+        }
+        if (g_render_dead)
+            s_nextReviveCheck = GetTickCount64() + 10000;
+        return oPresent(sc, syncInterval, flags);
+    }
+    g_fenceTimeouts = 0;
+    if (g_render_dead) {
+        g_render_dead = false;
+        logger::write("[render] fence completed again - overlay resumed\n");
+    }
 
     HRESULT rhr;
     rhr = frame.alloc->Reset();
@@ -323,7 +378,7 @@ static HRESULT WINAPI hooked_present(IDXGISwapChain3* sc, UINT syncInterval, UIN
 
     // Use the trampoline directly so we don't recurse through our own hook
     ID3D12CommandList* cmdLists[] = { g_cmdList.Get() };
-    oExecCmdLists(g_queue, 1, cmdLists);
+    oExecCmdLists(g_queue.Get(), 1, cmdLists);
     if (g_presentCount <= 3) logger::write("[render] oExecCmdLists done\n");
 
     g_queue->Signal(g_fence.Get(), ++g_fenceVal);
@@ -393,6 +448,14 @@ bool hook::d3d12::init(const VtableHints* hints) {
         resizeTarget  = hints->resize_buffers;
         execTarget    = hints->exec_cmd_lists;
     } else {
+        // Under wine/Proton this fallback is fatal: probing DXGI (let alone a
+        // second D3D12 device) inside the game process faults in wine's dxgi
+        // and takes the game down. Windows keeps the original behavior.
+        if (GetProcAddress(GetModuleHandleA("ntdll.dll"), "wine_get_version")) {
+            logger::write("[init] no vtable hints and running under wine - refusing "
+                          "in-process device creation; D3D hooks disabled\n");
+            return false;
+        }
         logger::write("[init] running in-process vtable discovery\n");
         if (!get_vtable_targets(&presentTarget, &resizeTarget, &execTarget)) {
             logger::write("[init] vtable discovery FAILED\n");
@@ -408,16 +471,27 @@ bool hook::d3d12::init(const VtableHints* hints) {
     MH_STATUS s3 = MH_CreateHook(execTarget,    reinterpret_cast<void*>(hooked_exec_cmd_lists), reinterpret_cast<void**>(&oExecCmdLists));
     MH_STATUS s4 = MH_EnableHook(MH_ALL_HOOKS);
     logger::write("[init] MH_CreateHook: present=%d resize=%d exec=%d  EnableAll=%d\n", s1, s2, s3, s4);
+    if (s3 != MH_OK)
+        logger::write("[init] WARNING: ExecuteCommandLists hook failed (status %d) - "
+                      "the game's queue cannot be captured, the overlay will not start\n", s3);
     return true;
 }
 
-void hook::d3d12::shutdown() {
+bool hook::d3d12::shutdown() {
     MH_DisableHook(MH_ALL_HOOKS);
 
     // MinHook relocates threads parked in a trampoline, but a thread already
-    // running one of our hook bodies has to be waited out before this DLL can go.
-    if (!hookguard::drain(2000))
-        logger::write("[shutdown] WARNING: hook bodies still active after 2s\n");
+    // running one of our hook bodies has to be waited out before anything it
+    // can still reach may be freed. If it cannot be waited out, tearing down
+    // anyway would close the fence event under a waiting thread and destroy
+    // ImGui under a live hook body — so leave everything resident instead:
+    // the hooks are disabled, the image is inert, and the caller must not
+    // unload it.
+    if (!hookguard::drain(2000)) {
+        logger::write("[shutdown] WARNING: hook bodies still active after 2s - "
+                      "teardown and unload skipped, staying resident but inert\n");
+        return false;
+    }
 
     if (g_inited) {
         // Restore unconditionally: if something subclassed on top of us it loses
@@ -426,12 +500,16 @@ void hook::d3d12::shutdown() {
         if (reinterpret_cast<WNDPROC>(GetWindowLongPtrW(g_hwnd, GWLP_WNDPROC)) != hooked_wnd_proc)
             logger::write("[shutdown] WndProc was subclassed after us, restoring anyway\n");
         SetWindowLongPtrW(g_hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(g_origWndProc));
-        flush_gpu();
+        if (!flush_gpu())
+            logger::write("[shutdown] GPU flush timed out - releasing overlay state anyway\n");
         ImGui_ImplDX12_Shutdown();
         ImGui_ImplWin32_Shutdown();
         ImGui::DestroyContext();
         CloseHandle(g_fenceEvent);
+        g_fenceEvent = nullptr;
     }
 
+    g_queue.Reset();
     MH_Uninitialize();
+    return true;
 }
