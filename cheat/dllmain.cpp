@@ -62,6 +62,7 @@ static DWORD WINAPI main_thread(LPVOID param) {
     features::scanner::cancel();
     game::racer_state::cancel_deep_search();
 
+    features::autopilot::release();
     bool drained = hook::d3d12::shutdown();
     features::claims::stop();
     if (!drained) {

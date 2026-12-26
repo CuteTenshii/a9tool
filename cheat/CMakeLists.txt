@@ -11,6 +11,7 @@ add_library(cheat SHARED
     features/speedhack.cpp
     features/nitro.cpp
     features/invuln.cpp
+    features/autopilot.cpp
     features/tokens.cpp
     features/garage.cpp
     features/goals.cpp

@@ -147,6 +147,9 @@ void features::menu::render() {
             ImGui::SetItemTooltip("Refills your nitro whenever it drops below 90%%.");
             changed |= ImGui::Checkbox("Invulnerability", &features::invuln::enabled);
             ImGui::SetItemTooltip("Collisions can no longer wreck your car.");
+            changed |= ImGui::Checkbox("Auto-pilot", &features::autopilot::enabled);
+            ImGui::SetItemTooltip("The game's own AI drives your car. Turn it off to steer\n"
+                                  "again.");
             ImGui::BeginDisabled(!features::goals::available());
             changed |= ImGui::Checkbox("Complete all race goals", &features::goals::enabled);
             ImGui::SetItemTooltip("Reports the position and stats each goal asks for when\n"

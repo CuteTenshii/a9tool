@@ -139,6 +139,7 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
         if (local) {
             local_physics = game::car::physics(car);
             features::nitro::tick(car);
+            features::autopilot::tick(mem::read<uintptr_t>(racer_addr + offsets::RACER_PLAYER));
         }
     }
     game::g_racer_count = idx;
@@ -186,6 +187,7 @@ void game::install_hooks() {
     // Independent of the race hooks, so a stale Race::Update must not disable it.
     features::garage::install_hook(s_base);
     game::car::init(s_base);
+    features::autopilot::init(s_base);
     features::speedhack::install_hook(s_base);
     features::invuln::install_hook(s_base);
     features::goals::install_hook(s_base);

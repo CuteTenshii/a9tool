@@ -14,6 +14,7 @@ Proton.
 | Speed hack | Runs the race simulation 1x to 10x faster |
 | Infinite nitro | Refills your nitro whenever it drops below 90% |
 | Invulnerability | Stops collisions from wrecking your car |
+| Auto-pilot | Lets the game's own AI drive your car |
 | Race goals | Reports the finishing position or stats a career race asks for |
 | Auto-claim | Claims finished daily goals and challenges in the main menu |
 | Token override | Writes a chosen token balance |

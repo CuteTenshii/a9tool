@@ -32,6 +32,19 @@ namespace invuln {
     void install_hook(uintptr_t base);
 }
 
+namespace autopilot {
+    // Lets the game's own AI driver steer the local car.
+    extern bool enabled;
+
+    void init(uintptr_t base);
+
+    // Takes the local racer's player object. Game thread only.
+    void tick(uintptr_t player);
+
+    // Waits for the game thread to hand the car back. Call while the hooks are live.
+    void release();
+}
+
 namespace tokens {
     extern bool    enabled;
     extern int32_t fixed_value;

@@ -52,7 +52,7 @@ namespace offsets {
     // +0x2c8, vt[0x48]/vt[0x58]/vt[0x78] calls) is *(elem + 0x08). Live slots:
     // +0x10 updated each frame via its vt[2], +0x18 = pB (vt[3] called with the
     // frame delta), +0x28 = the violation detector (sub_1446c5140 records a code),
-    // +0x20 queried by a magic-constant handle (0xcda9090ec3ef883f),
+    // +0x20 the player, queried for its interfaces by id (see DRIVE_CONTROLLER_ID),
     // +0x38 updated via its vt[0xe], +0x40 holds a config chain, +0x50 the car
     // interface. PA is pinned back at +0x10: the slot is confirmed live, and the pidx
     // semantics (pA+0x20 == 2 for the local player) re-verify live via the
@@ -60,7 +60,7 @@ namespace offsets {
     constexpr uintptr_t RACER_ENTITY     = 0x08;   // *(elem + 0x08) = racer object (accumulator +0x2c8)
     constexpr uintptr_t RACER_PA         = 0x10;   // *(elem + 0x10) = participant-info object (see PA_PLAYER_IDX)
     constexpr uintptr_t RACER_PB         = 0x18;   // *(elem + 0x18) = respawn/stuck manager
-    constexpr uintptr_t RACER_P20        = 0x20;   // *(elem + 0x20) = handle-queried object
+    constexpr uintptr_t RACER_PLAYER     = 0x20;   // *(elem + 0x20) = player, vt[0] is queryInterface(id*)
     constexpr uintptr_t RACER_PD         = 0x28;   // *(elem + 0x28) = per-car violation detector, never written
     constexpr uintptr_t RACER_P38        = 0x38;   // *(elem + 0x38) = updated each frame via its vt[0xe]
     constexpr uintptr_t RACER_P40        = 0x40;   // *(elem + 0x40) = config-chain holder
@@ -122,6 +122,18 @@ namespace offsets {
 
     // int64_t(physics, int state, bool): the only writer of the wreck state at physics+0x12bc.
     constexpr uintptr_t SET_WRECK_STATE_RVA = 0x47d9440;
+
+    // ---- Drive mode ----
+    // Interface of the local player that "::scripting::Tutorial::EnableAutopilot" ends in
+    // (sub_140972280). The controller applies the mode again every tick (sub_14063bd30).
+    constexpr uint64_t  DRIVE_CONTROLLER_ID  = 0x6a9416e2ec8d3561;
+    constexpr uintptr_t DRIVE_VT_SET_MODE    = 0x00; // void(controller, int mode)
+    constexpr uintptr_t DRIVE_VT_GET_MODE    = 0x08; // int(controller)
+    constexpr uintptr_t DRIVE_SET_MODE_RVA   = 0x63a13c;
+    constexpr uintptr_t DRIVE_GET_MODE_RVA   = 0x639b4c;
+    // 0 is manual. 1, the tutorial's, forbids the AI nitro and drifts; 2 allows both, and is
+    // what the game sets itself once you cross the finish line.
+    constexpr int32_t   DRIVE_MODE_AUTOPILOT = 2;
 
     // int64_t(mode, int64_t* delta_us): one race frame. Hands the delta to the physics
     // step (sub_1446bc850), the race logic and the timers.

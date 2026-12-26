@@ -25,6 +25,7 @@ const Entry kEntries[] = {
     { "speedhack_multiplier", Kind::Float, &features::speedhack::multiplier  },
     { "nitro_enabled",        Kind::Bool,  &features::nitro::enabled         },
     { "invuln_enabled",       Kind::Bool,  &features::invuln::enabled        },
+    { "autopilot_enabled",    Kind::Bool,  &features::autopilot::enabled     },
     { "tokens_enabled",       Kind::Bool,  &features::tokens::enabled        },
     { "tokens_fixed_value",   Kind::Int,   &features::tokens::fixed_value    },
     { "garage_enabled",       Kind::Bool,  &features::garage::enabled        },
