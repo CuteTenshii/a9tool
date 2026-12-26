@@ -136,7 +136,8 @@ namespace offsets {
     constexpr int32_t   DRIVE_MODE_AUTOPILOT = 2;
 
     // int64_t(mode, int64_t* delta_us): one race frame. Hands the delta to the physics
-    // step (sub_1446bc850), the race logic and the timers.
+    // step (sub_1446bc850), the race logic and the timers. Safe to call again right away: its
+    // caller (sub_14054d390) splits long frames into steps of at most 100 ms the same way.
     constexpr uintptr_t RACE_STEP_RVA = 0x5682d0;
 
     // ---- Race goals ----

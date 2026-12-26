@@ -159,8 +159,9 @@ The race features go through the car interface at `racer+0x50` (`CAR_VT_*`,
 `game/car.cpp`), not through a RacerState: position, velocity and nitro are its
 getters, and nitro is refilled with the game's own gain call. Invulnerability
 hooks the wreck-state setter `0x47d9440`, and finds the local physics through a
-forwarding wrapper (`PHYSICS_WRAPPER_VTABLE_RVA`); the speed hack scales the delta of the
-race step `0x5682d0`. Auto-pilot sets the drive mode of the local player's controller
+forwarding wrapper (`PHYSICS_WRAPPER_VTABLE_RVA`); the speed hack repeats the race step
+`0x5682d0` within a frame, because the AI steers once per step and drives badly on long
+ones. Auto-pilot sets the drive mode of the local player's controller
 (`racer+0x20`, queried with `DRIVE_CONTROLLER_ID`), the call the `EnableAutopilot` tutorial
 script ends in, but with mode 2: the script's mode 1 leaves nitro to the player. Unloading
 puts the old mode back. Race goals override the end-of-race check

@@ -313,7 +313,8 @@ void features::menu::render() {
         if (ImGui::BeginTabItem("Race")) {
             changed |= ImGui::Checkbox("Speed hack", &features::speedhack::enabled);
             ImGui::SetItemTooltip("Runs the whole race faster: every car, the physics\n"
-                                  "and the timer.");
+                                  "and the timer. High speeds need a fast CPU; the race\n"
+                                  "slows down before the game does.");
             if (features::speedhack::enabled) {
                 ImGui::Indent();
                 ImGui::SliderFloat("Multiplier", &features::speedhack::multiplier,

@@ -2,41 +2,88 @@
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
+#include <windows.h>
+#include <algorithm>
+#include <chrono>
 
 bool  features::speedhack::enabled    = false;
 float features::speedhack::multiplier = 2.0f;
 
 namespace {
 
-// The frame step hands its delta to physics, race logic and timers alike. Scaling
-// further down, in Race::Update, leaves the physics running at normal speed.
+using Clock = std::chrono::steady_clock;
+
+// The frame step drives physics, AI, race logic and timers alike. Going further down, to
+// Race::Update, leaves the physics running at normal speed.
 using RaceStep_t = int64_t(*)(void* race_mode, int64_t* delta_us);
+
+// Past this the frame gives up the rest of its steps: slower than asked beats frozen.
+constexpr auto kFrameBudget = std::chrono::milliseconds(25);
+
+constexpr ULONGLONG kReportEveryMs = 5000;
 
 RaceStep_t o_race_step = nullptr;
 
-int64_t scale_delta(int64_t dt) {
-    using namespace features::speedhack;
-    if (!enabled || dt <= 0 || dt > kMaxPlausibleDelta) return dt;
+// What the speed hack asked for and what fitted in the budget, since the last report.
+struct Totals {
+    int64_t         game_us  = 0;
+    int64_t         asked_us = 0;
+    int64_t         run_us   = 0;
+    int             frames   = 0;
+    int             steps    = 0;
+    Clock::duration spent{};
+};
 
-    float m = multiplier;
-    if (m < MIN_MULTIPLIER) m = MIN_MULTIPLIER;
-    if (m > MAX_MULTIPLIER) m = MAX_MULTIPLIER;
+Totals    s_totals;
+ULONGLONG s_reported_at = 0;
 
-    const int64_t scaled = static_cast<int64_t>(static_cast<double>(dt) * m);
-    return scaled > kMaxPlausibleDelta ? kMaxPlausibleDelta : scaled;
+void report() {
+    const ULONGLONG now = GetTickCount64();
+    if (now - s_reported_at < kReportEveryMs) return;
+    // Frames from before a pause or a menu say nothing about this race.
+    if (s_reported_at && now - s_reported_at < 2 * kReportEveryMs && s_totals.game_us > 0) {
+        const auto   spent_us = std::chrono::duration_cast<std::chrono::microseconds>(s_totals.spent);
+        const double game_us  = static_cast<double>(s_totals.game_us);
+        logger::write("[speedhack] asked for %.1fx, ran %.1fx: %.1f steps and %.1f ms per frame\n",
+                      static_cast<double>(s_totals.asked_us) / game_us,
+                      static_cast<double>(s_totals.run_us) / game_us,
+                      static_cast<double>(s_totals.steps) / s_totals.frames,
+                      static_cast<double>(spent_us.count()) / 1000.0 / s_totals.frames);
+    }
+    s_totals      = {};
+    s_reported_at = now;
+}
+
+// The AI decides once per step, so one long step would leave it steering too rarely.
+int64_t run_steps(void* race_mode, int64_t delta_us, int64_t total_us) {
+    const Clock::time_point start = Clock::now();
+
+    int64_t result    = 0;
+    int64_t remaining = total_us;
+    do {
+        int64_t step = std::min(delta_us, remaining);
+        remaining -= step;
+        ++s_totals.steps;
+        result = o_race_step(race_mode, &step);
+    } while (remaining > 0 && Clock::now() - start < kFrameBudget);
+
+    ++s_totals.frames;
+    s_totals.game_us  += delta_us;
+    s_totals.asked_us += total_us;
+    s_totals.run_us   += total_us - remaining;
+    s_totals.spent    += Clock::now() - start;
+    report();
+    return result;
 }
 
 int64_t hk_race_step(void* race_mode, int64_t* delta_us) {
     hookguard::Scope guard;
-    int64_t delta = scale_delta(*delta_us);
-
-    static bool s_logged = false;
-    if (!s_logged) {
-        s_logged = true;
-        logger::write("[speedhack] first race step: %lld us, passed on as %lld us\n",
-                      static_cast<long long>(*delta_us), static_cast<long long>(delta));
-    }
-    return o_race_step(race_mode, &delta);
+    using namespace features::speedhack;
+    const int64_t delta = *delta_us;
+    const double  speed = std::clamp(multiplier, MIN_MULTIPLIER, MAX_MULTIPLIER);
+    const int64_t total = static_cast<int64_t>(static_cast<double>(delta) * speed);
+    if (!enabled || delta <= 0 || total <= delta) return o_race_step(race_mode, delta_us);
+    return run_steps(race_mode, delta, total);
 }
 
 } // namespace

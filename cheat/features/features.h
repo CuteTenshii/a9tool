@@ -10,10 +10,6 @@ namespace speedhack {
     constexpr float MIN_MULTIPLIER = 1.0f;
     constexpr float MAX_MULTIPLIER = 10.0f;
 
-    // Microseconds (a live capture logged 16665, i.e. 1/60 s). A longer frame is a
-    // stall, and a longer scaled step would let cars tunnel through walls.
-    constexpr int64_t kMaxPlausibleDelta = 250000LL;
-
     void install_hook(uintptr_t base);
 }
 
