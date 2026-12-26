@@ -266,25 +266,7 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
         logger::write("[race] Race::Update hook FIRED: race=%p delta_ptr=%p\n", a1, a2);
     }
 
-    // Speed hack: arg2 points at the frame's integer tick delta (see
-    // features::speedhack::scale_delta). Scaling it before the original runs
-    // advances the whole simulation faster; the caller owns that value, so put the
-    // real one back before returning.
-    int64_t saved_dt = 0;
-    bool    scaled   = false;
-    if (is_valid_ptr(a2)) {
-        auto* dt = static_cast<int64_t*>(a2);
-        int64_t scaled_dt = features::speedhack::scale_delta(*dt);
-        if (scaled_dt != *dt) {
-            saved_dt = *dt;
-            *dt      = scaled_dt;
-            scaled   = true;
-        }
-    }
-
     void* result = o_race_update(a1, a2, a3);
-
-    if (scaled) *static_cast<int64_t*>(a2) = saved_dt;
 
     if (!is_valid_ptr(a1)) { game::g_racer_count = 0; return result; }
 
@@ -420,6 +402,7 @@ void game::install_hooks() {
 
     // Independent of the race hooks, so a stale Race::Update must not disable it.
     features::garage::install_hook(s_base);
+    features::speedhack::install_hook(s_base);
 
     void* update_target = resolve_target("Race::Update", offsets::RACE_UPDATE_RVA,
                                          offsets::RACE_UPDATE_PATTERN);

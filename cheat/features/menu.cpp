@@ -132,8 +132,8 @@ void features::menu::render() {
 
         if (ImGui::BeginTabItem("Race")) {
             changed |= ImGui::Checkbox("Speed hack", &features::speedhack::enabled);
-            ImGui::SetItemTooltip("Scales the delta time Race::Update runs on, so the\n"
-                                  "whole race simulation advances faster.");
+            ImGui::SetItemTooltip("Runs the whole race faster: every car, the physics\n"
+                                  "and the timer.");
             if (features::speedhack::enabled) {
                 ImGui::Indent();
                 ImGui::SliderFloat("Multiplier", &features::speedhack::multiplier,

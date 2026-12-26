@@ -10,14 +10,11 @@ namespace speedhack {
     constexpr float MIN_MULTIPLIER = 1.0f;
     constexpr float MAX_MULTIPLIER = 10.0f;
 
-    // Race::Update's delta is in MICROSECONDS: a live capture logged 16665 ticks,
-    // which is 1/60 s. So one second is 1e6, and this bound is a quarter-second
-    // frame - anything longer is a stall the game itself would not step.
+    // Microseconds (a live capture logged 16665, i.e. 1/60 s). A longer frame is a
+    // stall, and a longer scaled step would let cars tunnel through walls.
     constexpr int64_t kMaxPlausibleDelta = 250000LL;
 
-    // Returns the tick delta Race::Update should be given this frame. Passes it
-    // through unchanged when disabled, or when it is not a plausible frame delta.
-    int64_t scale_delta(int64_t dt);
+    void install_hook(uintptr_t base);
 }
 
 namespace nitro {

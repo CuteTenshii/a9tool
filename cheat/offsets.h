@@ -32,8 +32,12 @@ namespace offsets {
     // Per-frame Race::Update — iterates all racers, fires regardless of recording
     // state. int64_t(void* race, int64_t* deltaTicks): arg2 is an INTEGER tick
     // delta, not a float, accumulated into the racer entity's +0x2c8.
-    // The tick unit is not identified; features::speedhack logs the first value seen.
+    // Microseconds, already derived from the race step's delta (see RACE_STEP_RVA).
     constexpr uintptr_t RACE_UPDATE_RVA = 0x46de0f0;
+
+    // int64_t(mode, int64_t* delta_us): one race frame. Hands the delta to the physics
+    // step (sub_1446bc850), the race logic and the timers.
+    constexpr uintptr_t RACE_STEP_RVA = 0x5682d0;
 
     // ---- Race object ----
     constexpr uintptr_t RACE_SCRIPTING_ACTOR   = 0x118; // *(race + 0x118) = scripting actor (2026-07-23 value, unused)
