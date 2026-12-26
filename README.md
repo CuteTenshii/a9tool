@@ -1,22 +1,22 @@
 # a9tool
 
-A test harness for the anti-cheat of Asphalt 9 (Steam, Direct3D 12). It injects an
-ImGui overlay into the running game and changes values on the client, so you can see
-which changes the server notices.
+A proof-of-concept cheat for Asphalt 9. It injects an ImGui overlay into the running game and
+changes values on the client.
 
-It runs on Windows and on Linux through Steam Proton.
+Only the Steam version of the game is supported for now, on Windows and on Linux through
+Proton.
 
 ## Features
 
-| Feature | What it does | What it tests |
-|---|---|---|
-| Minimap and world ESP | Shows the other cars on a minimap panel, or as boxes on track | Is every racer's position sent to every client? |
-| Speed hack | Runs the race simulation 1x to 10x faster | Does the server check progress and speed? |
-| Infinite nitro | Refills the nitro charge every frame | Is nitro tracked on the server? |
-| Invulnerability | Keeps the local player's `isInvulnerable` flag set | Is the wreck state checked on the server? |
-| Token override | Writes a chosen token balance | Is the balance re-checked on each transaction? |
-| Garage level spoof | Makes the client read a garage level you choose | Is the garage level checked on the server? |
-| Value scanner | Finds, inspects and freezes values in memory | Anything not covered above |
+| Feature | What it does |
+|---|---|
+| Minimap and world ESP | Shows the other cars on a minimap panel, or as boxes on track |
+| Speed hack | Runs the race simulation 1x to 10x faster |
+| Infinite nitro | Refills the nitro charge every frame |
+| Invulnerability | Keeps the local player's `isInvulnerable` flag set |
+| Token override | Writes a chosen token balance |
+| Garage level spoof | Makes the client read a garage level you choose |
+| Value scanner | Finds, inspects and freezes values in memory |
 
 The token override does nothing on the current game build: its base address has not been
 found again since the game updated.
