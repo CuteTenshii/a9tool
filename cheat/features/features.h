@@ -136,6 +136,16 @@ namespace season {
     bool available();
 }
 
+namespace triumph {
+    // Skips the "TRIUMPH REWARD UNLOCKED" screen; the reward is already granted by then.
+    extern bool skip_enabled;
+
+    void install_hook(uintptr_t base);
+
+    // False when the screen could not be hooked on this build.
+    bool available();
+}
+
 namespace multiplier {
     // Claims the "multiply your credits" offer shown after a race.
     extern bool enabled;

@@ -196,6 +196,14 @@ void features::menu::render() {
             ImGui::EndDisabled();
             if (!features::season::available())
                 ImGui::TextDisabled("Legend Season: not available on this game build");
+            ImGui::BeginDisabled(!features::triumph::available());
+            changed |= ImGui::Checkbox("Skip Triumph reward screen",
+                                       &features::triumph::skip_enabled);
+            ImGui::SetItemTooltip("Shows a short message instead of the \"Triumph reward\n"
+                                  "unlocked\" screen. Its CLAIM button only closes it.");
+            ImGui::EndDisabled();
+            if (!features::triumph::available())
+                ImGui::TextDisabled("Triumph rewards: not available on this game build");
             ImGui::Separator();
             changed |= ImGui::Checkbox("Unlimited tokens", &features::tokens::enabled);
             if (features::tokens::enabled) {

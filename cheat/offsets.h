@@ -276,6 +276,12 @@ namespace offsets {
     constexpr uintptr_t CLAIM_SEASON_REWARDS_RVA = 0x1f3e4d0;
     constexpr uintptr_t SEASON_SERVICE_VT_CLAIM  = 0x10;
 
+    // ---- Triumph reward screen ----
+    // int64_t(context, reward*): opens the "TRIUMPH REWARD UNLOCKED" screen and waits for
+    // it to close. The reward starts with its uint16_t id. The screen's CLAIM button
+    // (sub_142a6ba50) only closes it.
+    constexpr uintptr_t SHOW_TRIUMPH_REWARD_RVA = 0x2816ab0;
+
     // ---- RacerState serialiser ----
     // Not called by the DLL, recorded because it is the source of truth for the
     // RS_* layout and the fastest way to re-derive it after a patch.

@@ -21,6 +21,7 @@ Proton.
 | Auto-claim card packs | Claims the Premium Pack when it is free and the Bonus Packs you have left. Never spends tokens. Only Bonus Packs are confirmed in game so far |
 | Auto-claim free pack | Claims the Classic Pack once its timer has run out. Not confirmed in game yet |
 | Auto-claim Legend Season | Claims the season tiers you have reached, like the CLAIM NOW button. Never buys tiers, and leaves mission rewards alone. Not confirmed in game yet |
+| Skip Triumph reward screen | Shows a short message instead of the "Triumph reward unlocked" screen, whose CLAIM button only closes it. Not confirmed in game yet |
 | Token override | Writes a chosen token balance |
 | Garage level spoof | Makes the client read a garage level you choose |
 | Value scanner | Finds, inspects and freezes values in memory |

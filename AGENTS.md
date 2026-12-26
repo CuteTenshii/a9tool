@@ -179,8 +179,10 @@ after it), because the popups' handlers block until the server answers. Beware t
 look-alikes in those popups: the model's slots `0x30` and `0x38` only finish the pack
 tutorials. Legend Season rewards (`features/season.cpp`) use that menu refresh too: the
 provider's season system hands out the current season, and one request claims every pending
-tier. Its service also holds the request that buys tiers, one slot earlier. Career fuel ("maintenance" in the game's names) is booked by the server when a
-race starts: telling the client that the season pass gives unlimited fuel was tested, and
+tier. Its service also holds the request that buys tiers, one slot earlier. The Triumph
+reward screen needs no request: its CLAIM button only closes it, so `features/triumph.cpp`
+skips it at `SHOW_TRIUMPH_REWARD_RVA`, one of four handlers `sub_14281dce0` picks from.
+Career fuel ("maintenance" in the game's names) is booked by the server when a race starts: telling the client that the season pass gives unlimited fuel was tested, and
 the fuel still drained. To name slots after an update, find a `::scripting::Racer::*`
 string: in the registration code the handler is loaded just *before* its name, and it ends
 in the vtable slot.
