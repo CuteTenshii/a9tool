@@ -610,6 +610,17 @@ int wmain(int argc, wchar_t* argv[]) {
     }
     ilog(L"[+] Process handle: %p\n", proc);
 
+    // A live instance keeps this marker; a manual-mapped image never shows up
+    // in EnumProcessModules, so the named object is the reliable tell.
+    HANDLE marker = OpenMutexA(MUTEX_ALL_ACCESS, FALSE, "a9tool_a9cheat_active");
+    if (marker) {
+        CloseHandle(marker);
+        ilog(L"[-] a9cheat is already running in the target - press END in-game "
+             L"(or restart it) before injecting again\n");
+        CloseHandle(proc);
+        return 1;
+    }
+
     ilog(L"[*] Running vtable pre-discovery in injector process...\n");
     VtableHints hints{};
     bool hasHints = get_vtable_targets(&hints);

@@ -12,6 +12,19 @@
 HINSTANCE                       g_hInst = nullptr;
 static hook::d3d12::VtableHints g_hints{};
 
+// One-instance marker. A manual-mapped image never appears in the loader
+// list, so this named object is the only reliable way to tell that an
+// instance is already live before mapping a second one on top of it.
+static HANDLE g_active_marker = nullptr;
+
+static void release_active_marker() {
+    if (g_active_marker) {
+        ReleaseMutex(g_active_marker);
+        CloseHandle(g_active_marker);
+        g_active_marker = nullptr;
+    }
+}
+
 static DWORD WINAPI main_thread(LPVOID param) {
     // SymInitialize walks every loaded module; under the loader lock inside
     // DllMain that can deadlock a LoadLibrary injection. No hook exists yet, so
@@ -44,6 +57,7 @@ static DWORD WINAPI main_thread(LPVOID param) {
         // (crash handler, log, the image itself) would crash under it. Hooks are
         // disabled, so this only ends the thread and everything stays resident.
         logger::write("[thread] shutdown incomplete - staying resident but inert\n");
+        release_active_marker();
         return 0;
     }
 
@@ -59,6 +73,7 @@ static DWORD WINAPI main_thread(LPVOID param) {
     crash::uninstall();
     unwind::unregister();
     logger::write("[thread] shutdown complete\n");
+    release_active_marker();
     logger::shutdown();
 
     // Note: when a9inject manual-mapped us, g_hInst is not a loader module handle,
@@ -75,6 +90,18 @@ BOOL WINAPI DllMain(HINSTANCE hInst, DWORD reason, LPVOID reserved) {
 
         logger::init("a9cheat_debug.txt");
         logger::write("[dllmain] attached\n");
+
+        // A second instance would stack a second set of MinHook patches on the
+        // already-hooked functions. Refuse here - DllMain returning FALSE makes
+        // the manual mapper abort and a LoadLibrary injector unload us again.
+        HANDLE marker = CreateMutexA(nullptr, TRUE, "a9tool_a9cheat_active");
+        DWORD markerErr = GetLastError();
+        if (marker && markerErr == ERROR_ALREADY_EXISTS) {
+            logger::write("[dllmain] already injected - refusing a second instance\n");
+            CloseHandle(marker);
+            return FALSE;
+        }
+        g_active_marker = marker;
 
         // A manual-mapped image is not in the loader list, so nothing has told the
         // OS unwinder where our .pdata is. Do that before anything can throw or fault.
