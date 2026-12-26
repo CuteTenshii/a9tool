@@ -70,6 +70,48 @@ void game::car::add_nitro(uintptr_t car, float points) {
     slot<AddNitro_t>(car, offsets::CAR_VT_NITRO_GAIN)(car, &amount, 0, 0.0f);
 }
 
+game::car::NitroLevels game::car::nitro_levels(uintptr_t car) {
+    const uintptr_t state = slot<GetPointer_t>(car, offsets::CAR_VT_NITRO_STATE)(car);
+    if (!state) return {};
+    NitroLevels levels{};
+    levels.raw_state = mem::read<uint32_t>(state);
+    levels.active    = mem::read<uint8_t>(state + offsets::NITRO_STATE_FIRING)
+                           ? mem::read<uint8_t>(state) : -1;
+    levels.allowed   = mem::read<uint8_t>(state + offsets::NITRO_STATE_ALLOWED) != 0;
+    for (uintptr_t i = 0; i < 3; ++i)
+        levels.available[i] = mem::read<uint8_t>(state + offsets::NITRO_STATE_LEVELS + i) != 0;
+    return levels;
+}
+
+bool game::car::is_jumping(uintptr_t car) {
+    return mem::vcall<bool>(reinterpret_cast<void*>(car), offsets::CAR_VT_JUMPING);
+}
+
+uint64_t game::car::motion_flags(uintptr_t car) {
+    const uintptr_t object = car - mem::read<int32_t>(car - sizeof(int32_t));
+    return mem::read<uint64_t>(object - offsets::CAR_MOTION_BACK);
+}
+
+uintptr_t game::car::drivers(uintptr_t controller) {
+    int32_t displacement = 0;
+    if (!controller ||
+        !mem::safe_read(controller - sizeof(displacement), &displacement, sizeof(displacement)))
+        return 0;
+    return controller - displacement - offsets::DRIVE_CONTROLLER_BACK;
+}
+
+bool game::car::spin(uintptr_t controller) {
+    const uintptr_t holder = drivers(controller);
+    uintptr_t       output = 0, vtable = 0;
+    if (!holder ||
+        !mem::safe_read(holder + offsets::DRIVERS_OUTPUT, &output, sizeof(output)) || !output ||
+        !mem::safe_read(output, &vtable, sizeof(vtable)) ||
+        vtable != s_base + offsets::DRIVER_OUTPUT_VTABLE_RVA)
+        return false;
+    mem::vcall<void>(reinterpret_cast<void*>(output), offsets::DRIVER_OUTPUT_VT_SPIN);
+    return true;
+}
+
 uintptr_t game::car::physics(uintptr_t car) {
     if (mem::read<uintptr_t>(car) != s_base + offsets::CAR_VTABLE_RVA) return 0;
 

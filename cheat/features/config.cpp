@@ -28,6 +28,8 @@ const Entry kEntries[] = {
     { "nitro_enabled",        Kind::Bool,  &features::nitro::enabled         },
     { "invuln_enabled",       Kind::Bool,  &features::invuln::enabled        },
     { "autopilot_enabled",    Kind::Bool,  &features::autopilot::enabled     },
+    { "speedrun_enabled",     Kind::Bool,  &features::speedrun::enabled      },
+    { "drive_log_enabled",    Kind::Bool,  &features::drive_log::enabled     },
     { "credits_enabled",      Kind::Bool,  &features::wallet::credits.enabled },
     { "credits_amount",       Kind::Int,   &features::wallet::credits.amount },
     { "tokens_enabled",       Kind::Bool,  &features::wallet::tokens.enabled },

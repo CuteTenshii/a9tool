@@ -348,6 +348,15 @@ void features::menu::render() {
             changed |= ImGui::Checkbox("Auto-pilot", &features::autopilot::enabled);
             ImGui::SetItemTooltip("The game's own AI drives your car. Turn it off to steer\n"
                                   "again.");
+            ImGui::Indent();
+            ImGui::BeginDisabled(!features::speedrun::available() ||
+                                 (!features::autopilot::enabled && !features::farm::enabled()));
+            changed |= ImGui::Checkbox("Speedrun driving", &features::speedrun::enabled);
+            ImGui::SetItemTooltip("Fires a shockwave whenever the bar is full, and does 360s in\n"
+                                  "jumps to fill it. The AI alone saves most of its nitro.\n"
+                                  "Also used by the farm.");
+            ImGui::EndDisabled();
+            ImGui::Unindent();
             ImGui::BeginDisabled(!features::goals::available());
             changed |= ImGui::Checkbox("Complete all race goals", &features::goals::enabled);
             ImGui::SetItemTooltip("Reports the position and stats each goal asks for when\n"
@@ -611,6 +620,9 @@ void features::menu::render() {
             ImGui::Separator();
             ImGui::Text("Display: %.0f x %.0f", io.DisplaySize.x, io.DisplaySize.y);
             ImGui::Text("FPS:     %.1f", io.Framerate);
+            ImGui::Separator();
+            changed |= ImGui::Checkbox("Log driving data", &features::drive_log::enabled);
+            ImGui::SetItemTooltip("Writes your car's speed, nitro use and race time to the log.");
             ImGui::Separator();
             ImGui::Text("hooks:       %s", game::g_hook_status);
             ImGui::Text("race ptr:    %p", game::g_race);

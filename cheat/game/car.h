@@ -24,6 +24,25 @@ struct Nitro {
 Nitro nitro(uintptr_t car);
 void  add_nitro(uintptr_t car, float points);
 
+struct NitroLevels {
+    uint32_t raw_state;      // first four bytes of the state, for the log
+    int32_t  active;         // level burning now, -1 for none
+    bool     allowed;
+    bool     available[3];
+};
+NitroLevels nitro_levels(uintptr_t car);
+
+bool is_jumping(uintptr_t car);
+
+// Raw motion flags, one byte each, for the log.
+uint64_t motion_flags(uintptr_t car);
+
+// The object the drivers of a drive controller hang off, or 0.
+uintptr_t drivers(uintptr_t controller);
+
+// Asks for a 360 the way the AI does. False when the car's input is not the known class.
+bool spin(uintptr_t controller);
+
 // The physics object the wreck function is called with, or 0 when the car is not
 // of the class these field offsets were derived from.
 uintptr_t physics(uintptr_t car);

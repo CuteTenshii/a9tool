@@ -14,6 +14,8 @@ add_library(cheat SHARED
     features/nitro.cpp
     features/invuln.cpp
     features/autopilot.cpp
+    features/drive_log.cpp
+    features/speedrun.cpp
     features/wallet.cpp
     features/garage.cpp
     features/goals.cpp

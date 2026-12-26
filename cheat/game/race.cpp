@@ -164,6 +164,7 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
         logger::write("[race] Race::Update hook FIRED: race=%p delta_ptr=%p\n", a1, a2);
     }
 
+    const int64_t delta_us = a2 ? *static_cast<const int64_t*>(a2) : 0;
     void* result = o_race_update(a1, a2, a3);
     s_last_update.store(GetTickCount64(), std::memory_order_relaxed);
 
@@ -175,6 +176,8 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
 
     const uintptr_t local_racer = find_local_racer(racers, new_race);
     uintptr_t local_physics = 0;
+    uintptr_t local_car     = 0;
+    uintptr_t controller    = 0;
     bool      local_found   = false;
     int idx = 0;
     for (auto** it = racers.begin; it != racers.end && idx < game::MAX_RACERS; ++it, ++idx) {
@@ -200,14 +203,18 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
 
         if (local) {
             local_found   = true;
+            local_car     = car;
             local_physics = game::car::physics(car);
             features::nitro::tick(car);
             features::autopilot::tick(mem::read<uintptr_t>(racer_addr + offsets::RACER_PLAYER));
+            controller    = mem::read<uintptr_t>(racer_addr + offsets::RACER_DRIVE_CONTROLLER);
+            features::drive_log::tick(controller, car, delta_us, new_race);
         }
     }
     game::g_racer_count = idx;
     check_local_found(racers, local_found, new_race);
     features::invuln::set_local_physics(local_physics);
+    features::speedrun::tick(controller, local_car, delta_us, new_race);
 
     return result;
 }
@@ -253,6 +260,8 @@ void game::install_hooks() {
     features::wallet::install(s_base);
     game::car::init(s_base);
     features::autopilot::init(s_base);
+    features::drive_log::init(s_base);
+    features::speedrun::install_hook(s_base);
     features::speedhack::install_hook(s_base);
     features::fov::install_hook(s_base);
     features::invuln::install_hook(s_base);

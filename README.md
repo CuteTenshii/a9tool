@@ -16,6 +16,8 @@ Proton.
 | Infinite nitro | Refills your nitro whenever it drops below 90% |
 | Invulnerability | Stops collisions from wrecking your car |
 | Auto-pilot | Lets the game's own AI drive your car |
+| Speedrun driving | Option of the auto-pilot and the farm, off by default: fires a shockwave whenever the nitro bar is full and does 360s in jumps. In one career event it cut the average time from 99.3 s to 95.7 s, over 3 races each |
+| Driving log | Debug option: writes your car's speed, nitro use and race time to the log |
 | Auto-farm career race | Plays the career for you: starts with the race you start, then takes the next event on the map with flags left, switching to another of your cars when one is out of fuel. Can also repeat one event. Stops at a race limit or at a popup it does not know. Never spends tokens. Moving on to the next event and switching cars are confirmed in game, repeating one event is not yet |
 | Claim free fuel refills | Option of both auto-farms, off by default: refills an empty tank with the refill popup's free Claim button while the game still offers one, then races on with the same car. Never pays tokens. Confirmed in game |
 | Auto-farm daily event | Repeats the daily event you start a race in until its solo rewards are won. Stops when tickets or fuel run out, at a race limit or at a popup it does not know. Never buys tickets. Repeating an event until its rewards are won is confirmed in game, running out of tickets or fuel is not yet |

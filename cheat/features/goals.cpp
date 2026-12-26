@@ -274,6 +274,7 @@ void log_finish(const char* race, int32_t event_id, const uint8_t* stats, size_t
     logger::write("[goals] %s event %d finished: position=%d, %d known condition(s), %s\n", race,
                   event_id, stats[offsets::RACE_STATS_POSITION], static_cast<int>(conditions),
                   features::goals::enabled ? "completing them" : "reporting real stats");
+    features::drive_log::race_finished(stats);
 }
 
 int64_t hk_career_finish(void* service, const int32_t* attempt_id, uint8_t* stats,

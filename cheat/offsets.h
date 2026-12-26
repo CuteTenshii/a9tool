@@ -99,11 +99,18 @@ namespace offsets {
     constexpr uintptr_t CAR_VT_POSITION     = 0x88;  // Vec3*(car, Vec3* out)
     constexpr uintptr_t CAR_VT_VELOCITY     = 0x118; // Vec3*(car, Vec3* out)
     constexpr uintptr_t CAR_VT_ANG_VELOCITY = 0x120; // Vec3*(car, Vec3* out)
+    // Bytes in the order of the RacerState bools: jumping, landing, drifting, barrel rolling,
+    // spinning, reversing, on the ground. Read relative to the car's complete object.
+    constexpr uintptr_t CAR_MOTION_BACK     = 0x718;
+    constexpr uintptr_t CAR_VT_JUMPING      = 0x168; // bool(car): the first of those bytes
     constexpr uintptr_t CAR_VT_NITRO_MAX    = 0x1f8; // ProtectedFloat*(car)
     constexpr uintptr_t CAR_VT_NITRO_STATE  = 0x200; // NitroState*(car)
     constexpr uintptr_t CAR_VT_NITRO_GAIN   = 0x208; // void(car, ProtectedFloat*, int source, float)
-    constexpr uintptr_t NITRO_STATE_FIRING  = 0x01;  // bool: a nitro level is active
+    constexpr uintptr_t NITRO_STATE_FIRING  = 0x01;  // bool: the level in the byte before is active
     constexpr uintptr_t NITRO_STATE_POINTS  = 0x14;  // ProtectedFloat
+    // Read by the nitro button's handler (sub_1447a7f80).
+    constexpr uintptr_t NITRO_STATE_ALLOWED = 0x41;  // bool
+    constexpr uintptr_t NITRO_STATE_LEVELS  = 0x42;  // bool[3]: the race allows level 1, 2 and 3
 
     constexpr uintptr_t PROTECTED_FLOAT_DECODE_RVA = 0x2cd5d0; // float(const ProtectedFloat*)
     constexpr uintptr_t PROTECTED_FLOAT_ENCODE_RVA = 0x2c2530; // void(ProtectedFloat*, const float*)
@@ -135,6 +142,22 @@ namespace offsets {
     // 0 is manual. 1, the tutorial's, forbids the AI nitro and drifts; 2 allows both, and is
     // what the game sets itself once you cross the finish line.
     constexpr int32_t   DRIVE_MODE_AUTOPILOT = 2;
+    // The object sub_14063bd30 works on starts this far before the controller's complete object.
+    constexpr uintptr_t DRIVE_CONTROLLER_BACK = 0x178;
+    constexpr uintptr_t DRIVERS_OUTPUT        = 0x18; // takes the steering of the driver in charge
+    constexpr uintptr_t DRIVERS_AI            = 0x60; // switched on by the auto-pilot modes
+    constexpr uintptr_t DRIVERS_MANUAL        = 0x68;
+    constexpr uintptr_t DRIVER_OUTPUT_VTABLE_RVA = 0x65d9d08;
+    // void(output): the AI's own trigger (sub_1448cae90), taken for its 360. The car only reads
+    // it in the auto-pilot modes.
+    constexpr uintptr_t DRIVER_OUTPUT_VT_SPIN = 0xa0;
+
+    // void(driver, {uint8_t level, bool present}*): called every step with the nitro level the
+    // AI wants, 0 plain to 3 shockwave. Starts it, or stops what is burning when it wants less.
+    constexpr uintptr_t AI_APPLY_NITRO_RVA          = 0x487e020;
+    // car interface = view + 8 + vbtable entry, with view = *(driver + AI_DRIVER_CAR).
+    constexpr uintptr_t AI_DRIVER_CAR               = 0x18;
+    constexpr uintptr_t AI_DRIVER_CAR_VBTABLE_ENTRY = 0x1c;
 
     // int64_t(mode, int64_t* delta_us): one race frame. Hands the delta to the physics
     // step (sub_1446bc850), the race logic and the timers. Safe to call again right away: its

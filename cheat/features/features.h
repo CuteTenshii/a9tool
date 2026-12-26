@@ -42,6 +42,32 @@ namespace invuln {
     void install_hook(uintptr_t base);
 }
 
+namespace speedrun {
+    // Uses shockwaves and 360s while the auto-pilot drives. The AI hoards its nitro.
+    extern bool enabled;
+
+    void install_hook(uintptr_t base);
+
+    // Call once per race step with the player's car, or 0 when there is none. Game thread only.
+    void tick(uintptr_t controller, uintptr_t car, int64_t delta_us, bool new_race);
+
+    // False when the AI's nitro choice could not be hooked on this build.
+    bool available();
+}
+
+namespace drive_log {
+    // Writes the player's speed, nitro use and race time to the log.
+    extern bool enabled;
+
+    void init(uintptr_t base);
+
+    // Call once per race step of delta_us microseconds. Game thread only.
+    void tick(uintptr_t controller, uintptr_t car, int64_t delta_us, bool new_race);
+
+    // Takes the RaceStats the game is about to report.
+    void race_finished(const uint8_t* stats);
+}
+
 namespace autopilot {
     // Lets the game's own AI driver steer the local car.
     extern bool enabled;
