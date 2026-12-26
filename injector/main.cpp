@@ -3,19 +3,45 @@
 #include <tlhelp32.h>
 #include <psapi.h>
 #include <cstdio>
+#include <cstdarg>
+#include <cwchar>
 #include <vector>
+
+// Proton/wine gives console apps their own wineconsole window and does not
+// attach them to the caller's terminal, so the failure messages would only be
+// readable from a window that may already be gone. Mirror every line to a log
+// file in the working directory as well.
+static FILE* s_log = nullptr;
+
+static void ilog(const wchar_t* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vfwprintf(stdout, fmt, ap);
+    va_end(ap);
+    if (s_log) {
+        va_start(ap, fmt);
+        vfwprintf(s_log, fmt, ap);
+        va_end(ap);
+        fflush(s_log);
+    }
+}
 
 // ---- vtable pre-discovery ----
 // No D3D/DXGI headers --everything goes through raw vtable indices and
 // GetProcAddress so there are zero compile-time or load-time D3D dependencies.
 // GUIDs and struct layouts are defined inline from the Windows SDK spec.
 
+// Values verified against the MinGW SDK headers (d3d12.h / dxgi1_*.h). The
+// 2026-11-20 Proton run caught two of these hand-written copies being wrong -
+// vkd3d returns E_NOINTERFACE for a bogus riid, which had silently disabled
+// vtable pre-discovery everywhere (Windows hid it behind the DLL's in-process
+// fallback).
 static const GUID kIIDFactory4   = {0x1bc6ea02,0xef36,0x464f,{0xbf,0x0c,0x21,0xca,0x39,0xe5,0x16,0x8a}};
 static const GUID kIIDAdapter    = {0x2411e7e1,0x12ac,0x4ccf,{0xbd,0x14,0x97,0x98,0xe8,0x53,0x4d,0xc0}};
 static const GUID kIID12Device   = {0x189819f1,0x1db6,0x4b57,{0xbe,0x54,0x18,0x21,0x33,0x9b,0x85,0xf7}};
-static const GUID kIID12Queue    = {0x0ec870a6,0x5d7e,0x4c22,{0x87,0x04,0xfe,0x0e,0x17,0x02,0x58,0x90}};
+static const GUID kIID12Queue    = {0x0ec870a6,0x5d7e,0x4c22,{0x8c,0xfc,0x5b,0xaa,0xe0,0x76,0x16,0xed}};
 static const GUID kIIDSwapChain1 = {0x790a45f7,0x0d42,0x4876,{0x98,0x3a,0x0a,0x55,0xcf,0xe6,0xf4,0xaa}};
-static const GUID kIIDSwapChain3 = {0x94d99bdb,0xf1f8,0x4ab0,{0xb2,0x36,0x7d,0xa0,0x17,0x0a,0x33,0x8a}};
+static const GUID kIIDSwapChain3 = {0x94d99bdb,0xf1f8,0x4ab0,{0xb2,0x36,0x7d,0xa0,0x17,0x0e,0xda,0xb1}};
 
 // Call a COM vtable slot --obj is the raw interface pointer, slot is the vtable index.
 template<typename Ret, typename... Args>
@@ -30,7 +56,13 @@ struct VtableHints {
     void* exec_cmd_lists; // ID3D12CommandQueue::ExecuteCommandLists [slot 10]
 };
 
-static bool get_vtable_targets(VtableHints* out) {
+using PFN_F2  = HRESULT(WINAPI*)(UINT, const GUID*, void**);
+using PFN_D3D = HRESULT(WINAPI*)(void*, UINT, const GUID*, void**);
+
+// Runs the device -> queue -> composition-swapchain chain on one adapter and
+// fills the hints. False (with the failing step in the log) means: try the
+// next adapter.
+static bool try_adapter_targets(void* adapter, void* factory, PFN_D3D pfnD3D, VtableHints* out) {
     // D3D12_COMMAND_QUEUE_DESC --field order must match the SDK exactly
     struct { UINT Type; INT Priority; UINT Flags, NodeMask; } cqd{};
     // DXGI_SWAP_CHAIN_DESC1 exact field layout from the SDK
@@ -47,67 +79,52 @@ static bool get_vtable_targets(VtableHints* out) {
     scd.BufferCount  = 2;
     scd.SwapEffect   = 4;    // DXGI_SWAP_EFFECT_FLIP_DISCARD
 
-    using PFN_F2  = HRESULT(WINAPI*)(UINT, const GUID*, void**);
-    using PFN_D3D = HRESULT(WINAPI*)(void*, UINT, const GUID*, void**);
-
-    HMODULE hDxgi  = LoadLibraryA("dxgi.dll");
-    HMODULE hD3d12 = LoadLibraryA("d3d12.dll");
-    wprintf(L"[vtable] dxgi=%p  d3d12=%p\n", hDxgi, hD3d12);
-    if (!hDxgi || !hD3d12) {
-        if (hDxgi)  FreeLibrary(hDxgi);
-        if (hD3d12) FreeLibrary(hD3d12);
-        return false;
-    }
-
-    auto* pfnF2  = reinterpret_cast<PFN_F2> (GetProcAddress(hDxgi,  "CreateDXGIFactory2"));
-    auto* pfnD3D = reinterpret_cast<PFN_D3D>(GetProcAddress(hD3d12, "D3D12CreateDevice"));
-    wprintf(L"[vtable] CreateDXGIFactory2=%p  D3D12CreateDevice=%p\n", pfnF2, pfnD3D);
-    if (!pfnF2 || !pfnD3D) { FreeLibrary(hDxgi); FreeLibrary(hD3d12); return false; }
-
-    void *factory = nullptr, *warp = nullptr, *device = nullptr;
-    void *queue   = nullptr, *sc1  = nullptr, *sc     = nullptr;
+    void *device = nullptr, *queue = nullptr, *sc1 = nullptr, *sc = nullptr;
     bool ok = false;
     HRESULT hr;
 
-    hr = pfnF2(0, &kIIDFactory4, &factory);
-    wprintf(L"[vtable] CreateDXGIFactory2          hr=%08lx  ptr=%p\n", hr, factory);
-    if (FAILED(hr)) goto done;
-
-    // IDXGIFactory4::EnumWarpAdapter is vtable slot 27
-    hr = vt<HRESULT>(factory, 27, &kIIDAdapter, &warp);
-    wprintf(L"[vtable] EnumWarpAdapter             hr=%08lx  ptr=%p\n", hr, warp);
-    if (FAILED(hr)) goto done;
-
     // D3D_FEATURE_LEVEL_11_0 = 0xb000
-    hr = pfnD3D(warp, 0xb000, &kIID12Device, &device);
-    wprintf(L"[vtable] D3D12CreateDevice(WARP)     hr=%08lx  ptr=%p\n", hr, device);
+    hr = pfnD3D(adapter, 0xb000, &kIID12Device, &device);
+    ilog(L"[vtable] D3D12CreateDevice              hr=%08lx  ptr=%p\n", hr, device);
+    if (FAILED(hr)) goto done;
+
+    // ID3D12Device::CreateCommandQueue is vtable slot 8
+    hr = vt<HRESULT>(device, 8, &cqd, &kIID12Queue, &queue);
+    ilog(L"[vtable] CreateCommandQueue             hr=%08lx  ptr=%p\n", hr, queue);
+    if (FAILED(hr)) goto done;
+
+    // CreateSwapChainForComposition needs no HWND, so we never call
+    // CreateWindowExW inside the game. Under wine it is E_NOTIMPL, so fall
+    // back to CreateSwapChainForHwnd with a message-only window in THIS
+    // process: the game's window hooks only see its own process, so this
+    // stays invisible to the anti-injection checks the composition path
+    // was avoiding. (Composition = slot 24, Hwnd = slot 15.)
+    hr = vt<HRESULT>(factory, 24, queue, &scd, nullptr, &sc1);
+    ilog(L"[vtable] CreateSwapChainForComposition  hr=%08lx  ptr=%p\n", hr, sc1);
+    if (FAILED(hr)) {
+        HWND hwnd = CreateWindowExW(0, L"STATIC", L"a9probe", 0,
+                                    0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+        ilog(L"[vtable] probe window                hwnd=%p (err %lu)\n", hwnd, GetLastError());
+        if (!hwnd) goto done;
+        hr = vt<HRESULT>(factory, 15, queue, hwnd, &scd, nullptr, nullptr, &sc1);
+        ilog(L"[vtable] CreateSwapChainForHwnd      hr=%08lx  ptr=%p\n", hr, sc1);
+        DestroyWindow(hwnd);
+        if (FAILED(hr)) goto done;
+    }
+
+    // IUnknown::QueryInterface is vtable slot 0
+    hr = vt<HRESULT>(sc1, 0, &kIIDSwapChain3, &sc);
+    ilog(L"[vtable] QueryInterface(SwapChain3)     hr=%08lx  ptr=%p\n", hr, sc);
     if (FAILED(hr)) goto done;
 
     // Verify vtable before call so we can detect slot mismatches
     { void** devVT = *reinterpret_cast<void***>(device);
-      wprintf(L"[vtable] device vtable=%p  slot7=%p  slot8=%p\n",
+      ilog(L"[vtable] device vtable=%p  slot7=%p  slot8=%p\n",
               devVT, devVT[7], devVT[8]); }
-
-    // ID3D12Device::CreateCommandQueue is vtable slot 8
-    hr = vt<HRESULT>(device, 8, &cqd, &kIID12Queue, &queue);
-    wprintf(L"[vtable] CreateCommandQueue          hr=%08lx  ptr=%p\n", hr, queue);
-    if (FAILED(hr)) goto done;
-
-    // IDXGIFactory2::CreateSwapChainForComposition is vtable slot 24
-    hr = vt<HRESULT>(factory, 24, queue, &scd, nullptr, &sc1);
-    wprintf(L"[vtable] CreateSwapChainForComposition hr=%08lx ptr=%p\n", hr, sc1);
-    if (FAILED(hr)) goto done;
-
-    // IUnknown::QueryInterface is vtable slot 0
-    hr = vt<HRESULT>(sc1, 0, &kIIDSwapChain3, &sc);
-    wprintf(L"[vtable] QueryInterface(SwapChain3)  hr=%08lx  ptr=%p\n", hr, sc);
-    if (FAILED(hr)) goto done;
 
     out->present        = (*reinterpret_cast<void***>(sc))[8];
     out->resize_buffers = (*reinterpret_cast<void***>(sc))[13];
     out->exec_cmd_lists = (*reinterpret_cast<void***>(queue))[10];
-    wprintf(L"[vtable] Present=%p  ResizeBuffers=%p  ExecCmdLists=%p\n",
-            out->present, out->resize_buffers, out->exec_cmd_lists);
     ok = true;
 
 done:
@@ -116,8 +133,61 @@ done:
     if (sc1)     vt<ULONG>(sc1,     2);
     if (queue)   vt<ULONG>(queue,   2);
     if (device)  vt<ULONG>(device,  2);
-    if (warp)    vt<ULONG>(warp,    2);
-    if (factory) vt<ULONG>(factory, 2);
+    return ok;
+}
+
+static bool get_vtable_targets(VtableHints* out) {
+    HMODULE hDxgi  = LoadLibraryA("dxgi.dll");
+    HMODULE hD3d12 = LoadLibraryA("d3d12.dll");
+    ilog(L"[vtable] dxgi=%p  d3d12=%p\n", hDxgi, hD3d12);
+    if (!hDxgi || !hD3d12) {
+        if (hDxgi)  FreeLibrary(hDxgi);
+        if (hD3d12) FreeLibrary(hD3d12);
+        return false;
+    }
+
+    auto* pfnF2  = reinterpret_cast<PFN_F2> (GetProcAddress(hDxgi,  "CreateDXGIFactory2"));
+    auto* pfnD3D = reinterpret_cast<PFN_D3D>(GetProcAddress(hD3d12, "D3D12CreateDevice"));
+    ilog(L"[vtable] CreateDXGIFactory2=%p  D3D12CreateDevice=%p\n", pfnF2, pfnD3D);
+    if (!pfnF2 || !pfnD3D) { FreeLibrary(hDxgi); FreeLibrary(hD3d12); return false; }
+
+    void* factory = nullptr;
+    HRESULT hr = pfnF2(0, &kIIDFactory4, &factory);
+    ilog(L"[vtable] CreateDXGIFactory2            hr=%08lx  ptr=%p\n", hr, factory);
+    bool ok = false;
+    if (SUCCEEDED(hr) && factory) {
+        // WARP first: on Windows it keeps this probe off the game's adapter.
+        // Under wine the WARP adapter can exist and still be crippled - the
+        // 2026-11-20 log had D3D12CreateDevice(WARP) succeed and then
+        // CreateCommandQueue fail with E_NOINTERFACE - so ANY failure falls
+        // through to the real adapter, which is the one the game itself runs
+        // on and therefore the one that works.
+        void* adapter = nullptr;
+        hr = vt<HRESULT>(factory, 27, &kIIDAdapter, &adapter);   // IDXGIFactory4::EnumWarpAdapter
+        ilog(L"[vtable] EnumWarpAdapter             hr=%08lx  ptr=%p\n", hr, adapter);
+        if (SUCCEEDED(hr) && adapter) {
+            ok = try_adapter_targets(adapter, factory, pfnD3D, out);
+            vt<ULONG>(adapter, 2);
+        }
+        if (!ok) {
+            // Wine enumerated llvmpipe as BOTH the WARP adapter and index 0 on
+            // the 2026-11-20 build, so a single retry hit the same crippled
+            // software adapter. Walk the list until one creates a working
+            // queue - the game's real GPU is somewhere below.
+            for (UINT i = 0; !ok && i < 4; i++) {
+                adapter = nullptr;
+                hr = vt<HRESULT>(factory, 7, i, &adapter);       // IDXGIFactory::EnumAdapters
+                if (FAILED(hr) || !adapter) break;
+                ilog(L"[vtable] EnumAdapters(%u)            hr=%08lx  ptr=%p\n", i, hr, adapter);
+                ok = try_adapter_targets(adapter, factory, pfnD3D, out);
+                vt<ULONG>(adapter, 2);
+            }
+        }
+        vt<ULONG>(factory, 2);
+    }
+    if (ok)
+        ilog(L"[vtable] Present=%p  ResizeBuffers=%p  ExecCmdLists=%p\n",
+             out->present, out->resize_buffers, out->exec_cmd_lists);
     FreeLibrary(hD3d12);
     FreeLibrary(hDxgi);
     return ok;
@@ -157,6 +227,17 @@ static bool is_loaded_in(HANDLE proc, const char* dll_name) {
         if (GetModuleBaseNameA(proc, mods[i], name, sizeof(name)) && !_stricmp(name, dll_name))
             return true;
     return false;
+}
+
+static HMODULE remote_module_of(HANDLE proc, const char* dll_name) {
+    HMODULE mods[1024];
+    DWORD needed = 0;
+    if (!EnumProcessModules(proc, mods, sizeof(mods), &needed)) return nullptr;
+    char name[MAX_PATH];
+    for (DWORD i = 0, n = needed / sizeof(HMODULE); i < n; i++)
+        if (GetModuleBaseNameA(proc, mods[i], name, sizeof(name)) && !_stricmp(name, dll_name))
+            return mods[i];
+    return nullptr;
 }
 
 static bool remote_load(HANDLE proc, const char* dll_name) {
@@ -217,13 +298,13 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
     HANDLE hf = CreateFileW(dll_path, GENERIC_READ, FILE_SHARE_READ,
                              nullptr, OPEN_EXISTING, 0, nullptr);
     if (hf == INVALID_HANDLE_VALUE) {
-        wprintf(L"[-] Cannot open DLL (err %lu): %ls\n", GetLastError(), dll_path);
+        ilog(L"[-] Cannot open DLL (err %lu): %ls\n", GetLastError(), dll_path);
         return false;
     }
     DWORD fsize = GetFileSize(hf, nullptr);
-    wprintf(L"[map] DLL size: %lu bytes\n", fsize);
+    ilog(L"[map] DLL size: %lu bytes\n", fsize);
     if (fsize == INVALID_FILE_SIZE || fsize < sizeof(IMAGE_DOS_HEADER)) {
-        wprintf(L"[-] Bad DLL size (err %lu)\n", GetLastError());
+        ilog(L"[-] Bad DLL size (err %lu)\n", GetLastError());
         CloseHandle(hf);
         return false;
     }
@@ -232,7 +313,7 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
     BOOL readOk = ReadFile(hf, buf.data(), fsize, &rd, nullptr);
     CloseHandle(hf);
     if (!readOk || rd != fsize) {
-        wprintf(L"[-] Short read: %lu of %lu bytes (err %lu)\n", rd, fsize, GetLastError());
+        ilog(L"[-] Short read: %lu of %lu bytes (err %lu)\n", rd, fsize, GetLastError());
         return false;
     }
 
@@ -241,20 +322,20 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
     auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(buf.data());
     if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew < 0 ||
         static_cast<DWORD>(dos->e_lfanew) + sizeof(IMAGE_NT_HEADERS64) > fsize) {
-        wprintf(L"[-] Not a valid PE file\n");
+        ilog(L"[-] Not a valid PE file\n");
         return false;
     }
     auto* nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(buf.data() + dos->e_lfanew);
     if (nt->Signature != IMAGE_NT_SIGNATURE
             || nt->FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64) {
-        wprintf(L"[-] Not a valid x64 PE\n");
+        ilog(L"[-] Not a valid x64 PE\n");
         return false;
     }
     if (nt->OptionalHeader.SizeOfHeaders > fsize || nt->OptionalHeader.SizeOfImage == 0) {
-        wprintf(L"[-] PE headers are inconsistent with the file size\n");
+        ilog(L"[-] PE headers are inconsistent with the file size\n");
         return false;
     }
-    wprintf(L"[map] PE64 ok --%u sections  image size %lu\n",
+    ilog(L"[map] PE64 ok --%u sections  image size %lu\n",
             nt->FileHeader.NumberOfSections, nt->OptionalHeader.SizeOfImage);
 
     // 3. Allocate image in target
@@ -268,10 +349,10 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
             VirtualAllocEx(proc, nullptr, imgSz,
                            MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
     if (!remoteBase) {
-        wprintf(L"[-] VirtualAllocEx (image) failed: %lu\n", GetLastError());
+        ilog(L"[-] VirtualAllocEx (image) failed: %lu\n", GetLastError());
         return false;
     }
-    wprintf(L"[map] Image allocated at %p (preferred %llx, delta %lld)\n",
+    ilog(L"[map] Image allocated at %p (preferred %llx, delta %lld)\n",
             remoteBase, prefBase,
             reinterpret_cast<INT64>(remoteBase) - static_cast<INT64>(prefBase));
 
@@ -287,13 +368,13 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
         // file; copying it would read off the end of our own buffer.
         if (static_cast<UINT64>(sec->PointerToRawData) + sec->SizeOfRawData > fsize ||
             static_cast<UINT64>(sec->VirtualAddress)   + sec->SizeOfRawData > imgSz) {
-            wprintf(L"[-] Section %-8hs is out of bounds - aborting\n", name);
+            ilog(L"[-] Section %-8hs is out of bounds - aborting\n", name);
             VirtualFreeEx(proc, remoteBase, 0, MEM_RELEASE);
             return false;
         }
         WriteProcessMemory(proc, remoteBase + sec->VirtualAddress,
                            buf.data() + sec->PointerToRawData, sec->SizeOfRawData, nullptr);
-        wprintf(L"[map] Section %-8hs  rva=%08lx  size=%lu\n",
+        ilog(L"[map] Section %-8hs  rva=%08lx  size=%lu\n",
                 name, sec->VirtualAddress, sec->SizeOfRawData);
     }
 
@@ -323,9 +404,9 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
                     reinterpret_cast<BYTE*>(rb) + rb->SizeOfBlock);
             }
         }
-        wprintf(L"[map] Applied %lu base relocations (delta=%lld)\n", fixups, delta);
+        ilog(L"[map] Applied %lu base relocations (delta=%lld)\n", fixups, delta);
     } else {
-        wprintf(L"[map] No relocations needed (loaded at preferred base)\n");
+        ilog(L"[map] No relocations needed (loaded at preferred base)\n");
     }
 
     // 7. Import resolution
@@ -338,17 +419,17 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
                 buf.data() + rva_to_offset(nt, desc->Name));
 
             if (!is_loaded_in(proc, dllName)) {
-                wprintf(L"[map] Remote-loading dependency: %hs ... ", dllName);
+                ilog(L"[map] Remote-loading dependency: %hs ... ", dllName);
                 bool loaded = remote_load(proc, dllName);
-                wprintf(L"%ls\n", loaded ? L"ok" : L"FAILED");
+                ilog(L"%ls\n", loaded ? L"ok" : L"FAILED");
             } else {
-                wprintf(L"[map] Dependency already in target: %hs\n", dllName);
+                ilog(L"[map] Dependency already in target: %hs\n", dllName);
             }
 
             HMODULE hmod = LoadLibraryExA(dllName, nullptr, DONT_RESOLVE_DLL_REFERENCES);
             if (!hmod) hmod = LoadLibraryA(dllName);
             if (!hmod) {
-                wprintf(L"[map] Cannot load %hs locally for resolution --skipping\n", dllName);
+                ilog(L"[map] Cannot load %hs locally for resolution --skipping\n", dllName);
                 desc++; continue;
             }
 
@@ -368,16 +449,41 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
                             static_cast<DWORD>(thunk->u1.AddressOfData)));
                     fn = GetProcAddress(hmod, ibn->Name);
                     if (!fn) {
-                        wprintf(L"  [!] Unresolved import: %hs!%hs\n", dllName, ibn->Name);
+                        ilog(L"  [!] Unresolved import: %hs!%hs\n", dllName, ibn->Name);
                         failed++;
                     }
                 }
-                DWORD64 addr = reinterpret_cast<DWORD64>(fn);
+                // GetProcAddress returned THIS process's address, but wine can
+                // map system DLLs at different bases per process (dxgi sat
+                // 0x4cb0000 lower here than in the game), so a raw write poisons
+                // the target's IAT - the first overlay frame died calling such
+                // an entry. Rebase through the module that actually owns the
+                // function (forwarders included) onto the game's mapping.
+                DWORD64 addr = 0;
+                if (fn) {
+                    addr = reinterpret_cast<DWORD64>(fn);
+                    HMODULE owner = nullptr;
+                    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                           GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                           reinterpret_cast<LPCWSTR>(fn), &owner) && owner) {
+                        char ownerPath[MAX_PATH];
+                        DWORD on = GetModuleFileNameA(owner, ownerPath, sizeof(ownerPath));
+                        const char* ownerBase = ownerPath;
+                        if (on && on < sizeof(ownerPath))
+                            for (DWORD k = 0; k < on; k++)
+                                if (ownerPath[k] == '\\') ownerBase = ownerPath + k + 1;
+                        HMODULE gameOwner = remote_module_of(proc, ownerBase);
+                        if (gameOwner)
+                            addr = reinterpret_cast<DWORD64>(
+                                reinterpret_cast<BYTE*>(fn) - reinterpret_cast<BYTE*>(owner)
+                                + reinterpret_cast<BYTE*>(gameOwner));
+                    }
+                }
                 WriteProcessMemory(proc, remoteBase + iatRVA + slot * sizeof(DWORD64),
                                    &addr, sizeof(addr), nullptr);
                 if (fn) resolved++;
             }
-            wprintf(L"[map] %hs: %lu resolved, %lu unresolved\n", dllName, resolved, failed);
+            ilog(L"[map] %hs: %lu resolved, %lu unresolved\n", dllName, resolved, failed);
             desc++;
         }
     }
@@ -390,13 +496,13 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
                            MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
         if (remoteHints) {
             WriteProcessMemory(proc, remoteHints, hints, sizeof(VtableHints), nullptr);
-            wprintf(L"[map] Vtable hints written at %p\n", remoteHints);
+            ilog(L"[map] Vtable hints written at %p\n", remoteHints);
         } else {
-            wprintf(L"[map] VirtualAllocEx (hints) failed: %lu --DLL will fall back\n",
+            ilog(L"[map] VirtualAllocEx (hints) failed: %lu --DLL will fall back\n",
                     GetLastError());
         }
     } else {
-        wprintf(L"[map] No vtable hints --DLL will do in-process device creation\n");
+        ilog(L"[map] No vtable hints --DLL will do in-process device creation\n");
     }
 
     // 9. Run DllMainCRTStartup via shellcode
@@ -404,7 +510,7 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
     ld.base         = remoteBase;
     ld.dllmain      = remoteBase + nt->OptionalHeader.AddressOfEntryPoint;
     ld.vtable_hints = remoteHints;
-    wprintf(L"[map] Entry point: %p  vtable hints: %p\n", ld.dllmain, ld.vtable_hints);
+    ilog(L"[map] Entry point: %p  vtable hints: %p\n", ld.dllmain, ld.vtable_hints);
 
     SIZE_T shellSz  = sizeof(kShell);
     SIZE_T dataOff  = (shellSz + 7) & ~7u;
@@ -413,7 +519,7 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
         VirtualAllocEx(proc, nullptr, totalSz,
                        MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
     if (!remoteMem) {
-        wprintf(L"[-] VirtualAllocEx (shellcode) failed: %lu\n", GetLastError());
+        ilog(L"[-] VirtualAllocEx (shellcode) failed: %lu\n", GetLastError());
         if (remoteHints) VirtualFreeEx(proc, remoteHints, 0, MEM_RELEASE);
         return false;
     }
@@ -425,18 +531,18 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
                                   reinterpret_cast<LPTHREAD_START_ROUTINE>(remoteMem),
                                   remoteMem + dataOff, 0, nullptr);
     if (!t) {
-        wprintf(L"[-] CreateRemoteThread failed: %lu\n", GetLastError());
+        ilog(L"[-] CreateRemoteThread failed: %lu\n", GetLastError());
         VirtualFreeEx(proc, remoteMem,  0, MEM_RELEASE);
         if (remoteHints) VirtualFreeEx(proc, remoteHints, 0, MEM_RELEASE);
         return false;
     }
-    wprintf(L"[map] Shellcode thread created, waiting up to 10 s for DllMain...\n");
+    ilog(L"[map] Shellcode thread created, waiting up to 10 s for DllMain...\n");
 
     DWORD waitResult  = WaitForSingleObject(t, 10000);
     DWORD threadExit  = 0;
     GetExitCodeThread(t, &threadExit);
     CloseHandle(t);
-    wprintf(L"[map] Thread finished: wait=%lu  DllMain returned %lu\n",
+    ilog(L"[map] Thread finished: wait=%lu  DllMain returned %lu\n",
             waitResult, threadExit);
 
     VirtualFreeEx(proc, remoteMem, 0, MEM_RELEASE);
@@ -451,9 +557,21 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
 
 int wmain(int argc, wchar_t* argv[]) {
     setvbuf(stdout, nullptr, _IONBF, 0); // disable buffering --output survives early crashes
+    s_log = _wfopen(L"a9inject_log.txt", L"w");
+
+    // Discovery-only mode: runs the vtable walk and exits without touching the
+    // game. Used to diagnose the adapter chain under Proton without injecting.
+    if (argc >= 2 && wcscmp(argv[1], L"--probe") == 0) {
+        ilog(L"[*] Probe mode: vtable discovery only, no injection.\n");
+        VtableHints hints{};
+        bool ok = get_vtable_targets(&hints);
+        ilog(ok ? L"[+] Probe: vtable targets found\n"
+                : L"[-] Probe: vtable discovery failed\n");
+        return ok ? 0 : 1;
+    }
 
     if (argc < 3) {
-        wprintf(L"Usage: a9inject.exe <game.exe> <a9cheat.dll>\n");
+        ilog(L"Usage: a9inject.exe <game.exe> <a9cheat.dll>\n");
         return 1;
     }
 
@@ -462,46 +580,88 @@ int wmain(int argc, wchar_t* argv[]) {
 
     wchar_t fullDll[MAX_PATH];
     GetFullPathNameW(dllPath, MAX_PATH, fullDll, nullptr);
-    wprintf(L"[*] Target exe : %ls\n", exeName);
-    wprintf(L"[*] DLL path   : %ls\n", fullDll);
+    ilog(L"[*] Target exe : %ls\n", exeName);
+    ilog(L"[*] DLL path   : %ls\n", fullDll);
 
     // Check the DLL exists before wasting time waiting for the game
     if (GetFileAttributesW(fullDll) == INVALID_FILE_ATTRIBUTES) {
-        wprintf(L"[-] DLL not found: %ls\n", fullDll);
+        ilog(L"[-] DLL not found: %ls\n", fullDll);
         return 1;
     }
 
-    wprintf(L"[*] Waiting for process (up to 30 s)...\n");
+    ilog(L"[*] Waiting for process (up to 30 s)...\n");
     DWORD pid = 0;
     for (int i = 0; i < 30 && !pid; i++) {
         pid = find_pid(exeName);
-        if (!pid) { wprintf(L"    tick %d/30\r", i + 1); Sleep(1000); }
+        if (!pid) { ilog(L"    tick %d/30\r", i + 1); Sleep(1000); }
     }
-    wprintf(L"\n");
-    if (!pid) { wprintf(L"[-] Process not found: %ls\n", exeName); return 1; }
-    wprintf(L"[+] Found PID: %lu\n", pid);
+    ilog(L"\n");
+    if (!pid) { ilog(L"[-] Process not found: %ls\n", exeName); return 1; }
+    ilog(L"[+] Found PID: %lu\n", pid);
 
     HANDLE proc = OpenProcess(PROCESS_ALL_ACCESS, FALSE, pid);
     if (!proc) {
         DWORD err = GetLastError();
-        wprintf(L"[-] OpenProcess failed: %lu", err);
+        ilog(L"[-] OpenProcess failed: %lu", err);
         if (err == ERROR_ACCESS_DENIED)
-            wprintf(L" (access denied --try running as Administrator)");
-        wprintf(L"\n");
+            ilog(L" (access denied --try running as Administrator)");
+        ilog(L"\n");
         return 1;
     }
-    wprintf(L"[+] Process handle: %p\n", proc);
+    ilog(L"[+] Process handle: %p\n", proc);
 
-    wprintf(L"[*] Running vtable pre-discovery in injector process...\n");
+    ilog(L"[*] Running vtable pre-discovery in injector process...\n");
     VtableHints hints{};
     bool hasHints = get_vtable_targets(&hints);
-    wprintf(hasHints ? L"[+] Vtable hints ready\n" : L"[!] Vtable discovery failed --DLL will fall back to in-process\n");
+    ilog(hasHints ? L"[+] Vtable hints ready\n" : L"[!] Vtable discovery failed --DLL will fall back to in-process\n");
 
-    wprintf(L"[*] Manual-mapping DLL...\n");
+    if (hasHints) {
+        // The vtable slots were read from THIS process's modules, but the
+        // implementations can live in any of them (wine's d3d12.dll forwards
+        // into libvkd3d, for example) and the game can map each at a different
+        // base. Resolve the owning module per target address and rebase by
+        // that module's own delta - a fixed dxgi/d3d12 assumption mis-rebased
+        // ExecuteCommandLists and MinHook refused the result (status 7).
+        struct { void** target; const char* what; } fixups[] = {
+            { &hints.present,         "Present" },
+            { &hints.resize_buffers,  "ResizeBuffers" },
+            { &hints.exec_cmd_lists,  "ExecuteCommandLists" },
+        };
+        for (auto& f : fixups) {
+            HMODULE local = nullptr;
+            if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                    GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                    reinterpret_cast<LPCWSTR>(*f.target), &local) || !local) {
+                ilog(L"[vtable] %-18hs: no local module owns %p - passing as-is\n",
+                     f.what, *f.target);
+                continue;
+            }
+            char path[MAX_PATH];
+            DWORD n = GetModuleFileNameA(local, path, sizeof(path));
+            const char* base = "?";
+            if (n && n < sizeof(path)) {
+                base = path;
+                for (DWORD i = 0; i < n; i++)
+                    if (path[i] == '\\') base = path + i + 1;
+            }
+            HMODULE remote = remote_module_of(proc, base);
+            if (remote) {
+                void* was = *f.target;
+                *f.target = reinterpret_cast<BYTE*>(was) - reinterpret_cast<BYTE*>(local)
+                          + reinterpret_cast<BYTE*>(remote);
+                ilog(L"[vtable] %-18hs via %-18hs %p -> %p\n", f.what, base, was, *f.target);
+            } else {
+                ilog(L"[vtable] %-18hs: %hs not found in target - passing as-is\n",
+                     f.what, base);
+            }
+        }
+    }
+
+    ilog(L"[*] Manual-mapping DLL...\n");
     bool ok = manual_map(proc, fullDll, hasHints ? &hints : nullptr);
     CloseHandle(proc);
 
-    if (!ok) { wprintf(L"[-] Injection failed\n"); return 1; }
-    wprintf(L"[+] Done --DLL is running in %ls\n", exeName);
+    if (!ok) { ilog(L"[-] Injection failed\n"); return 1; }
+    ilog(L"[+] Done --DLL is running in %ls\n", exeName);
     return 0;
 }
