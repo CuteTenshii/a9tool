@@ -12,6 +12,9 @@ void init(uintptr_t base);
 // The racer's car, or 0 when the slot does not hold a usable one.
 uintptr_t from_racer(uintptr_t racer);
 
+// The car an AI driver steers, or 0 when it cannot be read.
+uintptr_t from_driver(uintptr_t driver);
+
 Vec3 position(uintptr_t car);
 Vec3 velocity(uintptr_t car);
 Vec3 angular_velocity(uintptr_t car);

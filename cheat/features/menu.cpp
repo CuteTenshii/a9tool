@@ -415,6 +415,20 @@ void features::menu::render() {
                                   "Also used by the farm.");
             ImGui::EndDisabled();
             ImGui::Unindent();
+            ImGui::BeginDisabled(!features::rivals::available());
+            changed |= ImGui::Checkbox("Dumb rivals", &features::rivals::dumb_enabled);
+            ImGui::SetItemTooltip("AI cars weave across the road and never use nitro. Those close\n"
+                                  "ahead of you drive straight until you have passed them. Only\n"
+                                  "in career races and daily events.");
+            ImGui::EndDisabled();
+            if (features::rivals::dumb_enabled) {
+                ImGui::Indent();
+                ImGui::SliderInt("How dumb", &features::rivals::dumbness,
+                                 features::rivals::MIN_DUMBNESS, features::rivals::MAX_DUMBNESS,
+                                 "%d%%", ImGuiSliderFlags_AlwaysClamp);
+                if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+                ImGui::Unindent();
+            }
             ImGui::BeginDisabled(!features::goals::available());
             changed |= ImGui::Checkbox("Complete all race goals", &features::goals::enabled);
             ImGui::SetItemTooltip("Reports the position and stats each goal asks for when\n"

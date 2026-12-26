@@ -168,7 +168,9 @@ script ends in, but with mode 2: the script's mode 1 leaves nitro to the player.
 puts the old mode back. Speedrun driving (`features/speedrun.cpp`) hooks `AI_APPLY_NITRO_RVA`,
 which gets the nitro level the AI wants on every step; nitro fired any other way is switched off
 again one step later. A shockwave (level 3) only comes from a completely full bar, and must not
-start in the air. Plain nitro hardly adds speed. The AI's times vary by up to 2 s in the same
+start in the air. Plain nitro hardly adds speed. `features/rivals.cpp` spoils the
+result of the AI's steering (`AI_STEER_RVA`) for every car but the player's, which the same
+function steers on auto-pilot. The AI's times vary by up to 2 s in the same
 event, so compare averages, with "Log driving data" on. Race goals override the end-of-race
 check
 `GOAL_MET_RVA` and the display states from `GOAL_LIVE_STATES_RVA`; to find them again,

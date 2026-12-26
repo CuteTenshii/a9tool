@@ -49,6 +49,17 @@ uintptr_t game::car::from_racer(uintptr_t racer) {
     return car;
 }
 
+uintptr_t game::car::from_driver(uintptr_t driver) {
+    uintptr_t view = 0, vbtable = 0;
+    int32_t   displacement = 0;
+    if (!mem::safe_read(driver + offsets::AI_DRIVER_CAR, &view, sizeof(view)) || !view ||
+        !mem::safe_read(view + 8, &vbtable, sizeof(vbtable)) ||
+        !mem::safe_read(vbtable + offsets::AI_DRIVER_CAR_VBTABLE_ENTRY, &displacement,
+                        sizeof(displacement)))
+        return 0;
+    return view + 8 + displacement;
+}
+
 Vec3 game::car::position(uintptr_t car) { return get_vec3(car, offsets::CAR_VT_POSITION); }
 Vec3 game::car::velocity(uintptr_t car) { return get_vec3(car, offsets::CAR_VT_VELOCITY); }
 Vec3 game::car::angular_velocity(uintptr_t car) {

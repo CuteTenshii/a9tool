@@ -155,6 +155,9 @@ namespace offsets {
     // void(driver, {uint8_t level, bool present}*): called every step with the nitro level the
     // AI wants, 0 plain to 3 shockwave. Starts it, or stops what is burning when it wants less.
     constexpr uintptr_t AI_APPLY_NITRO_RVA          = 0x487e020;
+    // Steering*(driver, Steering* out, ...): vtable slot 0x38 of every AI driver class.
+    constexpr uintptr_t AI_STEER_RVA                = 0x4881af0;
+    constexpr uintptr_t AI_STEERING_VALUE           = 0x04; // float, -1 to 1
     // car interface = view + 8 + vbtable entry, with view = *(driver + AI_DRIVER_CAR).
     constexpr uintptr_t AI_DRIVER_CAR               = 0x18;
     constexpr uintptr_t AI_DRIVER_CAR_VBTABLE_ENTRY = 0x1c;

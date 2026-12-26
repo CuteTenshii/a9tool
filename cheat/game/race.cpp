@@ -217,6 +217,7 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
     check_local_found(racers, local_found, new_race);
     features::invuln::set_local_physics(local_physics);
     features::speedrun::tick(controller, local_car, delta_us, new_race);
+    features::rivals::tick(local_car, delta_us);
 
     return result;
 }
@@ -264,6 +265,7 @@ void game::install_hooks() {
     features::autopilot::init(s_base);
     features::drive_log::init(s_base);
     features::speedrun::install_hook(s_base);
+    features::rivals::install_hook(s_base);
     features::speedhack::install_hook(s_base);
     features::fov::install_hook(s_base);
     features::invuln::install_hook(s_base);

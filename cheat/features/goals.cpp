@@ -226,6 +226,7 @@ int64_t hk_career_start(void* service, const int32_t* event_id, const int32_t* c
     logger::write("[goals] career event %d started\n", *event_id);
     features::farm::race_started(features::farm::Mode::Career, *event_id, *car_id);
     features::best_time::career_starting(*event_id);
+    features::rivals::race_starting();
     if (features::restart::career_starting(*event_id, *car_id, option, callback)) return 0;
     return o_career_start(service, event_id, car_id, option, callback);
 }
@@ -234,6 +235,7 @@ int64_t hk_event_start(void* service, const void* event_id, const int32_t* car_i
                        int32_t option, void* callback) {
     hookguard::Scope guard;
     features::best_time::daily_event_starting(event_id);
+    features::rivals::race_starting();
     if (features::restart::daily_event_starting(event_id, *car_id, option, callback)) {
         features::farm::race_started(features::farm::Mode::DailyEvent, 0, *car_id);
         return 0;
@@ -279,6 +281,7 @@ void log_finish(const char* race, int32_t event_id, const uint8_t* stats, size_t
                   features::goals::enabled ? "completing them" : "reporting real stats");
     features::drive_log::race_finished(stats);
     features::best_time::race_finished(stats);
+    features::rivals::race_over();
 }
 
 int64_t hk_career_finish(void* service, const int32_t* attempt_id, uint8_t* stats,

@@ -222,6 +222,7 @@ bool hold_cancel(int32_t attempt_id, CallbackRef& callback) {
         drop_answer();
     }
     logger::write("[restart] the game cancels attempt %d\n", attempt_id);
+    features::rivals::race_over();
     return false;
 }
 

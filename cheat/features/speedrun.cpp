@@ -69,17 +69,6 @@ bool driving() {
            (features::autopilot::enabled || features::farm::driving());
 }
 
-uintptr_t car_of(uintptr_t driver) {
-    uintptr_t view = 0, vbtable = 0;
-    int32_t   displacement = 0;
-    if (!mem::safe_read(driver + offsets::AI_DRIVER_CAR, &view, sizeof(view)) || !view ||
-        !mem::safe_read(view + 8, &vbtable, sizeof(vbtable)) ||
-        !mem::safe_read(vbtable + offsets::AI_DRIVER_CAR_VBTABLE_ENTRY, &displacement,
-                        sizeof(displacement)))
-        return 0;
-    return view + 8 + displacement;
-}
-
 // A shockwave started in the air lands the car too fast for the AI to steer.
 bool should_start(uintptr_t car, const game::car::Nitro& nitro) {
     return nitro.points >= nitro.max * kFull && s_acceleration > kStartAcceleration &&
@@ -131,7 +120,13 @@ void end_burn(float speed) {
 void hk_apply_nitro(uintptr_t driver, const WantedLevel* wanted) {
     hookguard::Scope guard;
     const uintptr_t player = s_player_car.load();
-    if (!driving() || !player || car_of(driver) != player) {
+    const uintptr_t car    = game::car::from_driver(driver);
+    if (features::rivals::is_dumb(car)) {
+        const WantedLevel none{};
+        o_apply_nitro(driver, &none);
+        return;
+    }
+    if (!driving() || !player || car != player) {
         o_apply_nitro(driver, wanted);
         return;
     }

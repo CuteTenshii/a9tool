@@ -31,6 +31,8 @@ const Entry kEntries[] = {
     { "invuln_enabled",       Kind::Bool,  &features::invuln::enabled        },
     { "autopilot_enabled",    Kind::Bool,  &features::autopilot::enabled     },
     { "speedrun_enabled",     Kind::Bool,  &features::speedrun::enabled      },
+    { "dumb_rivals",          Kind::Bool,  &features::rivals::dumb_enabled   },
+    { "rivals_dumbness",      Kind::Int,   &features::rivals::dumbness       },
     { "drive_log_enabled",    Kind::Bool,  &features::drive_log::enabled     },
     { "credits_enabled",      Kind::Bool,  &features::wallet::credits.enabled },
     { "credits_amount",       Kind::Int,   &features::wallet::credits.amount },
@@ -128,6 +130,9 @@ void features::config::load() {
     features::best_time::max_restarts =
         std::clamp(features::best_time::max_restarts, features::best_time::MIN_RESTARTS,
                    features::best_time::MAX_RESTARTS);
+    features::rivals::dumbness =
+        std::clamp(features::rivals::dumbness, features::rivals::MIN_DUMBNESS,
+                   features::rivals::MAX_DUMBNESS);
     features::wallet::clamp_amounts();
     features::garage::clamp_level();
 }
