@@ -37,7 +37,13 @@ Vtable discovery probe (no process wait, no injection — the fast diagnostic fo
 any Proton/driver change):
 
     env STEAM_COMPAT_DATA_PATH=<compat> STEAM_COMPAT_CLIENT_INSTALL_PATH=~/.steam/steam \
-        SteamAppId=1815780 <proton> run build/injector/a9inject.exe --probe
+        SteamAppId=1815780 WINEDLLOVERRIDES="dxgi,d3d11,d3d12,d3d12core=n,b" \
+        <proton> runinprefix build/injector/a9inject.exe --probe
+
+Always use Proton's `runinprefix`, never `run`: `run` deletes the prefix's `S:` drive,
+which the game reads its files from, and a game that is still loading then crashes on
+`Failed to open '/shaders/...'`. `runinprefix` skips Proton's DLL overrides, hence
+`WINEDLLOVERRIDES`: without it the injector measures Wine's dxgi.dll instead of DXVK's.
 
 Never overlap two launches: a second `steam -applaunch` while the first
 instance is still booting makes the game exit on its second-instance signal

@@ -213,17 +213,25 @@ DLL_WIN="Z:${DLL_ABS//\//\\}"
 # CLIENT_PATH spelling stays for older Proton builds. WINEDEBUG stays unset:
 # default verbosity is quiet, and err-level loader messages are exactly the
 # diagnostics a failed run needs.
+# runinprefix skips the overrides Proton gives the game, and the injector has to
+# load the same graphics DLLs as the game to find its functions.
+GRAPHICS_DLLS="dxgi,d3d11,d3d12,d3d12core=n,b"
 RUN_ENV=(STEAM_COMPAT_DATA_PATH="$COMPAT"
          STEAM_COMPAT_CLIENT_INSTALL_PATH="$STEAM_ROOT"
          STEAM_COMPAT_CLIENT_PATH="$STEAM_ROOT"
-         SteamAppId="$APPID")
+         SteamAppId="$APPID"
+         WINEDLLOVERRIDES="$GRAPHICS_DLLS${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}")
+
+# Not "run": that sets the prefix up again and deletes the S: drive a game that is
+# still loading reads its files from.
+PROTON_VERB=runinprefix
 
 echo "[*] Prefix : $COMPAT"
 echo "[*] DLL    : $DLL_WIN"
 if [[ "$DRY_RUN" -eq 1 ]]; then
     echo "[*] Would run:"
     printf '    env' ""
-    printf ' %q' "${RUN_ENV[@]}" "$PROTON" run "$INJECTOR" "$GAME_EXE" "$DLL_WIN"
+    printf ' %q' "${RUN_ENV[@]}" "$PROTON" "$PROTON_VERB" "$INJECTOR" "$GAME_EXE" "$DLL_WIN"
     echo
     exit 0
 fi
@@ -233,7 +241,7 @@ fi
 # window; the log file below is the copy we can actually read.
 cd "$ROOT"
 rc=0
-env "${RUN_ENV[@]}" "$PROTON" run "$INJECTOR" "$GAME_EXE" "$DLL_WIN" 9>&- || rc=$?
+env "${RUN_ENV[@]}" "$PROTON" "$PROTON_VERB" "$INJECTOR" "$GAME_EXE" "$DLL_WIN" 9>&- || rc=$?
 
 INJ_LOG="$ROOT/a9inject_log.txt"
 if [[ -f "$INJ_LOG" ]]; then

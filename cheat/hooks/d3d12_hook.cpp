@@ -474,6 +474,10 @@ bool hook::d3d12::init(const VtableHints* hints) {
     if (s3 != MH_OK)
         logger::write("[init] WARNING: ExecuteCommandLists hook failed (status %d) - "
                       "the game's queue cannot be captured, the overlay will not start\n", s3);
+    if (s1 != MH_OK) {
+        logger::write("[init] Present hook failed (status %d) - the menu cannot open\n", s1);
+        return false;
+    }
     return true;
 }
 

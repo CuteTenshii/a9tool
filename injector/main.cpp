@@ -240,6 +240,26 @@ static HMODULE remote_module_of(HANDLE proc, const char* dll_name) {
     return nullptr;
 }
 
+static bool read_nt_headers(HANDLE proc, HMODULE mod, IMAGE_NT_HEADERS64& out) {
+    auto* base = reinterpret_cast<const BYTE*>(mod);
+    IMAGE_DOS_HEADER dos{};
+    return ReadProcessMemory(proc, base, &dos, sizeof(dos), nullptr) &&
+           dos.e_magic == IMAGE_DOS_SIGNATURE &&
+           ReadProcessMemory(proc, base + dos.e_lfanew, &out, sizeof(out), nullptr) &&
+           out.Signature == IMAGE_NT_SIGNATURE;
+}
+
+// Wine and DXVK ship different dxgi.dll files under one name, and an offset taken
+// from one points at arbitrary bytes in the other.
+static bool is_same_image(HMODULE local, HANDLE proc, HMODULE remote) {
+    IMAGE_NT_HEADERS64 ours{}, theirs{};
+    return read_nt_headers(GetCurrentProcess(), local, ours) &&
+           read_nt_headers(proc, remote, theirs) &&
+           ours.FileHeader.TimeDateStamp == theirs.FileHeader.TimeDateStamp &&
+           ours.OptionalHeader.SizeOfImage == theirs.OptionalHeader.SizeOfImage &&
+           ours.OptionalHeader.AddressOfEntryPoint == theirs.OptionalHeader.AddressOfEntryPoint;
+}
+
 static constexpr DWORD kModuleWaitMs = 60000;
 
 // Null (with the reason logged) if the target exits or the deadline passes.
@@ -677,6 +697,12 @@ int wmain(int argc, wchar_t* argv[]) {
             HMODULE remote = wait_for_module(proc, base, deadline);
             if (!remote) {
                 ilog(L"[-] Injection failed\n");
+                CloseHandle(proc);
+                return 1;
+            }
+            if (!is_same_image(local, proc, remote)) {
+                ilog(L"[-] The injector and the game loaded different %hs files, so the "
+                     L"overlay addresses would be wrong\n[-] Injection failed\n", base);
                 CloseHandle(proc);
                 return 1;
             }
