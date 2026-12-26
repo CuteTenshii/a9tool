@@ -18,7 +18,7 @@ Proton.
 | Race goals | Reports the finishing position or stats a career race asks for |
 | Auto-claim | Claims finished daily goals and challenges in the main menu |
 | Credits multiplier | Claims the "multiply your credits" offer after a race, while you have some left |
-| Auto-claim card packs | Claims the Premium Pack when it is free and the Bonus Packs you have left. Never spends tokens. Only Bonus Packs are confirmed in game so far |
+| Auto-claim card packs | Claims the Premium Pack when it is free and the Bonus Packs you have left. Never spends tokens |
 | Auto-claim free pack | Claims the Classic Pack once its timer has run out. Not confirmed in game yet |
 | Auto-claim Legend Season | Claims the season tiers you have reached, like the CLAIM NOW button. Never buys tiers, and leaves mission rewards alone. Not confirmed in game yet |
 | Skip Triumph reward screen | Shows a short message instead of the "Triumph reward unlocked" screen, whose CLAIM button only closes it. Not confirmed in game yet |
