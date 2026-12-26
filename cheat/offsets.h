@@ -351,6 +351,8 @@ namespace offsets {
     constexpr uintptr_t RESULTS_NEXT_STATE      = 0x328; // the state base itself
     constexpr uintptr_t RESULTS_GENERIC_KEY_RVA = 0x2292ee0;
     constexpr uintptr_t RESULTS_GENERIC_NEXT    = 0x318;
+    constexpr uintptr_t RESULTS_DISQUALIFIED_KEY_RVA = 0xbb3520;
+    constexpr uintptr_t RESULTS_DISQUALIFIED_NEXT    = 0x320;
     constexpr uintptr_t RESULTS_REWARDS_KEY_RVA = 0x22a7ad0; // the credits multiplier's screen
     constexpr uintptr_t RESULTS_REWARDS_NEXT    = 0x4a0;
     constexpr uintptr_t MAP_SCREEN_VTABLE_RVA   = 0x62e6898;

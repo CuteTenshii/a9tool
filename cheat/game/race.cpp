@@ -92,8 +92,34 @@ static void log_first_snapshot(int idx, uintptr_t car, const game::RacerSnapshot
                   snap.nitroNorm, snap.isLocal ? "  <== LOCAL" : "");
 }
 
+// Without the player's car no race feature works, and nothing else in the log would say so.
+static void check_local_found(const RacerSpan& racers, bool found, bool new_race) {
+    constexpr ULONGLONG kGraceMs = 5000;
+    static ULONGLONG s_missing_since = 0;
+    static bool      s_reported      = false;
+
+    const ULONGLONG now = GetTickCount64();
+    if (new_race) s_reported = false;
+    if (new_race || found) s_missing_since = now;
+    if (s_reported || now - s_missing_since < kGraceMs) return;
+    s_reported = true;
+    logger::write("[race] the player's car was not found for %llu s\n", kGraceMs / 1000);
+    int idx = 0;
+    for (void** it = racers.begin; it != racers.end && idx < game::MAX_RACERS; ++it, ++idx) {
+        uintptr_t racer = 0, player = 0;
+        uint32_t  pidx  = 0;
+        const bool readable =
+            mem::safe_read(reinterpret_cast<uintptr_t>(it), &racer, sizeof(racer)) &&
+            mem::safe_read(racer + offsets::RACER_PA, &player, sizeof(player)) &&
+            mem::safe_read(player + offsets::PA_PLAYER_IDX, &pidx, sizeof(pidx));
+        logger::write("[race]   racer[%d] readable=%d pidx=%u car=%d\n", idx, readable, pidx,
+                      racer && game::car::from_racer(racer) != 0);
+    }
+}
+
 static void* hk_race_update(void* a1, void* a2, void* a3) {
     hookguard::Scope guard;
+    const bool new_race = !game::race_running();
 
     // First-call marker. Its absence in the log is the difference between "the
     // hook is not firing" and "the feature ran but did nothing", which is
@@ -114,6 +140,7 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
     for (auto& snap : game::g_racers) snap.valid = false;
 
     uintptr_t local_physics = 0;
+    bool      local_found   = false;
     int idx = 0;
     for (auto** it = racers.begin; it != racers.end && idx < game::MAX_RACERS; ++it, ++idx) {
         void* racer = nullptr;
@@ -138,12 +165,14 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
         log_first_snapshot(idx, car, snap);
 
         if (local) {
+            local_found   = true;
             local_physics = game::car::physics(car);
             features::nitro::tick(car);
             features::autopilot::tick(mem::read<uintptr_t>(racer_addr + offsets::RACER_PLAYER));
         }
     }
     game::g_racer_count = idx;
+    check_local_found(racers, local_found, new_race);
     features::invuln::set_local_physics(local_physics);
 
     return result;

@@ -159,6 +159,10 @@ bool is_results(const Screen& screen, bool& next_active) {
         next_active = button_active(screen.object, offsets::RESULTS_GENERIC_NEXT);
         return true;
     }
+    if (handler == offsets::RESULTS_DISQUALIFIED_KEY_RVA) {
+        next_active = button_active(screen.object, offsets::RESULTS_DISQUALIFIED_NEXT);
+        return true;
+    }
     if (handler == offsets::RESULTS_REWARDS_KEY_RVA) {
         const bool multiplier = features::multiplier::enabled && features::multiplier::available();
         next_active = button_active(screen.object, offsets::RESULTS_REWARDS_NEXT) &&
