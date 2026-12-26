@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "hooks/d3d12_hook.h"
+#include "features/best_time.h"
 #include "features/camera.h"
 #include "features/scanner.h"
 #include "features/config.h"
@@ -38,6 +39,7 @@ static DWORD WINAPI main_thread(LPVOID param) {
     // Load before the hooks exist: the render thread reads these flags, and
     // loading after init leaves a window where it reads half-written ones.
     features::config::load();
+    features::best_time::load();
     logger::write("[thread] config loaded\n");
 
     logger::write("[thread] calling hook::d3d12::init\n");

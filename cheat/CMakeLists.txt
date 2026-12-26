@@ -31,6 +31,7 @@ add_library(cheat SHARED
     features/ads_block.cpp
     features/farm.cpp
     features/restart.cpp
+    features/best_time.cpp
     game/daily_event.cpp
     features/menu.cpp
     features/notify.cpp

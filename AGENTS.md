@@ -183,7 +183,11 @@ bytes, so they are easy to mix up. The pause menu's restart cancels the attempt 
 `features/restart.cpp` holds both requests back and replays the first start's answer; the
 attempt id in it is the one the finish request sends. Daily events do the same with their own
 requests. A cancel may only be dropped when its callback ignores the result, so check that again
-when the log says "the cancel has to be sent". Auto-claim runs from
+when the log says "the cancel has to be sent". `features/best_time.cpp` restarts by itself: it
+opens the pause menu through the race HUD's slot `HUD_VT_PAUSE`, then makes the calls the game
+makes after its popup. It counts the race time from the start request on, because
+`race_running()` takes a pause, or a frame longer than 500 ms, for a new race. A daily event's best
+time comes from the event itself (`DAILY_EVENT_VT_BEST_TIME`, in microseconds). Auto-claim runs from
 `UPDATE_REWARD_BADGE_RVA`, which already walks every claimable reward on the main thread, and
 calls the claim services directly; they hold the strings `ClaimDailyTasks` and
 `ClaimAllMissionReward`. The credits multiplier hooks the end-race screen where its offer

@@ -83,6 +83,8 @@ using AskRestart_t  = int64_t(*)(void* pause_screen);
 using CopyRecords_t = void*(*)(void* answer, const void* from);
 using CopyNumbers_t = void*(*)(void* numbers, const void* from);
 using FreeList_t    = void(*)(void* list);
+using PauseStep_t   = void(*)(void* pause_screen);
+using CloseScreen_t = void*(*)(void* screen, const int32_t* result, bool animate);
 
 Answered_t    o_career_answered = nullptr;
 Answered_t    o_event_answered  = nullptr;
@@ -93,6 +95,9 @@ CopyRecords_t s_copy_records    = nullptr;
 CopyNumbers_t s_copy_numbers    = nullptr;
 FreeList_t    s_free_records    = nullptr;
 FreeList_t    s_free_numbers    = nullptr;
+PauseStep_t   s_report_restart  = nullptr;
+PauseStep_t   s_cancel_attempt  = nullptr;
+CloseScreen_t s_close_screen    = nullptr;
 uintptr_t     s_base            = 0;
 bool          s_hooked          = false;
 
@@ -276,15 +281,20 @@ bool hold_start(const Request& request, void* callback) {
 void features::restart::install_hook(uintptr_t base) {
     s_base = base;
     for (const uintptr_t rva : { offsets::COPY_ANSWER_RECORDS_RVA, offsets::COPY_INT_LIST_RVA,
-                                 offsets::FREE_ANSWER_RECORDS_RVA, offsets::FREE_INT_LIST_RVA })
+                                 offsets::FREE_ANSWER_RECORDS_RVA, offsets::FREE_INT_LIST_RVA,
+                                 offsets::PAUSE_RESTART_REPORT_RVA,
+                                 offsets::PAUSE_RESTART_CANCEL_RVA, offsets::CLOSE_SCREEN_RVA })
         if (!rva || !mem::is_executable_address(base, base + rva)) {
-            logger::write("[restart] no usable answer functions on this build\n");
+            logger::write("[restart] a needed game function is not usable on this build\n");
             return;
         }
     s_copy_records = reinterpret_cast<CopyRecords_t>(base + offsets::COPY_ANSWER_RECORDS_RVA);
     s_copy_numbers = reinterpret_cast<CopyNumbers_t>(base + offsets::COPY_INT_LIST_RVA);
     s_free_records = reinterpret_cast<FreeList_t>(base + offsets::FREE_ANSWER_RECORDS_RVA);
     s_free_numbers = reinterpret_cast<FreeList_t>(base + offsets::FREE_INT_LIST_RVA);
+    s_report_restart = reinterpret_cast<PauseStep_t>(base + offsets::PAUSE_RESTART_REPORT_RVA);
+    s_cancel_attempt = reinterpret_cast<PauseStep_t>(base + offsets::PAUSE_RESTART_CANCEL_RVA);
+    s_close_screen   = reinterpret_cast<CloseScreen_t>(base + offsets::CLOSE_SCREEN_RVA);
 
     s_hooked = hook::create("career_cancel", base, offsets::CAREER_CANCEL_RACE_RVA,
                             hk_career_cancel, &o_career_cancel) &&
@@ -300,6 +310,23 @@ void features::restart::install_hook(uintptr_t base) {
 
 // The replayed answer is delivered by the farm's message loop hook.
 bool features::restart::available() { return s_hooked && features::farm::available(); }
+
+bool features::restart::ready() {
+    return enabled && available() && s_has_answer && s_delivery == Delivery::None;
+}
+
+void features::restart::confirm(void* pause_screen) {
+    mem::write<uint8_t>(reinterpret_cast<uintptr_t>(pause_screen) +
+                            offsets::PAUSE_RESTART_CONFIRMED, 1);
+    s_asking_restart = true;
+    s_report_restart(pause_screen);
+    s_cancel_attempt(pause_screen);
+    s_asking_restart = false;
+    s_restarting     = true;
+    logger::write("[restart] restart confirmed by the tool\n");
+    const int32_t result = offsets::PAUSE_RESULT_RESTART;
+    s_close_screen(pause_screen, &result, true);
+}
 
 bool features::restart::career_starting(int32_t event_id, int32_t car_id, int32_t option,
                                         void* callback) {

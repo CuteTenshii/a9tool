@@ -1,4 +1,5 @@
 #include "menu.h"
+#include "best_time.h"
 #include "camera.h"
 #include "config.h"
 #include "esp.h"
@@ -12,6 +13,7 @@
 
 #include <imgui.h>
 #include <windows.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -226,6 +228,62 @@ static void render_career_choice(bool& changed) {
                           "Only a few credits once you have its flags.");
 }
 
+static void render_best_time(bool& changed) {
+    using namespace features::best_time;
+    ImGui::Indent();
+    ImGui::BeginDisabled(!features::restart::available() || !features::restart::enabled);
+    changed |= ImGui::Checkbox("Restart if slower than my best", &restart_enabled);
+    ImGui::SetItemTooltip("Restarts before the finish line once the race takes longer than\n"
+                          "your best time in this event, or the time you typed in, so the\n"
+                          "attempt is not used up. The race slows down for a moment first.\n"
+                          "Needs Free restart. Does nothing while the auto-farm is on.");
+    ImGui::EndDisabled();
+    if (!restart_enabled || !features::restart::enabled) {
+        ImGui::Unindent();
+        return;
+    }
+
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
+    ImGui::InputInt("Restarts at most", &max_restarts);
+    ImGui::SetItemTooltip("The try after the last restart is raced to the end.");
+    if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+    max_restarts = std::clamp(max_restarts, MIN_RESTARTS, MAX_RESTARTS);
+
+    const Status now = status();
+    if (!now.event_known) {
+        ImGui::TextDisabled("Open a daily event or start a race to see the time to beat");
+        ImGui::Unindent();
+        return;
+    }
+    if (now.best_ms > 0) {
+        char best[16];
+        format(now.best_ms, best, sizeof(best));
+        ImGui::Text("%s: %s, restarts: %d", now.typed ? "Your target" : "Best time", best,
+                    now.restarts);
+    } else {
+        ImGui::TextDisabled("No best time in this event yet");
+    }
+
+    static char s_typed[16] = "";
+    int32_t     typed_ms    = 0;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
+    ImGui::InputTextWithHint("Time to beat", "1:10.250", s_typed, sizeof(s_typed));
+    const bool valid = parse(s_typed, typed_ms);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!valid);
+    if (ImGui::Button("Set")) {
+        set_best(typed_ms);
+        s_typed[0] = '\0';
+    }
+    ImGui::EndDisabled();
+    if (now.typed) {
+        ImGui::SameLine();
+        if (ImGui::Button("Use my best")) set_best(0);
+    }
+    if (s_typed[0] && !valid) ImGui::TextDisabled("Type minutes:seconds, like 1:10.250");
+    ImGui::Unindent();
+}
+
 static void render_farm(bool& changed) {
     using namespace features::farm;
     ImGui::BeginDisabled(!available());
@@ -372,6 +430,7 @@ void features::menu::render() {
             ImGui::EndDisabled();
             if (!features::restart::available())
                 ImGui::TextDisabled("Free restart: not available on this game build");
+            render_best_time(changed);
             ImGui::Separator();
             render_farm(changed);
             if (!game::g_hooks_live) {

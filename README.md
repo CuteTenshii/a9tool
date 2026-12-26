@@ -22,6 +22,7 @@ Proton.
 | Claim free fuel refills | Option of both auto-farms, off by default: refills an empty tank with the refill popup's free Claim button while the game still offers one, then races on with the same car. Never pays tokens. Confirmed in game |
 | Auto-farm daily event | Repeats the daily event you start a race in until its solo rewards are won. Stops when tickets or fuel run out, at a race limit or at a popup it does not know. Never buys tickets. Repeating an event until its rewards are won is confirmed in game, running out of tickets or fuel is not yet |
 | Free restart | Restarting a career race or daily event from the pause menu goes on with the attempt you already paid for, so it uses no more fuel or tickets |
+| Restart if slower than my best | Option of Free restart, off by default: once a career race or daily event takes longer than your best time there, it restarts before the finish line, up to a number of times you set. Daily events use the BEST TIME the game shows; career races use the best one raced with the tool on. You can also type in a time to beat. Pauses while an auto-farm is on. |
 | Race goals | Reports the finishing position or stats a career race or a daily event's solo reward asks for. A reward for a fast time also changes your best time in that event |
 | Ignore underpowered car warning | Starts a career race without the warning about your car's rank |
 | Auto-claim | Claims finished daily goals and challenges in the main menu |

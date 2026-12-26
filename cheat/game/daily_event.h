@@ -31,4 +31,11 @@ const void* conditions(void* goal);
 // False when they could not be read.
 bool tickets(const void* hub, Tickets& out);
 
+// The id the race requests carry. Null when it could not be read.
+const void* event_id(const void* hub);
+
+// The best time the game has for the player, in microseconds. 0 when there is none, or when it
+// could not be read.
+int64_t best_time_us(const void* hub);
+
 } // namespace game::daily_event

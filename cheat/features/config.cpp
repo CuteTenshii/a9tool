@@ -1,9 +1,11 @@
 #include "config.h"
+#include "best_time.h"
 #include "features.h"
 #include "esp.h"
 #include "menu.h"
 #include "../utils/log.h"
 #include <windows.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -47,6 +49,8 @@ const Entry kEntries[] = {
     { "ignore_ads_block",     Kind::Bool,  &features::ads_block::ignore_enabled },
     { "goals_enabled",        Kind::Bool,  &features::goals::enabled         },
     { "free_restart_enabled", Kind::Bool,  &features::restart::enabled       },
+    { "restart_if_slower",    Kind::Bool,  &features::best_time::restart_enabled },
+    { "max_restarts",         Kind::Int,   &features::best_time::max_restarts },
     { "ignore_underpowered",  Kind::Bool,  &features::underpowered::ignore_enabled },
     { "farm_next_event",      Kind::Bool,  &features::farm::next_event       },
     { "farm_claim_refills",   Kind::Bool,  &features::farm::claim_refills    },
@@ -58,16 +62,6 @@ const Entry kEntries[] = {
 };
 
 constexpr char kFileName[] = "a9tool_settings.ini";
-
-// A manual-mapped DLL has no path of its own, and the game's working directory
-// changes with how it was launched, so neither can locate the file.
-bool cfg_path(char* out, DWORD size) {
-    const DWORD len = GetEnvironmentVariableA("LOCALAPPDATA", out, size);
-    if (len == 0 || len + 1 + sizeof(kFileName) > size) return false;
-    out[len] = '\\';
-    lstrcpyA(out + len + 1, kFileName);
-    return true;
-}
 
 char* trim(char* s) {
     while (*s == ' ' || *s == '\t') ++s;
@@ -92,9 +86,19 @@ void apply(const char* key, const char* val) {
 
 } // namespace
 
+// A manual-mapped DLL has no path of its own, and the game's working directory
+// changes with how it was launched, so neither can locate the file.
+bool features::config::file_path(const char* name, char* out, size_t size) {
+    const DWORD len = GetEnvironmentVariableA("LOCALAPPDATA", out, static_cast<DWORD>(size));
+    if (len == 0 || len + 2 + strlen(name) > size) return false;
+    out[len] = '\\';
+    strcpy(out + len + 1, name);
+    return true;
+}
+
 void features::config::load() {
     char path[MAX_PATH];
-    if (!cfg_path(path, MAX_PATH)) { logger::write("[config] load: LOCALAPPDATA is unusable\n"); return; }
+    if (!file_path(kFileName, path, sizeof(path))) { logger::write("[config] load: LOCALAPPDATA is unusable\n"); return; }
     logger::write("[config] load: %s\n", path);
 
     FILE* f = fopen(path, "r");
@@ -121,6 +125,9 @@ void features::config::load() {
     if (features::speedhack::multiplier > features::speedhack::MAX_MULTIPLIER)
         features::speedhack::multiplier = features::speedhack::MAX_MULTIPLIER;
     if (features::farm::race_limit < 0) features::farm::race_limit = 0;
+    features::best_time::max_restarts =
+        std::clamp(features::best_time::max_restarts, features::best_time::MIN_RESTARTS,
+                   features::best_time::MAX_RESTARTS);
     features::wallet::clamp_amounts();
     features::garage::clamp_level();
 }
@@ -150,7 +157,7 @@ void features::config::flush_if_dirty() {
 
 void features::config::save() {
     char path[MAX_PATH];
-    if (!cfg_path(path, MAX_PATH)) { logger::write("[config] save: LOCALAPPDATA is unusable\n"); return; }
+    if (!file_path(kFileName, path, sizeof(path))) { logger::write("[config] save: LOCALAPPDATA is unusable\n"); return; }
     logger::write("[config] save: %s\n", path);
 
     FILE* f = fopen(path, "w");

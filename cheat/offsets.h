@@ -221,6 +221,21 @@ namespace offsets {
     // is set while the popup is open, and stays set only when the restart was confirmed.
     constexpr uintptr_t PAUSE_ASK_RESTART_RVA     = 0x2457bf0;
     constexpr uintptr_t PAUSE_RESTART_CONFIRMED   = 0x4d3;
+    constexpr uintptr_t PAUSE_VT_ASK_RESTART      = 0x230;
+    // What PAUSE_ASK_RESTART_RVA calls once the popup is confirmed: void(pause screen) twice, of
+    // which the second cancels the attempt, then void(screen, const int32_t* result, bool).
+    constexpr uintptr_t PAUSE_RESTART_REPORT_RVA  = 0x2457ea0;
+    constexpr uintptr_t PAUSE_RESTART_CANCEL_RVA  = 0x2456a10;
+    constexpr uintptr_t CLOSE_SCREEN_RVA          = 0xd7f600;
+    constexpr int32_t   PAUSE_RESULT_RESTART      = 3;
+    // void(race HUD): opens the pause menu if the race allows it. Does not wait for it to close.
+    constexpr uintptr_t HUD_PAUSE_RVA             = 0x21bc610;
+    constexpr uintptr_t HUD_VT_PAUSE              = 0x240;
+
+    // ---- Interned strings ----
+    // Layout from the function that adds one (sub_142b6f1a0).
+    constexpr uintptr_t GAME_STRING_LENGTH = 0x00; // uint32_t
+    constexpr uintptr_t GAME_STRING_TEXT   = 0x18;
 
     // RaceStats: finishing position, 1 = first, 0 = none.
     constexpr uintptr_t RACE_STATS_POSITION = 0x00;
@@ -524,6 +539,11 @@ namespace offsets {
     constexpr uintptr_t EVENT_GOAL_VT_CLAIMED   = 0x38;  // int(goal)
     constexpr uintptr_t DAILY_EVENT_VTABLE_RVA  = 0x63d2408;
     constexpr uintptr_t DAILY_EVENT_VT_COST     = 0x58;  // int*(event, out)
+    // int64_t*(event, out): the player's best time in microseconds, 0 when there is none. Slot
+    // 0x118 is a look-alike, it returns the time of the nitro ghost.
+    constexpr uintptr_t DAILY_EVENT_VT_BEST_TIME = 0xf8;
+    // From the object the event's virtual methods adjust to. Slot 0 returns a counted copy of it.
+    constexpr uintptr_t DAILY_EVENT_ID_BACK     = 0x440;
     constexpr uintptr_t MODES_VT_DAILY_EVENTS   = 0x20;  // void(modes, out)
     constexpr uintptr_t DAILY_EVENTS_VTABLE_RVA = 0x62a4fc0;
     // Read by the "Not enough TLE Tickets to start TLE race" check (sub_14079df90).

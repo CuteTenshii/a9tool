@@ -1,4 +1,5 @@
 #include "features.h"
+#include "best_time.h"
 #include "notify.h"
 #include "../game/daily_event.h"
 #include "../game/race.h"
@@ -588,14 +589,29 @@ void tick() {
     }
 }
 
+struct LoopCalls {
+    uint32_t passed;
+    uint32_t other_caller;
+    uint32_t other_thread;
+    uint32_t closing;
+};
+LoopCalls s_loop_calls{};
+
 size_t hk_loop_depth(void* loop) {
     hookguard::Scope guard;
     const uintptr_t caller = address(CALLER_ADDRESS());
     const size_t    depth  = o_loop_depth(loop);
     // A loop on its way out must not be entered again.
-    if (caller == s_base + offsets::LOOP_FRAME_RETURN_RVA &&
-        GetCurrentThreadId() == s_game_thread && s_open_depth(loop) == depth) {
+    if (caller != s_base + offsets::LOOP_FRAME_RETURN_RVA) {
+        ++s_loop_calls.other_caller;
+    } else if (GetCurrentThreadId() != s_game_thread) {
+        ++s_loop_calls.other_thread;
+    } else if (s_open_depth(loop) != depth) {
+        ++s_loop_calls.closing;
+    } else {
+        ++s_loop_calls.passed;
         features::restart::tick();
+        features::best_time::tick_screens();
         tick();
     }
     return depth;
@@ -670,6 +686,35 @@ void* features::farm::event_hub() {
         return game::daily_event::is_hub(s.object);
     });
     return hub == s_screens.rend() ? nullptr : hub->object;
+}
+
+void* features::farm::clickable_screen(uintptr_t slot, uintptr_t function_rva, uint64_t shown_ms) {
+    forget(nullptr);
+    const ULONGLONG now    = GetTickCount64();
+    const auto      screen = std::find_if(s_screens.rbegin(), s_screens.rend(), [&](const Screen& s) {
+        uintptr_t function = 0;
+        return mem::safe_read(s.vtable + slot, &function, sizeof(function)) &&
+               function == s_base + function_rva && now - s.shown_at >= shown_ms && is_clickable(s);
+    });
+    return screen == s_screens.rend() ? nullptr : screen->object;
+}
+
+void features::farm::log_screens(uintptr_t slot) {
+    logger::write("[screens] %d open, message loop: %u calls let through, %u from elsewhere, "
+                  "%u on another thread, %u while closing\n", static_cast<int>(s_screens.size()),
+                  s_loop_calls.passed, s_loop_calls.other_caller, s_loop_calls.other_thread,
+                  s_loop_calls.closing);
+    const ULONGLONG now = GetTickCount64();
+    for (auto s = s_screens.rbegin(); s != s_screens.rend(); ++s) {
+        const bool alive    = mem::has_vtable(s->object, s->vtable);
+        uintptr_t  function = 0;
+        mem::safe_read(s->vtable + slot, &function, sizeof(function));
+        logger::write("[screens]   vt=+0x%llx alive=%d clickable=%d shown for %llu ms, slot "
+                      "0x%llx=+0x%llx\n", static_cast<unsigned long long>(s->vtable - s_base), alive,
+                      alive && is_clickable(*s), now - s->shown_at,
+                      static_cast<unsigned long long>(slot),
+                      static_cast<unsigned long long>(function - s_base));
+    }
 }
 
 features::farm::Status features::farm::status() {

@@ -1,4 +1,5 @@
 #include "features.h"
+#include "best_time.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
@@ -21,6 +22,9 @@ using RaceStep_t = int64_t(*)(void* race_mode, int64_t* delta_us);
 constexpr auto kFrameBudget = std::chrono::milliseconds(25);
 
 constexpr ULONGLONG kReportEveryMs = 5000;
+
+// About a sixteenth of normal speed at 60 fps.
+constexpr int64_t kPendingRestartStepUs = 1000;
 
 RaceStep_t o_race_step = nullptr;
 
@@ -65,7 +69,8 @@ int64_t run_steps(void* race_mode, int64_t delta_us, int64_t total_us) {
         remaining -= step;
         ++s_totals.steps;
         result = o_race_step(race_mode, &step);
-    } while (remaining > 0 && Clock::now() - start < kFrameBudget);
+    } while (remaining > 0 && Clock::now() - start < kFrameBudget &&
+             !features::best_time::restart_pending());
 
     ++s_totals.frames;
     s_totals.game_us  += delta_us;
@@ -80,6 +85,10 @@ int64_t hk_race_step(void* race_mode, int64_t* delta_us) {
     hookguard::Scope guard;
     using namespace features::speedhack;
     const int64_t delta = *delta_us;
+    if (delta > kPendingRestartStepUs && features::best_time::restart_pending()) {
+        int64_t step = kPendingRestartStepUs;
+        return o_race_step(race_mode, &step);
+    }
     const double  speed = std::clamp(multiplier, MIN_MULTIPLIER, MAX_MULTIPLIER);
     const int64_t total = static_cast<int64_t>(static_cast<double>(delta) * speed);
     if (!enabled || delta <= 0 || total <= delta) return o_race_step(race_mode, delta_us);

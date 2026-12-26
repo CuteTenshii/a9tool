@@ -268,6 +268,13 @@ namespace restart {
     // Call while the game dispatches a message, where it may open a screen. Game thread only.
     void tick();
 
+    // A restart now would be free. Game thread only.
+    bool ready();
+
+    // Restarts from the open pause menu without its warning. Call only when ready, and where
+    // tick() may be called.
+    void confirm(void* pause_screen);
+
     // False when the requests or the pause menu could not be hooked on this build.
     bool available();
 }
@@ -303,6 +310,13 @@ namespace farm {
 
     // The open daily event hub, also while a race runs above it, or null. Game thread only.
     void* event_hub();
+
+    // Writes the open screens to the log, front to back, with what decides if they are clickable.
+    void log_screens(uintptr_t slot);
+
+    // The topmost screen that takes input, was shown at least shown_ms ago and has this function
+    // in its vtable, or null. Game thread only.
+    void* clickable_screen(uintptr_t slot, uintptr_t function_rva, uint64_t shown_ms);
 
     // The current race belongs to the farm, so the auto-pilot should drive it.
     bool driving();

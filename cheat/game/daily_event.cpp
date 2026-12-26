@@ -12,6 +12,12 @@ struct OptionalInt {
 
 uintptr_t s_base = 0;
 
+// The displacement every virtual method of a virtual base starts by applying.
+uintptr_t adjusted(const void* object) {
+    const uintptr_t base = reinterpret_cast<uintptr_t>(object);
+    return base - mem::read<int32_t>(base - sizeof(int32_t));
+}
+
 bool has_goal_getters(uintptr_t goal) {
     uintptr_t vtable = 0;
     if (!goal || !mem::safe_read(goal, &vtable, sizeof(vtable))) return false;
@@ -23,6 +29,17 @@ bool has_goal_getters(uintptr_t goal) {
             return false;
     }
     return true;
+}
+
+// Null when it could not be read.
+void* event_of(const void* hub) {
+    if (!game::daily_event::is_hub(hub)) return nullptr;
+    void* event = nullptr;
+    if (!mem::safe_read(reinterpret_cast<uintptr_t>(hub) + offsets::EVENT_HUB_EVENT, &event,
+                        sizeof(event)) ||
+        !mem::has_vtable(event, s_base + offsets::DAILY_EVENT_VTABLE_RVA))
+        return nullptr;
+    return event;
 }
 
 } // namespace
@@ -68,13 +85,12 @@ const void* game::daily_event::conditions(void* goal) {
 }
 
 bool game::daily_event::tickets(const void* hub, Tickets& out) {
-    if (!is_hub(hub)) return false;
-    const uintptr_t screen = reinterpret_cast<uintptr_t>(hub);
-    void*     event   = mem::read<void*>(screen + offsets::EVENT_HUB_EVENT);
-    uintptr_t context = mem::read<uintptr_t>(screen + offsets::SCREEN_CONTEXT);
-    void*     modes   = nullptr;
-    if (!mem::has_vtable(event, s_base + offsets::DAILY_EVENT_VTABLE_RVA) ||
-        !mem::safe_read(context + offsets::CONTEXT_GAME_MODES, &modes, sizeof(modes)) ||
+    void* const event = event_of(hub);
+    if (!event) return false;
+    const uintptr_t context =
+        mem::read<uintptr_t>(reinterpret_cast<uintptr_t>(hub) + offsets::SCREEN_CONTEXT);
+    void* modes = nullptr;
+    if (!mem::safe_read(context + offsets::CONTEXT_GAME_MODES, &modes, sizeof(modes)) ||
         !mem::has_vtable(modes, s_base + offsets::MODES_VTABLE_RVA))
         return false;
 
@@ -82,12 +98,23 @@ bool game::daily_event::tickets(const void* hub, Tickets& out) {
     mem::vcall<void*>(modes, offsets::MODES_VT_DAILY_EVENTS, &events);
     if (!mem::has_vtable(events, s_base + offsets::DAILY_EVENTS_VTABLE_RVA)) return false;
 
-    // The displacement every virtual method of this base starts by applying.
-    const uintptr_t base  = reinterpret_cast<uintptr_t>(events);
-    const uintptr_t owner = base - mem::read<int32_t>(base - sizeof(int32_t));
     int32_t cost = 0;
     mem::vcall<void*>(event, offsets::DAILY_EVENT_VT_COST, &cost);
-    out = { mem::read<uint32_t>(owner - offsets::DAILY_EVENTS_TICKETS_BACK),
+    out = { mem::read<uint32_t>(adjusted(events) - offsets::DAILY_EVENTS_TICKETS_BACK),
             static_cast<uint32_t>(cost) };
     return cost >= 0;
+}
+
+const void* game::daily_event::event_id(const void* hub) {
+    void* const event = event_of(hub);
+    return event ? reinterpret_cast<const void*>(adjusted(event) - offsets::DAILY_EVENT_ID_BACK)
+                 : nullptr;
+}
+
+int64_t game::daily_event::best_time_us(const void* hub) {
+    void* const event = event_of(hub);
+    if (!event) return 0;
+    int64_t time_us = 0;
+    mem::vcall<void*>(event, offsets::DAILY_EVENT_VT_BEST_TIME, &time_us);
+    return time_us;
 }
