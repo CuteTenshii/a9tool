@@ -231,11 +231,14 @@ int64_t hk_career_start(void* service, const int32_t* event_id, const int32_t* c
 int64_t hk_event_start(void* service, const void* event_id, const int32_t* car_id,
                        int32_t option, void* callback) {
     hookguard::Scope guard;
+    if (features::restart::daily_event_starting(event_id, *car_id, option, callback)) {
+        features::farm::race_started(features::farm::Mode::DailyEvent, 0, *car_id);
+        return 0;
+    }
     s_event_conditions = conditions_of_daily_event(features::farm::event_hub());
     logger::write("[goals] daily event started with car %d, %d condition(s) left to meet\n", *car_id,
                   static_cast<int>(s_event_conditions.size()));
     features::farm::race_started(features::farm::Mode::DailyEvent, 0, *car_id);
-    features::restart::other_race_starting();
     return o_event_start(service, event_id, car_id, option, callback);
 }
 
@@ -276,7 +279,7 @@ void log_finish(const char* race, int32_t event_id, const uint8_t* stats, size_t
 int64_t hk_career_finish(void* service, const int32_t* attempt_id, uint8_t* stats,
                          void* opponents, void* token, void* callback) {
     hookguard::Scope guard;
-    features::restart::career_finishing(*attempt_id);
+    features::restart::race_finishing(*attempt_id);
     const int32_t          event_id   = s_event_id.load();
     std::vector<Condition> conditions = conditions_of_event(event_id);
     log_finish("career", event_id, stats, conditions.size());
@@ -294,6 +297,7 @@ int64_t hk_career_finish(void* service, const int32_t* attempt_id, uint8_t* stat
 int64_t hk_event_finish(void* service, const int32_t* attempt_id, uint8_t* stats,
                         void* opponents, void* token, void* callback) {
     hookguard::Scope guard;
+    features::restart::race_finishing(*attempt_id);
     const std::vector<Condition> conditions = std::move(s_event_conditions);
     s_event_conditions.clear();
     log_finish("daily", 0, stats, conditions.size());

@@ -175,7 +175,9 @@ vector of goals, and each goal is itself a vector of conditions plus an id. Both
 bytes, so they are easy to mix up. The pause menu's restart cancels the attempt from inside
 `PAUSE_ASK_RESTART_RVA`, loads the menu and sends a new start request, which costs fuel again.
 `features/restart.cpp` holds both requests back and replays the first start's answer; the
-attempt id in it is the one the finish request sends. Auto-claim runs from
+attempt id in it is the one the finish request sends. Daily events do the same with their own
+requests. A cancel may only be dropped when its callback ignores the result, so check that again
+when the log says "the cancel has to be sent". Auto-claim runs from
 `UPDATE_REWARD_BADGE_RVA`, which already walks every claimable reward on the main thread, and
 calls the claim services directly; they hold the strings `ClaimDailyTasks` and
 `ClaimAllMissionReward`. The credits multiplier hooks the end-race screen where its offer

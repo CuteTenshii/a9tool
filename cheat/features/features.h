@@ -215,7 +215,7 @@ namespace multiplier {
 }
 
 namespace restart {
-    // Restarting a career race from the pause menu goes on with the attempt already paid for.
+    // Restarting a career race or daily event from the pause menu goes on with the attempt already paid for.
     extern bool enabled;
 
     void install_hook(uintptr_t base);
@@ -223,8 +223,9 @@ namespace restart {
     // Reported by the race requests. True when the start request must not be sent: the callback
     // was taken over and gets its answer from tick(). Game thread only.
     bool career_starting(int32_t event_id, int32_t car_id, int32_t option, void* callback);
-    void career_finishing(int32_t attempt_id);
-    void other_race_starting();
+    bool daily_event_starting(const void* event_id, int32_t car_id, int32_t option,
+                              void* callback);
+    void race_finishing(int32_t attempt_id);
 
     // Call while the game dispatches a message, where it may open a screen. Game thread only.
     void tick();

@@ -36,25 +36,39 @@ struct CallbackRef {
     }
 };
 
+// Large enough for both kinds; a career race's ends before its last field.
 struct Answer {
     const void* vtable;
     void*       records[3];
     void*       numbers[3];
     int32_t     attempt_id;
     uint8_t     flags[4];
+    uint8_t     daily_event[0x10];
 };
 static_assert(offsetof(Answer, records) == offsets::START_ANSWER_RECORDS);
 static_assert(offsetof(Answer, numbers) == offsets::START_ANSWER_NUMBERS);
 static_assert(offsetof(Answer, attempt_id) == offsets::START_ANSWER_ATTEMPT_ID);
-static_assert(sizeof(Answer) == offsets::START_ANSWER_ACCEPTED);
+static_assert(offsetof(Answer, daily_event) == offsets::CAREER_START_ANSWER_SIZE);
+static_assert(sizeof(Answer) == offsets::EVENT_START_ANSWER_SIZE);
+
+struct RaceKind {
+    const char* name;
+    size_t      answer_size;
+};
+constexpr RaceKind kCareer     { "career", offsets::CAREER_START_ANSWER_SIZE };
+constexpr RaceKind kDailyEvent { "daily event", offsets::EVENT_START_ANSWER_SIZE };
 
 struct Request {
-    int32_t event_id;
-    int32_t car_id;
-    int32_t option;
+    const RaceKind* kind;
+    // The number of a career event, or the address of a daily event's name. The game keeps one
+    // copy of every string, so equal names have the same address.
+    uintptr_t       event;
+    int32_t         car_id;
+    int32_t         option;
 
     bool operator==(const Request& other) const {
-        return event_id == other.event_id && car_id == other.car_id && option == other.option;
+        return kind == other.kind && event == other.event && car_id == other.car_id &&
+               option == other.option;
     }
 };
 
@@ -63,20 +77,24 @@ enum class Delivery { None, Waiting, Running };
 using Answered_t    = void*(*)(void* command, uint8_t* response);
 using CancelRace_t  = int64_t(*)(void* service, const int32_t* attempt_id, const void* reason,
                                  void* callback);
+using CancelEvent_t = int64_t(*)(void* service, const void* event_id, const int32_t* attempt_id,
+                                 const void* reason, void* callback);
 using AskRestart_t  = int64_t(*)(void* pause_screen);
 using CopyRecords_t = void*(*)(void* answer, const void* from);
 using CopyNumbers_t = void*(*)(void* numbers, const void* from);
 using FreeList_t    = void(*)(void* list);
 
-Answered_t    o_answered     = nullptr;
-CancelRace_t  o_cancel       = nullptr;
-AskRestart_t  o_ask_restart  = nullptr;
-CopyRecords_t s_copy_records = nullptr;
-CopyNumbers_t s_copy_numbers = nullptr;
-FreeList_t    s_free_records = nullptr;
-FreeList_t    s_free_numbers = nullptr;
-uintptr_t     s_base         = 0;
-bool          s_hooked       = false;
+Answered_t    o_career_answered = nullptr;
+Answered_t    o_event_answered  = nullptr;
+CancelRace_t  o_career_cancel   = nullptr;
+CancelEvent_t o_event_cancel    = nullptr;
+AskRestart_t  o_ask_restart     = nullptr;
+CopyRecords_t s_copy_records    = nullptr;
+CopyNumbers_t s_copy_numbers    = nullptr;
+FreeList_t    s_free_records    = nullptr;
+FreeList_t    s_free_numbers    = nullptr;
+uintptr_t     s_base            = 0;
+bool          s_hooked          = false;
 
 std::atomic<DWORD> s_thread{0};
 
@@ -102,12 +120,13 @@ const CallableVtable kEmptyVtable = { callable_invoke, callable_move, callable_i
                                       callable_destroy };
 Callable s_empty{ &kEmptyVtable };
 
-void copy_answer(Answer& to, const Answer& from) {
+void copy_answer(Answer& to, const Answer& from, const RaceKind& kind) {
+    constexpr size_t kPlain = offsets::START_ANSWER_ATTEMPT_ID;
     s_copy_records(&to, &from);
     s_copy_numbers(to.numbers, from.numbers);
-    to.vtable     = from.vtable;
-    to.attempt_id = from.attempt_id;
-    memcpy(to.flags, from.flags, sizeof(to.flags));
+    to.vtable = from.vtable;
+    memcpy(reinterpret_cast<uint8_t*>(&to) + kPlain,
+           reinterpret_cast<const uint8_t*>(&from) + kPlain, kind.answer_size - kPlain);
 }
 
 void free_answer(Answer& answer) {
@@ -134,6 +153,8 @@ void take_callback(CallbackRef& from) {
 
 // Whether nobody is waiting to hear back through this callback.
 bool ignores_result(const CallbackRef& callback) {
+    if (mem::has_vtable(callback.callable, s_base + offsets::EVENT_CANCEL_CALLABLE_VTABLE_RVA))
+        return true;
     const uintptr_t callable = reinterpret_cast<uintptr_t>(callback.callable);
     uintptr_t       function = 0;
     return mem::has_vtable(callback.callable, s_base + offsets::FUNCTION_CALLABLE_VTABLE_RVA) &&
@@ -147,41 +168,65 @@ void warn_paid(const char* reason) {
     features::notify::push(features::notify::Kind::Warning, "This restart was not free", reason);
 }
 
-void* hk_answered(void* command, uint8_t* response) {
-    hookguard::Scope guard;
-    if (s_awaiting_answer && GetCurrentThreadId() == s_thread) {
-        s_awaiting_answer = false;
-        const bool accepted = response[offsets::START_ANSWER_ACCEPTED] != 0;
-        if (accepted && mem::has_vtable(response, s_base + offsets::START_ANSWER_VTABLE_RVA)) {
-            copy_answer(s_answer, *reinterpret_cast<const Answer*>(response));
-            s_has_answer = true;
-            logger::write("[restart] event %d: saved the answer for attempt %d\n",
-                          s_request.event_id, s_answer.attempt_id);
-        } else {
-            logger::write("[restart] event %d: start %s, nothing saved\n", s_request.event_id,
-                          accepted ? "answered in an unknown form" : "refused");
-        }
+void save_answer(const RaceKind& kind, const uint8_t* response) {
+    if (!s_awaiting_answer || GetCurrentThreadId() != s_thread || s_request.kind != &kind) return;
+    s_awaiting_answer = false;
+    const bool accepted = response[kind.answer_size] != 0;
+    if (!accepted || !mem::has_vtable(response, s_base + offsets::START_ANSWER_VTABLE_RVA)) {
+        logger::write("[restart] %s: start %s, nothing saved\n", kind.name,
+                      accepted ? "answered in an unknown form" : "refused");
+        return;
     }
-    return o_answered(command, response);
+    copy_answer(s_answer, *reinterpret_cast<const Answer*>(response), kind);
+    s_has_answer = true;
+    logger::write("[restart] %s: saved the answer for attempt %d\n", kind.name,
+                  s_answer.attempt_id);
 }
 
-int64_t hk_cancel(void* service, const int32_t* attempt_id, const void* reason, void* callback) {
+void* hk_career_answered(void* command, uint8_t* response) {
     hookguard::Scope guard;
+    save_answer(kCareer, response);
+    return o_career_answered(command, response);
+}
+
+void* hk_event_answered(void* command, uint8_t* response) {
+    hookguard::Scope guard;
+    save_answer(kDailyEvent, response);
+    return o_event_answered(command, response);
+}
+
+// True when the cancel request must not be sent. Otherwise the attempt is over.
+bool hold_cancel(int32_t attempt_id, CallbackRef& callback) {
     if (GetCurrentThreadId() == s_thread) {
-        CallbackRef& ref = *static_cast<CallbackRef*>(callback);
         if (features::restart::enabled && features::restart::available() && s_asking_restart &&
-            s_has_answer && *attempt_id == s_answer.attempt_id) {
-            if (ignores_result(ref)) {
-                logger::write("[restart] cancel of attempt %d held back\n", *attempt_id);
-                discard_callback(ref);
-                return 0;
+            s_has_answer && attempt_id == s_answer.attempt_id) {
+            if (ignores_result(callback)) {
+                logger::write("[restart] cancel of attempt %d held back\n", attempt_id);
+                discard_callback(callback);
+                return true;
             }
-            logger::write("[restart] the game waits for the cancel, so it has to be sent\n");
+            const uintptr_t kind = reinterpret_cast<uintptr_t>(callback.callable->vtable);
+            logger::write("[restart] the cancel has to be sent, its callback is +0x%llx\n",
+                          static_cast<unsigned long long>(kind - s_base));
         }
         drop_answer();
     }
-    logger::write("[restart] the game cancels attempt %d\n", *attempt_id);
-    return o_cancel(service, attempt_id, reason, callback);
+    logger::write("[restart] the game cancels attempt %d\n", attempt_id);
+    return false;
+}
+
+int64_t hk_career_cancel(void* service, const int32_t* attempt_id, const void* reason,
+                         void* callback) {
+    hookguard::Scope guard;
+    if (hold_cancel(*attempt_id, *static_cast<CallbackRef*>(callback))) return 0;
+    return o_career_cancel(service, attempt_id, reason, callback);
+}
+
+int64_t hk_event_cancel(void* service, const void* event_id, const int32_t* attempt_id,
+                        const void* reason, void* callback) {
+    hookguard::Scope guard;
+    if (hold_cancel(*attempt_id, *static_cast<CallbackRef*>(callback))) return 0;
+    return o_event_cancel(service, event_id, attempt_id, reason, callback);
 }
 
 int64_t hk_ask_restart(void* pause_screen) {
@@ -195,6 +240,35 @@ int64_t hk_ask_restart(void* pause_screen) {
     s_restarting = confirmed != 0;
     logger::write("[restart] restart %s\n", s_restarting ? "confirmed" : "declined");
     return result;
+}
+
+// True when the start request must not be sent.
+bool hold_start(const Request& request, void* callback) {
+    if (!features::restart::available()) return false;
+    const bool restarting = s_restarting;
+    s_restarting = false;
+    s_thread     = GetCurrentThreadId();
+
+    if (features::restart::enabled && restarting) {
+        if (!s_has_answer)
+            warn_paid("The first attempt can no longer be used");
+        else if (!(request == s_request))
+            warn_paid("The event or the car changed");
+        else if (s_delivery != Delivery::None)
+            warn_paid("The last restart is still loading");
+        else {
+            take_callback(*static_cast<CallbackRef*>(callback));
+            s_delivery = Delivery::Waiting;
+            logger::write("[restart] %s: start request held back, attempt %d goes on\n",
+                          request.kind->name, s_answer.attempt_id);
+            return true;
+        }
+    }
+
+    drop_answer();
+    s_request         = request;
+    s_awaiting_answer = true;
+    return false;
 }
 
 } // namespace
@@ -212,10 +286,14 @@ void features::restart::install_hook(uintptr_t base) {
     s_free_records = reinterpret_cast<FreeList_t>(base + offsets::FREE_ANSWER_RECORDS_RVA);
     s_free_numbers = reinterpret_cast<FreeList_t>(base + offsets::FREE_INT_LIST_RVA);
 
-    s_hooked = hook::create("career_cancel", base, offsets::CAREER_CANCEL_RACE_RVA, hk_cancel,
-                            &o_cancel) &&
+    s_hooked = hook::create("career_cancel", base, offsets::CAREER_CANCEL_RACE_RVA,
+                            hk_career_cancel, &o_career_cancel) &&
+               hook::create("event_cancel", base, offsets::EVENT_CANCEL_RACE_RVA,
+                            hk_event_cancel, &o_event_cancel) &&
                hook::create("career_start_answered", base, offsets::CAREER_START_ANSWERED_RVA,
-                            hk_answered, &o_answered) &&
+                            hk_career_answered, &o_career_answered) &&
+               hook::create("event_start_answered", base, offsets::EVENT_START_ANSWERED_RVA,
+                            hk_event_answered, &o_event_answered) &&
                hook::create("ask_restart", base, offsets::PAUSE_ASK_RESTART_RVA, hk_ask_restart,
                             &o_ask_restart);
 }
@@ -225,35 +303,16 @@ bool features::restart::available() { return s_hooked && features::farm::availab
 
 bool features::restart::career_starting(int32_t event_id, int32_t car_id, int32_t option,
                                         void* callback) {
-    if (!available()) return false;
-    const Request request{ event_id, car_id, option };
-    const bool    restarting = s_restarting;
-    s_restarting = false;
-    s_thread     = GetCurrentThreadId();
-
-    if (enabled && restarting) {
-        if (!s_has_answer)
-            warn_paid("The first attempt can no longer be used");
-        else if (!(request == s_request))
-            warn_paid("The event or the car changed");
-        else if (s_delivery != Delivery::None)
-            warn_paid("The last restart is still loading");
-        else {
-            take_callback(*static_cast<CallbackRef*>(callback));
-            s_delivery = Delivery::Waiting;
-            logger::write("[restart] event %d: start request held back, attempt %d goes on\n",
-                          event_id, s_answer.attempt_id);
-            return true;
-        }
-    }
-
-    drop_answer();
-    s_request         = request;
-    s_awaiting_answer = true;
-    return false;
+    return hold_start({ &kCareer, static_cast<uintptr_t>(event_id), car_id, option }, callback);
 }
 
-void features::restart::career_finishing(int32_t attempt_id) {
+bool features::restart::daily_event_starting(const void* event_id, int32_t car_id, int32_t option,
+                                             void* callback) {
+    const uintptr_t name = mem::read<uintptr_t>(reinterpret_cast<uintptr_t>(event_id));
+    return hold_start({ &kDailyEvent, name, car_id, option }, callback);
+}
+
+void features::restart::race_finishing(int32_t attempt_id) {
     if (s_has_answer)
         logger::write("[restart] attempt %d finished, attempt %d was saved\n", attempt_id,
                       s_answer.attempt_id);
@@ -261,20 +320,15 @@ void features::restart::career_finishing(int32_t attempt_id) {
     drop_answer();
 }
 
-void features::restart::other_race_starting() {
-    if (enabled && s_restarting) warn_paid("Only career races can restart for free");
-    s_restarting = false;
-    if (available()) drop_answer();
-}
-
 void features::restart::tick() {
     if (s_delivery != Delivery::Waiting || GetCurrentThreadId() != s_thread) return;
     s_delivery = Delivery::Running;
 
-    alignas(void*) uint8_t result[offsets::START_RESULT_SIZE] = {};
+    static_assert(offsets::EVENT_START_RESULT_SIZE >= offsets::CAREER_START_RESULT_SIZE);
+    alignas(void*) uint8_t result[offsets::EVENT_START_RESULT_SIZE] = {};
     Answer& answer = *reinterpret_cast<Answer*>(result);
-    copy_answer(answer, s_answer);
-    result[offsets::START_ANSWER_ACCEPTED] = 1;
+    copy_answer(answer, s_answer, *s_request.kind);
+    result[s_request.kind->answer_size] = 1;
     logger::write("[restart] handing the game the saved answer for attempt %d\n",
                   answer.attempt_id);
     features::notify::push(features::notify::Kind::Info, "Free restart",

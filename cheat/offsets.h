@@ -166,25 +166,33 @@ namespace offsets {
     // void*(command, response): hands the answer to CareerStartRace to the request's callback.
     // It empties the response on the way.
     constexpr uintptr_t CAREER_START_ANSWERED_RVA = 0x1d1e3e0;
-    // The answer is an optional at the front of both the response and the callback's result.
+    // The same for TLEventStartRace.
+    constexpr uintptr_t EVENT_START_ANSWERED_RVA  = 0x1dde6b0;
+    // The answer is an optional at the front of both the response and the callback's result, so
+    // the byte right behind it tells whether the start was accepted. The daily event's has the
+    // career's fields first; what follows them owns no memory.
     constexpr uintptr_t START_ANSWER_VTABLE_RVA   = 0x6286020;
     constexpr uintptr_t START_ANSWER_RECORDS      = 0x08;  // vector of {string, vector<int>}
     constexpr uintptr_t START_ANSWER_NUMBERS      = 0x20;  // vector<int>
     constexpr uintptr_t START_ANSWER_ATTEMPT_ID   = 0x38;  // int32, -1 once moved from
-    constexpr uintptr_t START_ANSWER_ACCEPTED     = 0x40;  // byte: the optional holds a value
-    // The result ends in the error, an optional whose flag is the byte at 0x490.
-    constexpr size_t    START_RESULT_SIZE         = 0x498;
+    constexpr size_t    CAREER_START_ANSWER_SIZE  = 0x40;
+    constexpr size_t    EVENT_START_ANSWER_SIZE   = 0x50;
+    // The result ends in the error, an optional whose flag is the byte at 0x490 or 0x4a0.
+    constexpr size_t    CAREER_START_RESULT_SIZE  = 0x498;
+    constexpr size_t    EVENT_START_RESULT_SIZE   = 0x4a8;
     // void*(answer*, const answer*): deep copies the records; the rest is left alone.
     constexpr uintptr_t COPY_ANSWER_RECORDS_RVA   = 0xeb9e90;
     // vector<int>*(out, const vector<int>*)
     constexpr uintptr_t COPY_INT_LIST_RVA         = 0x608bb0;
     constexpr uintptr_t FREE_ANSWER_RECORDS_RVA   = 0x678490;
     constexpr uintptr_t FREE_INT_LIST_RVA         = 0x26a890;
-    // Restarting and quitting cancel the attempt with a callback that wraps a plain function, one
-    // that does nothing.
+    // Restarting and quitting a career race cancel the attempt with a callback that wraps a plain
+    // function, one that does nothing.
     constexpr uintptr_t FUNCTION_CALLABLE_VTABLE_RVA = 0x6400380;
     constexpr uintptr_t FUNCTION_CALLABLE_TARGET     = 0x08;
     constexpr uintptr_t NO_OP_FUNCTION_RVA           = 0x2562f0;
+    // The daily event's cancel callback. It only frees the result it is given (sub_141c8a9b0).
+    constexpr uintptr_t EVENT_CANCEL_CALLABLE_VTABLE_RVA = 0x641fb30;
     // int64_t(pause screen): opens the restart popup and returns once it is answered. The byte
     // is set while the popup is open, and stays set only when the restart was confirmed.
     constexpr uintptr_t PAUSE_ASK_RESTART_RVA     = 0x2457bf0;
@@ -442,6 +450,9 @@ namespace offsets {
     constexpr uintptr_t EVENT_START_RACE_RVA  = 0x1f480f0;
     // Takes the same arguments as the career's.
     constexpr uintptr_t EVENT_FINISH_RACE_RVA = 0x1f46760;
+    // int64_t(service, const id*, const int32_t* attemptId, const void* reason, callback). Holds
+    // the string TLEventCancelRace.
+    constexpr uintptr_t EVENT_CANCEL_RACE_RVA = 0x1f455b0;
     // "A24_TLE_EVENT_HUB_SCREEN_rewards_v2"
     constexpr uintptr_t EVENT_HUB_VTABLE_RVA    = 0x62f9f50;
     constexpr uintptr_t SCREEN_CONTEXT          = 0x10;

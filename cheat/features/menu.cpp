@@ -340,8 +340,9 @@ void features::menu::render() {
                 ImGui::TextDisabled("Race goals: not available on this game build");
             ImGui::BeginDisabled(!features::restart::available());
             changed |= ImGui::Checkbox("Free restart", &features::restart::enabled);
-            ImGui::SetItemTooltip("Restarting a career race from the pause menu uses no\n"
-                                  "more fuel. The game still shows its usual warning.");
+            ImGui::SetItemTooltip("Restarting a career race or daily event from the\n"
+                                  "pause menu costs nothing more. The game still shows\n"
+                                  "its usual warning.");
             ImGui::EndDisabled();
             if (!features::restart::available())
                 ImGui::TextDisabled("Free restart: not available on this game build");
