@@ -9,6 +9,7 @@ add_library(cheat SHARED
     features/camera.cpp
     features/scanner.cpp
     features/speedhack.cpp
+    features/fov.cpp
     features/nitro.cpp
     features/invuln.cpp
     features/autopilot.cpp

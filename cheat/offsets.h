@@ -276,6 +276,15 @@ namespace offsets {
     constexpr uintptr_t CLAIM_SEASON_REWARDS_RVA = 0x1f3e4d0;
     constexpr uintptr_t SEASON_SERVICE_VT_CLAIM  = 0x10;
 
+    // ---- Race camera ----
+    // void(view, const pose*): hands a view the camera pose of the frame: position,
+    // rotation, FOV axis, FOV in radians. Every view class shares it.
+    constexpr uintptr_t SET_CAMERA_POSE_RVA  = 0x650700;
+    constexpr size_t    CAMERA_POSE_FOV      = 0x20;
+    constexpr size_t    CAMERA_POSE_SIZE     = 0x24;
+    // Set by the race view's constructor (sub_1408bf590).
+    constexpr uintptr_t RACE_VIEW_VTABLE_RVA = 0x62b0860;
+
     // ---- Triumph reward screen ----
     // int64_t(context, reward*): opens the "TRIUMPH REWARD UNLOCKED" screen and waits for
     // it to close. The reward starts with its uint16_t id. The screen's CLAIM button

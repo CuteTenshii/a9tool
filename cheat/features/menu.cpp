@@ -142,6 +142,21 @@ void features::menu::render() {
                 if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
                 ImGui::Unindent();
             }
+            ImGui::BeginDisabled(!features::fov::available());
+            changed |= ImGui::Checkbox("Custom FOV", &features::fov::enabled);
+            ImGui::SetItemTooltip("Scales the race camera's field of view. 100%% is the\n"
+                                  "game's own; the nitro zoom still works.");
+            if (features::fov::enabled) {
+                ImGui::Indent();
+                ImGui::SliderInt("Field of view", &features::fov::percent,
+                                 features::fov::MIN_PERCENT, features::fov::MAX_PERCENT, "%d%%",
+                                 ImGuiSliderFlags_AlwaysClamp);
+                if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+                ImGui::Unindent();
+            }
+            ImGui::EndDisabled();
+            if (!features::fov::available())
+                ImGui::TextDisabled("Custom FOV: not available on this game build");
             ImGui::Separator();
             changed |= ImGui::Checkbox("Infinite nitro", &features::nitro::enabled);
             ImGui::SetItemTooltip("Refills your nitro whenever it drops below 90%%.");

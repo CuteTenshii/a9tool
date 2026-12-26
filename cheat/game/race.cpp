@@ -189,6 +189,7 @@ void game::install_hooks() {
     game::car::init(s_base);
     features::autopilot::init(s_base);
     features::speedhack::install_hook(s_base);
+    features::fov::install_hook(s_base);
     features::invuln::install_hook(s_base);
     features::goals::install_hook(s_base);
     features::packs::init(s_base);

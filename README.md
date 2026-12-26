@@ -12,6 +12,7 @@ Proton.
 |---|---|
 | Minimap and world ESP | Shows the other cars on a minimap panel, or as boxes on track |
 | Speed hack | Runs the race simulation 1x to 10x faster |
+| Custom FOV | Scales the race camera's field of view from 60% to 180% |
 | Infinite nitro | Refills your nitro whenever it drops below 90% |
 | Invulnerability | Stops collisions from wrecking your car |
 | Auto-pilot | Lets the game's own AI drive your car |

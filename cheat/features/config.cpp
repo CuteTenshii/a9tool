@@ -23,6 +23,8 @@ struct Entry {
 const Entry kEntries[] = {
     { "speedhack_enabled",    Kind::Bool,  &features::speedhack::enabled     },
     { "speedhack_multiplier", Kind::Float, &features::speedhack::multiplier  },
+    { "fov_enabled",          Kind::Bool,  &features::fov::enabled           },
+    { "fov_percent",          Kind::Int,   &features::fov::percent           },
     { "nitro_enabled",        Kind::Bool,  &features::nitro::enabled         },
     { "invuln_enabled",       Kind::Bool,  &features::invuln::enabled        },
     { "autopilot_enabled",    Kind::Bool,  &features::autopilot::enabled     },
