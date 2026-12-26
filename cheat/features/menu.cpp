@@ -172,6 +172,14 @@ void features::menu::render() {
             ImGui::EndDisabled();
             if (!features::goals::available())
                 ImGui::TextDisabled("Race goals: not available on this game build");
+            ImGui::BeginDisabled(!features::underpowered::available());
+            changed |= ImGui::Checkbox("Ignore underpowered car warning",
+                                       &features::underpowered::ignore_enabled);
+            ImGui::SetItemTooltip("Starts a career race right away when your car is below the\n"
+                                  "recommended rank. The car itself is not changed.");
+            ImGui::EndDisabled();
+            if (!features::underpowered::available())
+                ImGui::TextDisabled("Underpowered warning: not available on this game build");
             ImGui::BeginDisabled(!features::claims::available());
             changed |= ImGui::Checkbox("Auto-claim daily goals and challenges",
                                        &features::claims::enabled);

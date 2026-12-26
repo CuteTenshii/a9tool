@@ -16,6 +16,7 @@ add_library(cheat SHARED
     features/tokens.cpp
     features/garage.cpp
     features/goals.cpp
+    features/underpowered.cpp
     features/claim_request.cpp
     features/claims.cpp
     features/packs.cpp

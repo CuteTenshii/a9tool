@@ -105,6 +105,16 @@ namespace goals {
     bool available();
 }
 
+namespace underpowered {
+    // Starts a career race without the "underpowered car" warning.
+    extern bool ignore_enabled;
+
+    void install_hook(uintptr_t base);
+
+    // False when the warning could not be hooked on this build.
+    bool available();
+}
+
 namespace claims {
     // Claims finished daily goals and challenges whenever the main menu refreshes.
     extern bool enabled;

@@ -276,6 +276,14 @@ namespace offsets {
     constexpr uintptr_t CLAIM_SEASON_REWARDS_RVA = 0x1f3e4d0;
     constexpr uintptr_t SEASON_SERVICE_VT_CLAIM  = 0x10;
 
+    // ---- Underpowered car warning ----
+    // bool(config): the setting isUnderPoweredCarPopupActive.
+    constexpr uintptr_t UNDERPOWERED_WARNING_ACTIVE_RVA = 0x1665eb0;
+    // The car selection screen's START handler. It asks for the warning's setting, and
+    // starts the race directly when that is off.
+    constexpr uintptr_t START_CAREER_RACE_RVA           = 0x2871790;
+    constexpr uintptr_t START_CAREER_RACE_END_RVA       = 0x28722ad;
+
     // ---- Race camera ----
     // void(view, const pose*): hands a view the camera pose of the frame: position,
     // rotation, FOV axis, FOV in radians. Every view class shares it.

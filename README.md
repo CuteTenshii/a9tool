@@ -17,6 +17,7 @@ Proton.
 | Invulnerability | Stops collisions from wrecking your car |
 | Auto-pilot | Lets the game's own AI drive your car |
 | Race goals | Reports the finishing position or stats a career race asks for |
+| Ignore underpowered car warning | Starts a career race without the warning about your car's rank |
 | Auto-claim | Claims finished daily goals and challenges in the main menu |
 | Credits multiplier | Claims the "multiply your credits" offer after a race, while you have some left |
 | Auto-claim card packs | Claims the Premium Pack when it is free and the Bonus Packs you have left. Never spends tokens |
