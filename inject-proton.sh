@@ -158,25 +158,48 @@ fi
 
 # ---- Run ----
 
-if [[ "$LAUNCH" -eq 1 ]]; then
-    command -v steam >/dev/null || die "'steam' command not found for --launch"
-    echo "[*] Launching appid $APPID..."
-    steam -applaunch "$APPID" >/dev/null 2>&1 &
-    disown
-    # Proton needs tens of seconds to boot the prefix and spawn the exe -
-    # especially right after a game update - so wait for the process instead
-    # of failing the pre-check while the game is still appearing.
-    waited=0
-    until pgrep -f "$GAME_EXE" >/dev/null; do
-        [[ $waited -ge 240 ]] && break
-        sleep 2; waited=$((waited + 2))
+# Wrappers (reaper, bwrap, proton) carry the exe path as a later argument; only
+# the game itself has it as argv[0].
+game_running() {
+    local pid argv0
+    for pid in $(pgrep -if -- "$GAME_EXE"); do
+        argv0=""
+        { IFS= read -r -d '' argv0 < "/proc/$pid/cmdline"; } 2>/dev/null || continue
+        argv0="${argv0##*[\\/]}"
+        [[ "${argv0,,}" == "${GAME_EXE,,}" ]] && return 0
     done
-fi
+    return 1
+}
 
-if [[ "$FORCE" -eq 0 && "$DRY_RUN" -eq 0 ]]; then
-    if ! pgrep -f "$GAME_EXE" >/dev/null; then
-        echo "[-] $GAME_EXE is not running - start the game (or pass --launch), then retry" >&2
-        exit 1
+steam_launch_active() {
+    pgrep -f -- "SteamLaunch AppId=$APPID( |\$)" >/dev/null
+}
+
+if [[ "$DRY_RUN" -eq 0 ]]; then
+    # Steam shows no process for the first seconds after -applaunch, so a
+    # concurrent run is only visible through this lock.
+    exec 9>"$ROOT/build/.inject-proton.lock"
+    flock -n 9 || die "another inject-proton.sh is still running - wait for it to finish"
+
+    if [[ "$LAUNCH" -eq 1 ]]; then
+        command -v steam >/dev/null || die "'steam' command not found for --launch"
+        # A second -applaunch makes the running game exit.
+        if game_running || steam_launch_active; then
+            die "the game is already running or starting - retry without --launch once it is up"
+        fi
+        echo "[*] Launching appid $APPID..."
+        # Without 9>&- a freshly started Steam would hold the lock until it quits.
+        steam -applaunch "$APPID" >/dev/null 2>&1 9>&- &
+        disown
+        echo "[*] Waiting up to 240 s for $GAME_EXE..."
+        waited=0
+        until game_running; do
+            [[ $waited -ge 240 ]] && die "$GAME_EXE did not start within 240 s"
+            sleep 2; waited=$((waited + 2))
+        done
+    elif [[ "$FORCE" -eq 0 ]] && ! game_running; then
+        steam_launch_active && die "$GAME_EXE is still starting - retry in a few seconds"
+        die "$GAME_EXE is not running - start the game (or pass --launch), then retry"
     fi
 fi
 
@@ -210,7 +233,7 @@ fi
 # window; the log file below is the copy we can actually read.
 cd "$ROOT"
 rc=0
-env "${RUN_ENV[@]}" "$PROTON" run "$INJECTOR" "$GAME_EXE" "$DLL_WIN" || rc=$?
+env "${RUN_ENV[@]}" "$PROTON" run "$INJECTOR" "$GAME_EXE" "$DLL_WIN" 9>&- || rc=$?
 
 INJ_LOG="$ROOT/a9inject_log.txt"
 if [[ -f "$INJ_LOG" ]]; then

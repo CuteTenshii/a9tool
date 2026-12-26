@@ -39,13 +39,14 @@ any Proton/driver change):
     env STEAM_COMPAT_DATA_PATH=<compat> STEAM_COMPAT_CLIENT_INSTALL_PATH=~/.steam/steam \
         SteamAppId=1815780 <proton> run build/injector/a9inject.exe --probe
 
-Never overlap two `--launch`es: a second `steam -applaunch` while the first
+Never overlap two launches: a second `steam -applaunch` while the first
 instance is still booting makes the game exit on its second-instance signal
-(no crash dump, the wrappers just vanish minutes later). And `pgrep -f` matches
-the reaper/bwrap wrapper command lines — they embed the exe path — so a pgrep
-hit does not mean the game exe is up; the injector's own name-based lookup is
-the reliable oracle. Hard-killing a live session can orphan Proton's xalia
-crash handler; check for leftovers before blaming the injector.
+(no crash dump, the wrappers just vanish). `--launch` therefore refuses while
+the game is running or starting. A bare `pgrep -f` also matches the reaper/bwrap
+wrappers, which embed the exe path; only the game has it as `argv[0]`, which is
+what the script's `game_running` checks. The injector then waits up to 60 s for
+the game to load its D3D12 modules. Hard-killing a live session can orphan
+Proton's xalia crash handler; check for leftovers before blaming the injector.
 
 ## Logs — the evidence chain
 
