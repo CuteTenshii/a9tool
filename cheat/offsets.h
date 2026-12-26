@@ -228,6 +228,19 @@ namespace offsets {
     constexpr uintptr_t PAUSE_RESTART_CANCEL_RVA  = 0x2456a10;
     constexpr uintptr_t CLOSE_SCREEN_RVA          = 0xd7f600;
     constexpr int32_t   PAUSE_RESULT_RESTART      = 3;
+    // void(pause screen): greys RESTART out when the car has no fuel, and in a daily event also
+    // when there are fewer tickets than a race costs. It makes the two calls below on the button.
+    constexpr uintptr_t PAUSE_UPDATE_BUTTONS_RVA       = 0xbbca20;
+    constexpr uintptr_t EVENT_PAUSE_UPDATE_BUTTONS_RVA = 0x276ba50;
+    constexpr uintptr_t PAUSE_RESTART_BUTTON      = 0x400;
+    constexpr uintptr_t BUTTON_BASES_ACTIVE       = 0x10;  // int32_t, from BUTTON_BASES
+    constexpr uintptr_t BUTTON_ACTIVE_VT_SET      = 0x08;  // void(bool)
+    constexpr uintptr_t BUTTON_BASES_LOOK         = 0x0c;  // int32_t, from BUTTON_BASES
+    constexpr uintptr_t BUTTON_LOOK_VT_SET        = 0x28;  // void(bool)
+    // int32_t*(event, out): what DAILY_EVENT_VT_COST ends up in. The return address is the one
+    // of "Not enough TLE Tickets to start TLE race", which runs before the start request.
+    constexpr uintptr_t DAILY_EVENT_COST_RVA      = 0x176abe0;
+    constexpr uintptr_t TICKET_CHECK_RETURN_RVA   = 0x7a44be;
     // void(race HUD): opens the pause menu if the race allows it. Does not wait for it to close.
     constexpr uintptr_t HUD_PAUSE_RVA             = 0x21bc610;
     constexpr uintptr_t HUD_VT_PAUSE              = 0x240;

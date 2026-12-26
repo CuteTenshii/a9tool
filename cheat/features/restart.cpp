@@ -1,6 +1,7 @@
 #include "features.h"
 #include "notify.h"
 #include "../offsets.h"
+#include "../utils/caller.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
 #include <windows.h>
@@ -85,6 +86,7 @@ using CopyNumbers_t = void*(*)(void* numbers, const void* from);
 using FreeList_t    = void(*)(void* list);
 using PauseStep_t   = void(*)(void* pause_screen);
 using CloseScreen_t = void*(*)(void* screen, const int32_t* result, bool animate);
+using EventCost_t   = int32_t*(*)(void* event, int32_t* out);
 
 Answered_t    o_career_answered = nullptr;
 Answered_t    o_event_answered  = nullptr;
@@ -98,6 +100,9 @@ FreeList_t    s_free_numbers    = nullptr;
 PauseStep_t   s_report_restart  = nullptr;
 PauseStep_t   s_cancel_attempt  = nullptr;
 CloseScreen_t s_close_screen    = nullptr;
+PauseStep_t   o_update_buttons  = nullptr;
+PauseStep_t   o_event_buttons   = nullptr;
+EventCost_t   o_event_cost      = nullptr;
 uintptr_t     s_base            = 0;
 bool          s_hooked          = false;
 
@@ -247,6 +252,47 @@ int64_t hk_ask_restart(void* pause_screen) {
     return result;
 }
 
+void set_button(uintptr_t button, uintptr_t base_offset, uintptr_t slot, bool on) {
+    const uintptr_t bases = mem::read<uintptr_t>(button + offsets::BUTTON_BASES);
+    void* const     base  = reinterpret_cast<void*>(button + offsets::BUTTON_BASES +
+                                                    mem::read<int32_t>(bases + base_offset));
+    mem::vcall<void>(base, slot, on);
+}
+
+// The game compares fuel and tickets with the price of a new attempt, which this one is not.
+void allow_restart(const void* pause_screen) {
+    if (!features::restart::ready()) return;
+    const uintptr_t button = mem::read<uintptr_t>(reinterpret_cast<uintptr_t>(pause_screen) +
+                                                  offsets::PAUSE_RESTART_BUTTON);
+    if (!button) return;
+    set_button(button, offsets::BUTTON_BASES_ACTIVE, offsets::BUTTON_ACTIVE_VT_SET, true);
+    set_button(button, offsets::BUTTON_BASES_LOOK, offsets::BUTTON_LOOK_VT_SET, true);
+}
+
+void hk_update_buttons(void* pause_screen) {
+    hookguard::Scope guard;
+    o_update_buttons(pause_screen);
+    allow_restart(pause_screen);
+}
+
+void hk_event_buttons(void* pause_screen) {
+    hookguard::Scope guard;
+    o_event_buttons(pause_screen);
+    allow_restart(pause_screen);
+}
+
+int32_t* hk_event_cost(void* event, int32_t* out) {
+    hookguard::Scope guard;
+    const auto     caller = reinterpret_cast<uintptr_t>(CALLER_ADDRESS());
+    int32_t* const cost   = o_event_cost(event, out);
+    if (caller == s_base + offsets::TICKET_CHECK_RETURN_RVA && s_restarting &&
+        features::restart::ready()) {
+        logger::write("[restart] ticket check skipped, this attempt is paid for (cost %d)\n", *cost);
+        *cost = 0;
+    }
+    return cost;
+}
+
 // True when the start request must not be sent.
 bool hold_start(const Request& request, void* callback) {
     if (!features::restart::available()) return false;
@@ -306,6 +352,12 @@ void features::restart::install_hook(uintptr_t base) {
                             hk_event_answered, &o_event_answered) &&
                hook::create("ask_restart", base, offsets::PAUSE_ASK_RESTART_RVA, hk_ask_restart,
                             &o_ask_restart);
+    // Without these a free restart still works while there are enough tickets and fuel.
+    hook::create("pause_buttons", base, offsets::PAUSE_UPDATE_BUTTONS_RVA, hk_update_buttons,
+                 &o_update_buttons);
+    hook::create("event_pause_buttons", base, offsets::EVENT_PAUSE_UPDATE_BUTTONS_RVA,
+                 hk_event_buttons, &o_event_buttons);
+    hook::create("event_cost", base, offsets::DAILY_EVENT_COST_RVA, hk_event_cost, &o_event_cost);
 }
 
 // The replayed answer is delivered by the farm's message loop hook.
