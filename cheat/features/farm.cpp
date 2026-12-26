@@ -286,6 +286,7 @@ void open_event(const Screen& map) {
     }
     if (!button_shown(map.object, offsets::MAP_PLAY_BUTTON)) return;
     logger::write("[farm] opening event %d\n", s_event_id.load());
+    s_picked_car = 0;
     enter(Phase::CarSelection);
     s_click_play(map.object);   // returns once the car list has closed
 }
@@ -394,8 +395,16 @@ void start_race(const Screen& cars) {
     void* selected = mem::read<void*>(address(cars.object) + offsets::CAR_SELECTION_CAR);
     if (!selected) return;
     const int32_t car_id = id_of_car(selected);
-    // A daily event skips its car list and opens the car that raced last.
-    if (!s_picked_car && s_mode == Mode::DailyEvent) s_picked_car = car_id;
+    // The game can skip the car list and open a car by itself.
+    if (!s_picked_car) {
+        logger::write("[farm] the game opened car %d by itself\n", car_id);
+        if (car_id != s_car_id && !may_switch_cars()) {
+            enter(Phase::CarSelection);
+            mem::vcall<void>(cars.object, offsets::SCREEN_VT_KEY);
+            return;
+        }
+        s_picked_car = car_id;
+    }
     if (car_id != s_picked_car) {
         logger::write("[farm] car %d is selected, expected %d\n", car_id, s_picked_car);
         stop("The game selected a different car");
