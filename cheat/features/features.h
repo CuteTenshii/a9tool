@@ -145,6 +145,8 @@ namespace packs {
     extern bool card_enabled;
     // The Classic Pack, once its timer has run out.
     extern bool free_enabled;
+    // The daily pack of your VIP level.
+    extern bool vip_enabled;
 
     void init(uintptr_t base);
 

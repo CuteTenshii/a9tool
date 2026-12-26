@@ -9,6 +9,7 @@
 
 bool features::packs::card_enabled = false;
 bool features::packs::free_enabled = false;
+bool features::packs::vip_enabled  = false;
 
 namespace {
 
@@ -29,6 +30,7 @@ using BuyPack_t        = int64_t(*)(void* service, uint8_t box, int32_t count, u
                                     const uint16_t*, void* callback);
 using ClaimLevelPack_t = int64_t(*)(void* service, const LevelRef* level, int32_t count, void* callback);
 using ClaimWithoutAd_t = int64_t(*)(void* service, uint8_t kind, ClaimOptions* options, void* callback);
+using ClaimVipPack_t   = int64_t(*)(void* service, void* callback);
 using PackReady_t      = bool(*)(void* pack);
 using PackBox_t        = void*(*)(void* pack, void** out);
 
@@ -39,10 +41,12 @@ PackBox_t   s_box   = nullptr;
 Request s_premium("Premium Pack", features::claims::claim_ready);
 Request s_bonus("Bonus Pack", features::claims::claim_ready);
 Request s_classic("Classic Pack", features::claims::claim_ready);
+Request s_vip("VIP Pack", features::claims::claim_ready);
 
 Callback s_premium_callback(&s_premium);
 Callback s_bonus_callback(&s_bonus);
 Callback s_classic_callback(&s_classic);
+Callback s_vip_callback(&s_vip);
 
 // The service's method, or null when it is not the function the RVA was taken from.
 template<typename Fn>
@@ -86,6 +90,7 @@ private:
 StateLog s_premium_log;
 StateLog s_bonus_log;
 StateLog s_classic_log;
+StateLog s_vip_log;
 
 // Every garage level comes with one free Premium Pack; they are claimed in order.
 void claim_premium(void* provider, void* packs, void* profile) {
@@ -167,6 +172,27 @@ void claim_classic(void* provider, void* packs, void* profile) {
     buy(service, id, 1, 1, 0, &no_level, &callback);
 }
 
+void claim_vip(void* provider) {
+    void* vip = get_object(provider, offsets::PROVIDER_VT_VIP);
+    if (!mem::has_vtable(vip, s_base + offsets::VIP_VTABLE_RVA)) {
+        s_vip_log.write("VIP Pack: not recognised, skipped");
+        return;
+    }
+    const bool unlocked = vcall<bool>(vip, offsets::VIP_VT_PACK_UNLOCKED);
+    const bool ready    = vcall<bool>(vip, offsets::VIP_VT_PACK_READY);
+    s_vip_log.write("VIP Pack: unlocked=%d, timer over=%d", unlocked, ready);
+    if (!unlocked || !ready) return;
+
+    void* service = get_object(services_of(provider), offsets::SERVICES_VT_VIP);
+    auto  claim   = service_method<ClaimVipPack_t>(service, offsets::VIP_SERVICE_VT_CLAIM,
+                                                   offsets::CLAIM_VIP_PACK_RVA);
+    if (!claim || !s_vip.begin(0)) return;
+
+    logger::write("[packs] claiming the daily VIP Pack\n");
+    CallbackRef callback{ &s_vip_callback, {} };
+    claim(service, &callback);
+}
+
 } // namespace
 
 void features::packs::init(uintptr_t base) {
@@ -184,8 +210,10 @@ void features::packs::init(uintptr_t base) {
 }
 
 void features::packs::claim_ready(void* provider, bool ads_offered) {
+    if (!s_base) return;
+    if (vip_enabled) claim_vip(provider);
     // Under a spoofed garage level the game would point at packs that were never earned.
-    if (!s_base || (!card_enabled && !free_enabled) || features::garage::enabled) return;
+    if ((!card_enabled && !free_enabled) || features::garage::enabled) return;
 
     void* packs   = get_object(provider, offsets::PROVIDER_VT_PACKS);
     void* profile = get_object(provider, offsets::PROVIDER_VT_PROFILE);

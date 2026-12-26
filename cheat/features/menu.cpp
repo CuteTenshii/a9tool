@@ -173,6 +173,10 @@ static void render_rewards_tab(bool& changed) {
     ImGui::SetItemTooltip("Claims the Classic Pack when its timer has run out and the\n"
                           "main menu opens or refreshes. The opening animation is\n"
                           "skipped.");
+    changed |= ImGui::Checkbox("Auto-claim VIP pack", &features::packs::vip_enabled);
+    ImGui::SetItemTooltip("Claims the free daily pack of your VIP level when its timer has\n"
+                          "run out and the main menu opens or refreshes. The opening\n"
+                          "animation is skipped.");
     ImGui::EndDisabled();
     if (!features::packs::available())
         ImGui::TextDisabled("Card packs: not available on this game build");

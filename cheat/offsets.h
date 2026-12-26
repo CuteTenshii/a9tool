@@ -284,6 +284,15 @@ namespace offsets {
     constexpr uintptr_t CLAIM_WITHOUT_AD_RVA    = 0x1efb310;
     constexpr uintptr_t MISSIONS_SERVICE_VT_AD  = 0x48;
     constexpr uintptr_t SERVICES_VT_PACKS       = 0x40;  // void(services, out)
+    // The request of the daily VIP pack, ClaimDailyVIPFreeGift.
+    // int64_t(service, callback)
+    constexpr uintptr_t CLAIM_VIP_PACK_RVA      = 0x1ecaf10;
+    constexpr uintptr_t VIP_SERVICE_VT_CLAIM    = 0x08;
+    constexpr uintptr_t SERVICES_VT_VIP         = 0xe0;  // void(services, out)
+    constexpr uintptr_t PROVIDER_VT_VIP         = 0x208; // void(provider, out)
+    constexpr uintptr_t VIP_VTABLE_RVA          = 0x63f69a0;
+    constexpr uintptr_t VIP_VT_PACK_READY       = 0x80;  // bool(): its timer has run out
+    constexpr uintptr_t VIP_VT_PACK_UNLOCKED    = 0x88;  // bool(): the VIP level has a pack
     // bool(classicPack): its timer has run out.
     constexpr uintptr_t CLASSIC_PACK_READY_RVA  = 0x17c6e70;
     // void(classicPack, out): the box for the current garage level.
