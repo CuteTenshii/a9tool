@@ -199,6 +199,7 @@ void game::install_hooks() {
     features::claims::install_hook(s_base);
     features::multiplier::install_hook(s_base);
     features::triumph::install_hook(s_base);
+    features::screen_log::install_hook(s_base);
 
     void* update_target = resolve_target("Race::Update", offsets::RACE_UPDATE_RVA,
                                          offsets::RACE_UPDATE_PATTERN);

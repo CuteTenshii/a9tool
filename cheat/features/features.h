@@ -177,6 +177,11 @@ namespace map_rewards {
     bool available();
 }
 
+namespace screen_log {
+    // Logs the name of each screen the game opens.
+    void install_hook(uintptr_t base);
+}
+
 namespace triumph {
     // Skips the "TRIUMPH REWARD UNLOCKED" screen; the reward is already granted by then.
     extern bool skip_enabled;

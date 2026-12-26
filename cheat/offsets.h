@@ -320,6 +320,10 @@ namespace offsets {
     // Set by the race view's constructor (sub_1408bf590).
     constexpr uintptr_t RACE_VIEW_VTABLE_RVA = 0x62b0860;
 
+    // ---- Screens ----
+    // path*(out, const char* path): every screen passes its layout's name through here.
+    constexpr uintptr_t MAKE_LAYOUT_PATH_RVA = 0x2c07fe0;
+
     // ---- Triumph reward screen ----
     // int64_t(context, reward*): opens the "TRIUMPH REWARD UNLOCKED" screen and waits for
     // it to close. The reward starts with its uint16_t id. The screen's CLAIM button
