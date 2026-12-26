@@ -478,7 +478,7 @@ bool hook::d3d12::init(const VtableHints* hints) {
 }
 
 bool hook::d3d12::shutdown() {
-    if (features::farm::enabled()) features::farm::set_enabled(false);
+    features::farm::disable();
     MH_DisableHook(MH_ALL_HOOKS);
     features::wallet::remove();
 

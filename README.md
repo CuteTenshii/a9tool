@@ -17,7 +17,8 @@ Proton.
 | Invulnerability | Stops collisions from wrecking your car |
 | Auto-pilot | Lets the game's own AI drive your car |
 | Auto-farm career race | Plays the career for you: starts with the race you start, then takes the next event on the map with flags left, switching to another of your cars when one is out of fuel. Can also repeat one event. Stops at a race limit or at a popup it does not know. Never spends tokens. Moving on to the next event is confirmed in game, switching cars and repeating one event are not yet |
-| Race goals | Reports the finishing position or stats a career race asks for |
+| Auto-farm daily event | Repeats the daily event you start a race in until its solo rewards are won. Stops when tickets or fuel run out, at a race limit or at a popup it does not know. Never buys tickets. Repeating an event until its rewards are won is confirmed in game, running out of tickets or fuel is not yet |
+| Race goals | Reports the finishing position or stats a career race or a daily event's solo reward asks for. A reward for a fast time also changes your best time in that event |
 | Ignore underpowered car warning | Starts a career race without the warning about your car's rank |
 | Auto-claim | Claims finished daily goals and challenges in the main menu |
 | Credits multiplier | Claims the "multiply your credits" offer after a race, while you have some left |

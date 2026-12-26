@@ -353,8 +353,15 @@ namespace offsets {
     constexpr uintptr_t RESULTS_GENERIC_NEXT    = 0x318;
     constexpr uintptr_t RESULTS_DISQUALIFIED_KEY_RVA = 0xbb3520;
     constexpr uintptr_t RESULTS_DISQUALIFIED_NEXT    = 0x320;
+    constexpr uintptr_t RESULTS_EVENT_KEY_RVA   = 0x233a480;
+    constexpr uintptr_t RESULTS_EVENT_NEXT      = 0x348;
+    constexpr uintptr_t RESULTS_ESCAPED_KEY_RVA = 0x2839170;
+    constexpr uintptr_t RESULTS_ESCAPED_STATE   = 0x320; // the state base itself
     constexpr uintptr_t RESULTS_REWARDS_KEY_RVA = 0x22a7ad0; // the credits multiplier's screen
     constexpr uintptr_t RESULTS_REWARDS_NEXT    = 0x4a0;
+    // "Congratulations! You've received these rewards", after a race that won some.
+    constexpr uintptr_t RECEIVED_KEY_RVA        = 0x2924a00;
+    constexpr uintptr_t RECEIVED_NEXT           = 0x2e8; // hidden until every reward was shown
     constexpr uintptr_t MAP_SCREEN_VTABLE_RVA   = 0x62e6898;
     constexpr uintptr_t MAP_PLAY_BUTTON         = 0x2d0;
     constexpr uintptr_t MAP_ITEMS_BEGIN         = 0x370;
@@ -394,6 +401,36 @@ namespace offsets {
     constexpr uintptr_t CAR_SELECTION_CAR       = 0x4b8;
     // void(screen): the START button's handler, with every check the game makes.
     constexpr uintptr_t CAR_SELECTION_START_CLICK_RVA = 0x24ff3f0;
+
+    // ---- Daily events ----
+    // Slots 0x08 and 0x18 of the service behind these hold the requests. The ones between and
+    // after them pay for an autoplay, refill tickets or cheat: never call those.
+    // int64_t(service, const id*, const int32_t* car id, int, callback)
+    constexpr uintptr_t EVENT_START_RACE_RVA  = 0x1f480f0;
+    // Takes the same arguments as the career's.
+    constexpr uintptr_t EVENT_FINISH_RACE_RVA = 0x1f46760;
+    // "A24_TLE_EVENT_HUB_SCREEN_rewards_v2"
+    constexpr uintptr_t EVENT_HUB_VTABLE_RVA    = 0x62f9f50;
+    constexpr uintptr_t SCREEN_CONTEXT          = 0x10;
+    constexpr uintptr_t EVENT_HUB_EVENT         = 0x2c0;
+    constexpr uintptr_t EVENT_HUB_CARDS         = 0x478; // vector of solo reward cards
+    // "next_button" of the three panels. They share one handler.
+    constexpr uintptr_t EVENT_HUB_RACE_BUTTONS[] = { 0x418, 0x520, 0x5d0 };
+    // void(hub): the RACE button's handler. Opens the car list and waits for it.
+    constexpr uintptr_t EVENT_HUB_RACE_CLICK_RVA = 0xd1ad90;
+    constexpr uintptr_t EVENT_CARD_GOAL         = 0x250;
+    constexpr uintptr_t EVENT_GOAL_VT_CONDITIONS = 0x20; // vector of conditions*(goal)
+    constexpr uintptr_t EVENT_GOAL_VT_LIMIT     = 0x28;  // optional<int>*(goal, out), flag at +4
+    constexpr uintptr_t EVENT_GOAL_VT_CLAIMED   = 0x38;  // int(goal)
+    constexpr uintptr_t DAILY_EVENT_VTABLE_RVA  = 0x63d2408;
+    constexpr uintptr_t DAILY_EVENT_VT_COST     = 0x58;  // int*(event, out)
+    constexpr uintptr_t MODES_VT_DAILY_EVENTS   = 0x20;  // void(modes, out)
+    constexpr uintptr_t DAILY_EVENTS_VTABLE_RVA = 0x62a4fc0;
+    // Read by the "Not enough TLE Tickets to start TLE race" check (sub_14079df90).
+    constexpr uintptr_t DAILY_EVENTS_TICKETS_BACK = 0xf8;
+    // Same classes as in the career, so the CAR_LIST_* and CAR_SELECTION_* offsets hold.
+    constexpr uintptr_t EVENT_CAR_LIST_VTABLE_RVA      = 0x6480668;
+    constexpr uintptr_t EVENT_CAR_SELECTION_VTABLE_RVA = 0x63a5a28;
 
     // ---- Race camera ----
     // void(view, const pose*): hands a view the camera pose of the frame: position,

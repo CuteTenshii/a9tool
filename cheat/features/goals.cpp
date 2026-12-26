@@ -1,5 +1,6 @@
 #include "features.h"
 #include "../game/career.h"
+#include "../game/daily_event.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
@@ -7,6 +8,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 bool features::goals::enabled = false;
@@ -50,19 +52,26 @@ using LiveStates_t   = StateList*(*)(StateList* out, void* race, void* racer, vo
                                      const void* conditions, int32_t kind);
 using CareerStart_t  = int64_t(*)(void* service, const int32_t* event_id, const int32_t* car_id,
                                   int32_t option, void* callback);
-using CareerFinish_t = int64_t(*)(void* service, const int32_t* attempt_id, uint8_t* stats,
+using EventStart_t   = int64_t(*)(void* service, const void* event_id, const int32_t* car_id,
+                                  int32_t option, void* callback);
+using FinishRace_t   = int64_t(*)(void* service, const int32_t* attempt_id, uint8_t* stats,
                                   void* opponents, void* token, void* callback);
 
 GoalMet_t      o_goal_met      = nullptr;
 LiveStates_t   o_live_states   = nullptr;
 CareerStart_t  o_career_start  = nullptr;
-CareerFinish_t o_career_finish = nullptr;
+FinishRace_t   o_career_finish = nullptr;
+EventStart_t   o_event_start   = nullptr;
+FinishRace_t   o_event_finish  = nullptr;
 bool           s_hooked        = false;
 
 constexpr int32_t kNoEvent = -1;
 
 std::atomic<void*>   s_game_modes{nullptr};
 std::atomic<int32_t> s_event_id{kNoEvent};
+
+// Of the solo rewards still to be won in the daily event being raced. Game thread only.
+std::vector<Condition> s_event_conditions;
 
 bool hk_goal_met(void* race_result, const void* goal) {
     hookguard::Scope guard;
@@ -102,6 +111,16 @@ std::vector<T> copy_items(const T* begin, const T* end) {
     return items;
 }
 
+void add_conditions(std::vector<Condition>& all, int32_t goal_id, const Condition* begin,
+                    const Condition* end) {
+    for (const Condition& c : copy_items(begin, end)) {
+        logger::write("[goals] goal %d wants: type=%d subject=%d comparison=%d threshold=%u\n",
+                      goal_id, static_cast<int>(c.type), c.subject,
+                      static_cast<int>(c.comparison), c.threshold);
+        all.push_back(c);
+    }
+}
+
 std::vector<Condition> conditions_of(void* event) {
     uintptr_t   handle     = 0;
     uintptr_t   definition = 0;
@@ -114,12 +133,25 @@ std::vector<Condition> conditions_of(void* event) {
 
     std::vector<Condition> all;
     for (const Goal& goal : copy_items(range[0], range[1]))
-        for (const Condition& c : copy_items(goal.begin, goal.end)) {
-            logger::write("[goals] goal %d wants: type=%d subject=%d comparison=%d threshold=%u\n",
-                          goal.id, static_cast<int>(c.type), c.subject,
-                          static_cast<int>(c.comparison), c.threshold);
-            all.push_back(c);
-        }
+        add_conditions(all, goal.id, goal.begin, goal.end);
+    return all;
+}
+
+std::vector<Condition> conditions_of_daily_event(void* hub) {
+    std::vector<Condition> all;
+    int32_t number = 0;
+    for (void* goal : game::daily_event::goals(hub)) {
+        ++number;
+        const game::daily_event::Progress progress = game::daily_event::progress(goal);
+        logger::write("[goals] solo reward %d: won %d of %d\n", number, progress.claimed,
+                      progress.limit);
+        const Condition* range[2] = {};
+        if (progress.finished() ||
+            !mem::safe_read(reinterpret_cast<uintptr_t>(game::daily_event::conditions(goal)), range,
+                            sizeof(range)))
+            continue;
+        add_conditions(all, number, range[0], range[1]);
+    }
     return all;
 }
 
@@ -191,26 +223,29 @@ int64_t hk_career_start(void* service, const int32_t* event_id, const int32_t* c
     hookguard::Scope guard;
     s_event_id = *event_id;
     logger::write("[goals] career event %d started\n", *event_id);
-    features::farm::race_started(*event_id, *car_id);
+    features::farm::race_started(features::farm::Mode::Career, *event_id, *car_id);
     return o_career_start(service, event_id, car_id, option, callback);
 }
 
-int64_t hk_career_finish(void* service, const int32_t* attempt_id, uint8_t* stats,
-                         void* opponents, void* token, void* callback) {
+int64_t hk_event_start(void* service, const void* event_id, const int32_t* car_id,
+                       int32_t option, void* callback) {
     hookguard::Scope guard;
-    const int32_t                event_id   = s_event_id.load();
-    const std::vector<Condition> conditions = conditions_of_event(event_id);
-    logger::write("[goals] career event %d finished: position=%d, %d known condition(s), %s\n",
-                  event_id, stats[offsets::RACE_STATS_POSITION],
-                  static_cast<int>(conditions.size()),
-                  features::goals::enabled ? "completing them" : "reporting real stats");
+    s_event_conditions = conditions_of_daily_event(features::farm::event_hub());
+    logger::write("[goals] daily event started with car %d, %d condition(s) left to meet\n", *car_id,
+                  static_cast<int>(s_event_conditions.size()));
+    features::farm::race_started(features::farm::Mode::DailyEvent, 0, *car_id);
+    return o_event_start(service, event_id, car_id, option, callback);
+}
 
+// The game goes on using the stats after the request, so they are put back.
+int64_t send_completed(FinishRace_t send, const std::vector<Condition>& conditions, void* service,
+                       const int32_t* attempt_id, uint8_t* stats, void* opponents, void* token,
+                       void* callback) {
     uint8_t real_stats[offsets::RACE_STATS_PLAIN_SIZE];
     memcpy(real_stats, stats, sizeof(real_stats));
     uint8_t* const won      = won_flag(stats);
     const uint8_t  real_won = won ? *won : 0;
     if (features::goals::enabled) {
-        if (conditions.empty()) satisfy_position(stats, 1);
         for (const Condition& c : conditions) {
             if (c.type == ConditionType::Position)
                 satisfy_position(stats, c.subject);
@@ -223,11 +258,44 @@ int64_t hk_career_finish(void* service, const int32_t* attempt_id, uint8_t* stat
                               static_cast<int>(c.type));
         }
     }
-    const int64_t result = o_career_finish(service, attempt_id, stats, opponents, token, callback);
+    const int64_t result = send(service, attempt_id, stats, opponents, token, callback);
     memcpy(stats, real_stats, sizeof(real_stats));
     if (won) *won = real_won;
     features::farm::race_finished();
     return result;
+}
+
+void log_finish(const char* race, int32_t event_id, const uint8_t* stats, size_t conditions) {
+    logger::write("[goals] %s event %d finished: position=%d, %d known condition(s), %s\n", race,
+                  event_id, stats[offsets::RACE_STATS_POSITION], static_cast<int>(conditions),
+                  features::goals::enabled ? "completing them" : "reporting real stats");
+}
+
+int64_t hk_career_finish(void* service, const int32_t* attempt_id, uint8_t* stats,
+                         void* opponents, void* token, void* callback) {
+    hookguard::Scope guard;
+    const int32_t          event_id   = s_event_id.load();
+    std::vector<Condition> conditions = conditions_of_event(event_id);
+    log_finish("career", event_id, stats, conditions.size());
+    if (conditions.empty()) {
+        Condition first{};
+        first.subject = 1;
+        first.type    = ConditionType::Position;
+        conditions.push_back(first);
+    }
+    return send_completed(o_career_finish, conditions, service, attempt_id, stats, opponents, token,
+                          callback);
+}
+
+// Without a known condition the stats stay real: the event has a leaderboard.
+int64_t hk_event_finish(void* service, const int32_t* attempt_id, uint8_t* stats,
+                        void* opponents, void* token, void* callback) {
+    hookguard::Scope guard;
+    const std::vector<Condition> conditions = std::move(s_event_conditions);
+    s_event_conditions.clear();
+    log_finish("daily", 0, stats, conditions.size());
+    return send_completed(o_event_finish, conditions, service, attempt_id, stats, opponents, token,
+                          callback);
 }
 
 } // namespace
@@ -240,6 +308,10 @@ void features::goals::install_hook(uintptr_t base) {
                  &o_career_start);
     s_hooked = hook::create("career_finish", base, offsets::CAREER_FINISH_RACE_RVA,
                             hk_career_finish, &o_career_finish);
+    hook::create("event_start", base, offsets::EVENT_START_RACE_RVA, hk_event_start,
+                 &o_event_start);
+    hook::create("event_finish", base, offsets::EVENT_FINISH_RACE_RVA, hk_event_finish,
+                 &o_event_finish);
 }
 
 void features::goals::set_game_modes(void* game_modes) { s_game_modes = game_modes; }

@@ -219,32 +219,39 @@ namespace multiplier {
 }
 
 namespace farm {
-    // Drives career races one after another, beginning with the first one started after it is
-    // turned on.
+    // Drives races of one kind one after another, beginning with the first one started after it
+    // is turned on.
+    enum class Mode { Career, DailyEvent };
     enum class Phase { WaitingForRace, Racing, Results, CarSelection, Starting };
 
     struct Status {
         Phase   phase;
-        int32_t event_id;
+        int32_t event_id;   // career only
         int32_t races;
     };
 
-    // Moves on to the next event with flags left to win, or repeats the first one.
+    // Career: moves on to the next event with flags left to win, or repeats the first one.
     extern bool next_event;
 
     // Races to finish before stopping, 0 for no limit.
     extern int32_t race_limit;
 
     void install_hook(uintptr_t base);
-    void set_enabled(bool on);
+    // Turning one mode on turns the other one off.
+    void set_enabled(Mode mode, bool on);
+    void disable();
+    bool enabled(Mode mode);
     bool enabled();
     Status status();
+
+    // The open daily event hub, also while a race runs above it, or null. Game thread only.
+    void* event_hub();
 
     // The current race belongs to the farm, so the auto-pilot should drive it.
     bool driving();
 
-    // Reported by the career requests. Game thread only.
-    void race_started(int32_t event_id, int32_t car_id);
+    // Reported by the race requests. Daily events have no number and pass 0. Game thread only.
+    void race_started(Mode mode, int32_t event_id, int32_t car_id);
     void race_finished();
 
     // False when the screens could not be hooked on this build.

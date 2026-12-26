@@ -199,22 +199,8 @@ static void render_rewards_tab(bool& changed) {
         ImGui::TextDisabled("Career map rewards: not available on this game build");
 }
 
-static void render_farm(bool& changed) {
+static void render_career_choice(bool& changed) {
     using namespace features::farm;
-    ImGui::BeginDisabled(!available());
-    bool on = enabled();
-    if (ImGui::Checkbox("Auto-farm career race", &on)) set_enabled(on);
-    ImGui::SetItemTooltip("Start a career race with the car you want: the auto-pilot drives\n"
-                          "it, then the next one starts by itself. Unknown popups are left\n"
-                          "to you. Never spends tokens.");
-    ImGui::EndDisabled();
-    if (!available()) {
-        ImGui::TextDisabled("Career farm: not available on this game build");
-        return;
-    }
-    if (!on) return;
-
-    ImGui::Indent();
     if (ImGui::RadioButton("Next event", next_event)) next_event = changed = true;
     ImGui::SetItemTooltip("Plays each unlocked event on the map that still has flags to win.\n"
                           "Takes another car of yours when the first one is out of fuel.");
@@ -225,15 +211,42 @@ static void render_farm(bool& changed) {
     }
     ImGui::SetItemTooltip("Repeats the race you start until the car is out of fuel.\n"
                           "Only a few credits once you have its flags.");
+}
+
+static void render_farm(bool& changed) {
+    using namespace features::farm;
+    ImGui::BeginDisabled(!available());
+    bool career = enabled(Mode::Career);
+    if (ImGui::Checkbox("Auto-farm career race", &career)) set_enabled(Mode::Career, career);
+    ImGui::SetItemTooltip("Start a career race with the car you want: the auto-pilot drives\n"
+                          "it, then the next one starts by itself. Unknown popups are left\n"
+                          "to you. Never spends tokens.");
+    bool daily = enabled(Mode::DailyEvent);
+    if (ImGui::Checkbox("Auto-farm daily event", &daily)) set_enabled(Mode::DailyEvent, daily);
+    ImGui::SetItemTooltip("Start a race in a daily event: that event is repeated until its\n"
+                          "solo rewards are won, or tickets or fuel run out. Turn on\n"
+                          "\"Complete all race goals\" to win them all. Never buys tickets.");
+    ImGui::EndDisabled();
+    if (!available()) {
+        ImGui::TextDisabled("Auto-farm: not available on this game build");
+        return;
+    }
+    if (!enabled()) return;
+
+    ImGui::Indent();
+    if (enabled(Mode::Career)) render_career_choice(changed);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
     ImGui::InputInt("Races (0 = no limit)", &race_limit);
     if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
     if (race_limit < 0) race_limit = 0;
     const Status now = status();
     if (now.phase == Phase::WaitingForRace)
-        ImGui::TextDisabled("Start a career race to begin");
-    else
+        ImGui::TextDisabled(enabled(Mode::Career) ? "Start a career race to begin"
+                                                  : "Start a daily event race to begin");
+    else if (enabled(Mode::Career))
         ImGui::TextDisabled("Event %d, races finished: %d", now.event_id, now.races);
+    else
+        ImGui::TextDisabled("Races finished: %d", now.races);
     ImGui::Unindent();
 }
 
