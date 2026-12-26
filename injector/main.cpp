@@ -240,6 +240,28 @@ static HMODULE remote_module_of(HANDLE proc, const char* dll_name) {
     return nullptr;
 }
 
+static constexpr DWORD kModuleWaitMs = 60000;
+
+// Null (with the reason logged) if the target exits or the deadline passes.
+static HMODULE wait_for_module(HANDLE proc, const char* dll_name, ULONGLONG deadline) {
+    bool announced = false;
+    for (;;) {
+        if (HMODULE mod = remote_module_of(proc, dll_name)) return mod;
+        if (!announced) {
+            ilog(L"[*] Waiting for the game to load %hs...\n", dll_name);
+            announced = true;
+        }
+        if (WaitForSingleObject(proc, 250) == WAIT_OBJECT_0) {
+            ilog(L"[-] The game exited before loading %hs\n", dll_name);
+            return nullptr;
+        }
+        if (GetTickCount64() >= deadline) {
+            ilog(L"[-] The game did not load %hs within %lu s\n", dll_name, kModuleWaitMs / 1000);
+            return nullptr;
+        }
+    }
+}
+
 static bool remote_load(HANDLE proc, const char* dll_name) {
     size_t len = strlen(dll_name) + 1;
     void* rem = VirtualAllocEx(proc, nullptr, len, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -626,13 +648,10 @@ int wmain(int argc, wchar_t* argv[]) {
     bool hasHints = get_vtable_targets(&hints);
     ilog(hasHints ? L"[+] Vtable hints ready\n" : L"[!] Vtable discovery failed --DLL will fall back to in-process\n");
 
+    const ULONGLONG deadline = GetTickCount64() + kModuleWaitMs;
     if (hasHints) {
-        // The vtable slots were read from THIS process's modules, but the
-        // implementations can live in any of them (wine's d3d12.dll forwards
-        // into libvkd3d, for example) and the game can map each at a different
-        // base. Resolve the owning module per target address and rebase by
-        // that module's own delta - a fixed dxgi/d3d12 assumption mis-rebased
-        // ExecuteCommandLists and MinHook refused the result (status 7).
+        // Each implementation can live in any module (d3d12.dll forwards into
+        // d3d12core.dll) at a per-process base, so rebase by its actual owner.
         struct { void** target; const char* what; } fixups[] = {
             { &hints.present,         "Present" },
             { &hints.resize_buffers,  "ResizeBuffers" },
@@ -655,21 +674,29 @@ int wmain(int argc, wchar_t* argv[]) {
                 for (DWORD i = 0; i < n; i++)
                     if (path[i] == '\\') base = path + i + 1;
             }
-            HMODULE remote = remote_module_of(proc, base);
-            if (remote) {
-                void* was = *f.target;
-                *f.target = reinterpret_cast<BYTE*>(was) - reinterpret_cast<BYTE*>(local)
-                          + reinterpret_cast<BYTE*>(remote);
-                ilog(L"[vtable] %-18hs via %-18hs %p -> %p\n", f.what, base, was, *f.target);
-            } else {
-                ilog(L"[vtable] %-18hs: %hs not found in target - passing as-is\n",
-                     f.what, base);
+            HMODULE remote = wait_for_module(proc, base, deadline);
+            if (!remote) {
+                ilog(L"[-] Injection failed\n");
+                CloseHandle(proc);
+                return 1;
             }
+            void* was = *f.target;
+            *f.target = reinterpret_cast<BYTE*>(was) - reinterpret_cast<BYTE*>(local)
+                      + reinterpret_cast<BYTE*>(remote);
+            ilog(L"[vtable] %-18hs via %-18hs %p -> %p\n", f.what, base, was, *f.target);
         }
+    } else if (!wait_for_module(proc, "dxgi.dll", deadline) ||
+               !wait_for_module(proc, "d3d12.dll", deadline)) {
+        ilog(L"[-] Injection failed\n");
+        CloseHandle(proc);
+        return 1;
     }
 
     ilog(L"[*] Manual-mapping DLL...\n");
     bool ok = manual_map(proc, fullDll, hasHints ? &hints : nullptr);
+    // An exiting process denies allocations (error 5) before its handle signals.
+    if (!ok && WaitForSingleObject(proc, 3000) == WAIT_OBJECT_0)
+        ilog(L"[-] The game process exited during injection\n");
     CloseHandle(proc);
 
     if (!ok) { ilog(L"[-] Injection failed\n"); return 1; }
