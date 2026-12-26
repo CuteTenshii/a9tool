@@ -158,6 +158,38 @@ namespace offsets {
     // int64_t(service, const int* attemptId, RaceStats*, opponents, token, callback). The id
     // is new for every attempt and says nothing about the event.
     constexpr uintptr_t CAREER_FINISH_RACE_RVA = 0x1ec1150;
+    // int64_t(service, const int* attemptId, const void* reason, callback). Holds the string
+    // CareerCancelRace.
+    constexpr uintptr_t CAREER_CANCEL_RACE_RVA = 0x1ec0e30;
+
+    // ---- Free restart ----
+    // void*(command, response): hands the answer to CareerStartRace to the request's callback.
+    // It empties the response on the way.
+    constexpr uintptr_t CAREER_START_ANSWERED_RVA = 0x1d1e3e0;
+    // The answer is an optional at the front of both the response and the callback's result.
+    constexpr uintptr_t START_ANSWER_VTABLE_RVA   = 0x6286020;
+    constexpr uintptr_t START_ANSWER_RECORDS      = 0x08;  // vector of {string, vector<int>}
+    constexpr uintptr_t START_ANSWER_NUMBERS      = 0x20;  // vector<int>
+    constexpr uintptr_t START_ANSWER_ATTEMPT_ID   = 0x38;  // int32, -1 once moved from
+    constexpr uintptr_t START_ANSWER_ACCEPTED     = 0x40;  // byte: the optional holds a value
+    // The result ends in the error, an optional whose flag is the byte at 0x490.
+    constexpr size_t    START_RESULT_SIZE         = 0x498;
+    // void*(answer*, const answer*): deep copies the records; the rest is left alone.
+    constexpr uintptr_t COPY_ANSWER_RECORDS_RVA   = 0xeb9e90;
+    // vector<int>*(out, const vector<int>*)
+    constexpr uintptr_t COPY_INT_LIST_RVA         = 0x608bb0;
+    constexpr uintptr_t FREE_ANSWER_RECORDS_RVA   = 0x678490;
+    constexpr uintptr_t FREE_INT_LIST_RVA         = 0x26a890;
+    // Restarting and quitting cancel the attempt with a callback that wraps a plain function, one
+    // that does nothing.
+    constexpr uintptr_t FUNCTION_CALLABLE_VTABLE_RVA = 0x6400380;
+    constexpr uintptr_t FUNCTION_CALLABLE_TARGET     = 0x08;
+    constexpr uintptr_t NO_OP_FUNCTION_RVA           = 0x2562f0;
+    // int64_t(pause screen): opens the restart popup and returns once it is answered. The byte
+    // is set while the popup is open, and stays set only when the restart was confirmed.
+    constexpr uintptr_t PAUSE_ASK_RESTART_RVA     = 0x2457bf0;
+    constexpr uintptr_t PAUSE_RESTART_CONFIRMED   = 0x4d3;
+
     // RaceStats: finishing position, 1 = first, 0 = none.
     constexpr uintptr_t RACE_STATS_POSITION = 0x00;
     // Everything before the first field that owns memory.

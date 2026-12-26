@@ -214,6 +214,25 @@ namespace multiplier {
     bool available();
 }
 
+namespace restart {
+    // Restarting a career race from the pause menu goes on with the attempt already paid for.
+    extern bool enabled;
+
+    void install_hook(uintptr_t base);
+
+    // Reported by the race requests. True when the start request must not be sent: the callback
+    // was taken over and gets its answer from tick(). Game thread only.
+    bool career_starting(int32_t event_id, int32_t car_id, int32_t option, void* callback);
+    void career_finishing(int32_t attempt_id);
+    void other_race_starting();
+
+    // Call while the game dispatches a message, where it may open a screen. Game thread only.
+    void tick();
+
+    // False when the requests or the pause menu could not be hooked on this build.
+    bool available();
+}
+
 namespace farm {
     // Drives races of one kind one after another, beginning with the first one started after it
     // is turned on.

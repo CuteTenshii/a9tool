@@ -172,7 +172,10 @@ they send a RaceStats through `CAREER_FINISH_RACE_RVA` (it holds the string
 stats the race's goals need. The id in that request is new for every attempt; the event id
 comes from the start request before it (`CAREER_START_RACE_RVA`). The event's definition has a
 vector of goals, and each goal is itself a vector of conditions plus an id. Both are 0x20
-bytes, so they are easy to mix up. Auto-claim runs from
+bytes, so they are easy to mix up. The pause menu's restart cancels the attempt from inside
+`PAUSE_ASK_RESTART_RVA`, loads the menu and sends a new start request, which costs fuel again.
+`features/restart.cpp` holds both requests back and replays the first start's answer; the
+attempt id in it is the one the finish request sends. Auto-claim runs from
 `UPDATE_REWARD_BADGE_RVA`, which already walks every claimable reward on the main thread, and
 calls the claim services directly; they hold the strings `ClaimDailyTasks` and
 `ClaimAllMissionReward`. The credits multiplier hooks the end-race screen where its offer

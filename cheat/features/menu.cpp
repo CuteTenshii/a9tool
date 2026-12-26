@@ -338,6 +338,13 @@ void features::menu::render() {
             ImGui::EndDisabled();
             if (!features::goals::available())
                 ImGui::TextDisabled("Race goals: not available on this game build");
+            ImGui::BeginDisabled(!features::restart::available());
+            changed |= ImGui::Checkbox("Free restart", &features::restart::enabled);
+            ImGui::SetItemTooltip("Restarting a career race from the pause menu uses no\n"
+                                  "more fuel. The game still shows its usual warning.");
+            ImGui::EndDisabled();
+            if (!features::restart::available())
+                ImGui::TextDisabled("Free restart: not available on this game build");
             ImGui::Separator();
             render_farm(changed);
             if (!game::g_hooks_live) {

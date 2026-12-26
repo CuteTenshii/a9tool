@@ -42,6 +42,7 @@ const Entry kEntries[] = {
     { "skip_triumph_enabled", Kind::Bool,  &features::triumph::skip_enabled  },
     { "multiplier_enabled",   Kind::Bool,  &features::multiplier::enabled    },
     { "goals_enabled",        Kind::Bool,  &features::goals::enabled         },
+    { "free_restart_enabled", Kind::Bool,  &features::restart::enabled       },
     { "ignore_underpowered",  Kind::Bool,  &features::underpowered::ignore_enabled },
     { "farm_next_event",      Kind::Bool,  &features::farm::next_event       },
     { "farm_race_limit",      Kind::Int,   &features::farm::race_limit       },

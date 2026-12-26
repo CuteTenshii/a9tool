@@ -27,6 +27,7 @@ add_library(cheat SHARED
     features/screen_log.cpp
     features/multiplier.cpp
     features/farm.cpp
+    features/restart.cpp
     game/daily_event.cpp
     features/menu.cpp
     features/notify.cpp

@@ -474,8 +474,10 @@ size_t hk_loop_depth(void* loop) {
     const size_t    depth  = o_loop_depth(loop);
     // A loop on its way out must not be entered again.
     if (caller == s_base + offsets::LOOP_FRAME_RETURN_RVA &&
-        GetCurrentThreadId() == s_game_thread && s_open_depth(loop) == depth)
+        GetCurrentThreadId() == s_game_thread && s_open_depth(loop) == depth) {
+        features::restart::tick();
         tick();
+    }
     return depth;
 }
 
