@@ -1,4 +1,5 @@
 .idea
 .claude
 cmake-build-debug
-builda9inject_log.txt
+build
+a9inject_log.txt
