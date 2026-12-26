@@ -43,6 +43,148 @@ static const char* camera_state_name() {
     return "?";
 }
 
+static void render_visuals_tab(bool& changed) {
+    ImGui::BeginDisabled(!features::fov::available());
+    changed |= ImGui::Checkbox("Custom FOV", &features::fov::enabled);
+    ImGui::SetItemTooltip("Scales the race camera's field of view. 100%% is the\n"
+                          "game's own; the nitro zoom still works.");
+    if (features::fov::enabled) {
+        ImGui::Indent();
+        ImGui::SliderInt("Field of view", &features::fov::percent,
+                         features::fov::MIN_PERCENT, features::fov::MAX_PERCENT, "%d%%",
+                         ImGuiSliderFlags_AlwaysClamp);
+        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+        ImGui::Unindent();
+    }
+    ImGui::EndDisabled();
+    if (!features::fov::available())
+        ImGui::TextDisabled("Custom FOV: not available on this game build");
+    changed |= ImGui::Checkbox("FPS overlay", &features::menu::show_fps);
+    ImGui::Separator();
+    ImGui::BeginDisabled(!features::garage::available());
+    changed |= ImGui::Checkbox("Spoof garage level", &features::garage::enabled);
+    ImGui::SetItemTooltip("Changes the level this client reads. The server keeps its\n"
+                          "own. Screens already open may need to be reopened.");
+    if (features::garage::enabled) {
+        ImGui::Indent();
+        ImGui::InputInt("Level", &features::garage::level);
+        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+        features::garage::clamp_level();
+        ImGui::Unindent();
+    }
+    ImGui::EndDisabled();
+    if (!features::garage::available())
+        ImGui::TextDisabled("Garage level: not available on this game build");
+    else if (features::garage::real_level() >= 0)
+        ImGui::TextDisabled("Real level: %d", features::garage::real_level());
+    changed |= ImGui::Checkbox("Unlimited tokens", &features::tokens::enabled);
+    if (features::tokens::enabled) {
+        ImGui::Indent();
+        ImGui::InputInt("Amount", &features::tokens::fixed_value);
+        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+        if (features::tokens::fixed_value < 0) features::tokens::fixed_value = 0;
+        ImGui::Unindent();
+    }
+    ImGui::Separator();
+    ImGui::BeginDisabled(!features::underpowered::available());
+    changed |= ImGui::Checkbox("Ignore underpowered car warning",
+                               &features::underpowered::ignore_enabled);
+    ImGui::SetItemTooltip("Starts a career race right away when your car is below the\n"
+                          "recommended rank. The car itself is not changed.");
+    ImGui::EndDisabled();
+    if (!features::underpowered::available())
+        ImGui::TextDisabled("Underpowered warning: not available on this game build");
+    ImGui::BeginDisabled(!features::triumph::available());
+    changed |= ImGui::Checkbox("Skip Triumph reward screen",
+                               &features::triumph::skip_enabled);
+    ImGui::SetItemTooltip("Shows a short message instead of the \"Triumph reward\n"
+                          "unlocked\" screen. Its CLAIM button only closes it.");
+    ImGui::EndDisabled();
+    if (!features::triumph::available())
+        ImGui::TextDisabled("Triumph rewards: not available on this game build");
+    ImGui::Separator();
+    changed |= ImGui::Checkbox("Minimap ESP", &features::esp::enabled);
+
+    ImGui::Separator();
+    changed |= ImGui::Checkbox("World ESP (boxes)", &features::esp::world_enabled);
+    ImGui::SetItemTooltip("Draws boxes over the other cars. Needs the camera\n"
+                          "matrix, which is searched for at runtime.");
+    if (features::esp::world_enabled) {
+        ImGui::Indent();
+        changed |= ImGui::Checkbox("Show distance", &features::esp::show_distance);
+        ImGui::Unindent();
+    }
+
+    ImGui::Separator();
+    ImGui::TextDisabled("Camera matrix");
+    ImGui::Text("State:  %s", camera_state_name());
+    ImGui::TextWrapped("%s", features::camera::status_text());
+    if (features::camera::state == features::camera::State::Scanning ||
+        features::camera::state == features::camera::State::Verifying) {
+        ImGui::Text("Scanned: %llu MB   candidates: %u",
+                    (unsigned long long)features::camera::scanned_mb,
+                    features::camera::candidates_found);
+        if (ImGui::Button("Stop scan")) features::camera::stop_scan();
+    } else {
+        if (ImGui::Button("Find camera matrix")) features::camera::start_scan();
+        ImGui::SetItemTooltip("Searches memory for a matrix that projects the known\n"
+                              "racer positions onto the screen. Drive on track while\n"
+                              "it runs - it verifies candidates against moving cars.");
+    }
+}
+
+static void render_rewards_tab(bool& changed) {
+    ImGui::BeginDisabled(!features::claims::available());
+    changed |= ImGui::Checkbox("Auto-claim daily goals and challenges",
+                               &features::claims::enabled);
+    ImGui::SetItemTooltip("Claims the rewards you have earned when the main menu\n"
+                          "opens or refreshes. The reward screen is skipped.");
+    ImGui::EndDisabled();
+    if (!features::claims::available())
+        ImGui::TextDisabled("Auto-claim: not available on this game build");
+    ImGui::BeginDisabled(!features::multiplier::available());
+    changed |= ImGui::Checkbox("Auto-claim credits multiplier",
+                               &features::multiplier::enabled);
+    ImGui::SetItemTooltip("Claims the \"multiply your credits\" offer after each race.\n"
+                          "Every claim uses one of the offers you have left.");
+    ImGui::EndDisabled();
+    if (!features::multiplier::available())
+        ImGui::TextDisabled("Credits multiplier: not available on this game build");
+    ImGui::BeginDisabled(!features::packs::available());
+    changed |= ImGui::Checkbox("Auto-claim card packs", &features::packs::card_enabled);
+    ImGui::SetItemTooltip("Claims the Premium Pack when it is free, and the Bonus Packs\n"
+                          "you have left, when the main menu opens or refreshes.\n"
+                          "Never spends tokens. The opening animation is skipped.");
+    changed |= ImGui::Checkbox("Auto-claim free pack", &features::packs::free_enabled);
+    ImGui::SetItemTooltip("Claims the Classic Pack when its timer has run out and the\n"
+                          "main menu opens or refreshes. The opening animation is\n"
+                          "skipped.");
+    ImGui::EndDisabled();
+    if (!features::packs::available())
+        ImGui::TextDisabled("Card packs: not available on this game build");
+    else if (features::garage::enabled &&
+             (features::packs::card_enabled || features::packs::free_enabled))
+        ImGui::TextDisabled("Card packs: paused while the garage level is spoofed");
+    ImGui::BeginDisabled(!features::season::available());
+    changed |= ImGui::Checkbox("Auto-claim Legend Season", &features::season::enabled);
+    ImGui::SetItemTooltip("Claims the tier rewards you have reached when the main menu\n"
+                          "opens or refreshes, like the CLAIM NOW button, and skips\n"
+                          "the \"tier unlocked\" popup. Never buys tiers. Mission\n"
+                          "rewards are not included.");
+    ImGui::EndDisabled();
+    if (!features::season::available())
+        ImGui::TextDisabled("Legend Season: not available on this game build");
+    ImGui::BeginDisabled(!features::map_rewards::available());
+    changed |= ImGui::Checkbox("Auto-claim career map rewards",
+                               &features::map_rewards::enabled);
+    ImGui::SetItemTooltip("Claims the unlocked rewards between the events of the career\n"
+                          "map, such as \"10 Tokens\", when the main menu opens or\n"
+                          "refreshes. Locked ones are left alone.");
+    ImGui::EndDisabled();
+    if (!features::map_rewards::available())
+        ImGui::TextDisabled("Career map rewards: not available on this game build");
+}
+
 void features::menu::render() {
     if (GetAsyncKeyState(VK_INSERT) & 1) {
         visible = !visible;
@@ -98,35 +240,8 @@ void features::menu::render() {
 
     if (ImGui::BeginTabBar("tabs")) {
 
-        if (ImGui::BeginTabItem("ESP")) {
-            changed |= ImGui::Checkbox("Minimap ESP", &features::esp::enabled);
-
-            ImGui::Separator();
-            changed |= ImGui::Checkbox("World ESP (boxes)", &features::esp::world_enabled);
-            ImGui::SetItemTooltip("Draws boxes over the other cars. Needs the camera\n"
-                                  "matrix, which is searched for at runtime.");
-            if (features::esp::world_enabled) {
-                ImGui::Indent();
-                changed |= ImGui::Checkbox("Show distance", &features::esp::show_distance);
-                ImGui::Unindent();
-            }
-
-            ImGui::Separator();
-            ImGui::TextDisabled("Camera matrix");
-            ImGui::Text("State:  %s", camera_state_name());
-            ImGui::TextWrapped("%s", features::camera::status_text());
-            if (features::camera::state == features::camera::State::Scanning ||
-                features::camera::state == features::camera::State::Verifying) {
-                ImGui::Text("Scanned: %llu MB   candidates: %u",
-                            (unsigned long long)features::camera::scanned_mb,
-                            features::camera::candidates_found);
-                if (ImGui::Button("Stop scan")) features::camera::stop_scan();
-            } else {
-                if (ImGui::Button("Find camera matrix")) features::camera::start_scan();
-                ImGui::SetItemTooltip("Searches memory for a matrix that projects the known\n"
-                                      "racer positions onto the screen. Drive on track while\n"
-                                      "it runs - it verifies candidates against moving cars.");
-            }
+        if (ImGui::BeginTabItem("Visuals")) {
+            render_visuals_tab(changed);
             ImGui::EndTabItem();
         }
 
@@ -142,21 +257,6 @@ void features::menu::render() {
                 if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
                 ImGui::Unindent();
             }
-            ImGui::BeginDisabled(!features::fov::available());
-            changed |= ImGui::Checkbox("Custom FOV", &features::fov::enabled);
-            ImGui::SetItemTooltip("Scales the race camera's field of view. 100%% is the\n"
-                                  "game's own; the nitro zoom still works.");
-            if (features::fov::enabled) {
-                ImGui::Indent();
-                ImGui::SliderInt("Field of view", &features::fov::percent,
-                                 features::fov::MIN_PERCENT, features::fov::MAX_PERCENT, "%d%%",
-                                 ImGuiSliderFlags_AlwaysClamp);
-                if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
-                ImGui::Unindent();
-            }
-            ImGui::EndDisabled();
-            if (!features::fov::available())
-                ImGui::TextDisabled("Custom FOV: not available on this game build");
             ImGui::Separator();
             changed |= ImGui::Checkbox("Infinite nitro", &features::nitro::enabled);
             ImGui::SetItemTooltip("Refills your nitro whenever it drops below 90%%.");
@@ -172,102 +272,16 @@ void features::menu::render() {
             ImGui::EndDisabled();
             if (!features::goals::available())
                 ImGui::TextDisabled("Race goals: not available on this game build");
-            ImGui::BeginDisabled(!features::underpowered::available());
-            changed |= ImGui::Checkbox("Ignore underpowered car warning",
-                                       &features::underpowered::ignore_enabled);
-            ImGui::SetItemTooltip("Starts a career race right away when your car is below the\n"
-                                  "recommended rank. The car itself is not changed.");
-            ImGui::EndDisabled();
-            if (!features::underpowered::available())
-                ImGui::TextDisabled("Underpowered warning: not available on this game build");
-            ImGui::BeginDisabled(!features::claims::available());
-            changed |= ImGui::Checkbox("Auto-claim daily goals and challenges",
-                                       &features::claims::enabled);
-            ImGui::SetItemTooltip("Claims the rewards you have earned when the main menu\n"
-                                  "opens or refreshes. The reward screen is skipped.");
-            ImGui::EndDisabled();
-            if (!features::claims::available())
-                ImGui::TextDisabled("Auto-claim: not available on this game build");
-            ImGui::BeginDisabled(!features::multiplier::available());
-            changed |= ImGui::Checkbox("Auto-claim credits multiplier",
-                                       &features::multiplier::enabled);
-            ImGui::SetItemTooltip("Claims the \"multiply your credits\" offer after each race.\n"
-                                  "Every claim uses one of the offers you have left.");
-            ImGui::EndDisabled();
-            if (!features::multiplier::available())
-                ImGui::TextDisabled("Credits multiplier: not available on this game build");
-            ImGui::BeginDisabled(!features::packs::available());
-            changed |= ImGui::Checkbox("Auto-claim card packs", &features::packs::card_enabled);
-            ImGui::SetItemTooltip("Claims the Premium Pack when it is free, and the Bonus Packs\n"
-                                  "you have left, when the main menu opens or refreshes.\n"
-                                  "Never spends tokens. The opening animation is skipped.");
-            changed |= ImGui::Checkbox("Auto-claim free pack", &features::packs::free_enabled);
-            ImGui::SetItemTooltip("Claims the Classic Pack when its timer has run out and the\n"
-                                  "main menu opens or refreshes. The opening animation is\n"
-                                  "skipped.");
-            ImGui::EndDisabled();
-            if (!features::packs::available())
-                ImGui::TextDisabled("Card packs: not available on this game build");
-            else if (features::garage::enabled &&
-                     (features::packs::card_enabled || features::packs::free_enabled))
-                ImGui::TextDisabled("Card packs: paused while the garage level is spoofed");
-            ImGui::BeginDisabled(!features::season::available());
-            changed |= ImGui::Checkbox("Auto-claim Legend Season", &features::season::enabled);
-            ImGui::SetItemTooltip("Claims the tier rewards you have reached when the main menu\n"
-                                  "opens or refreshes, like the CLAIM NOW button, and skips\n"
-                                  "the \"tier unlocked\" popup. Never buys tiers. Mission\n"
-                                  "rewards are not included.");
-            ImGui::EndDisabled();
-            if (!features::season::available())
-                ImGui::TextDisabled("Legend Season: not available on this game build");
-            ImGui::BeginDisabled(!features::map_rewards::available());
-            changed |= ImGui::Checkbox("Auto-claim career map rewards",
-                                       &features::map_rewards::enabled);
-            ImGui::SetItemTooltip("Claims the unlocked rewards between the events of the career\n"
-                                  "map, such as \"10 Tokens\", when the main menu opens or\n"
-                                  "refreshes. Locked ones are left alone.");
-            ImGui::EndDisabled();
-            if (!features::map_rewards::available())
-                ImGui::TextDisabled("Career map rewards: not available on this game build");
-            ImGui::BeginDisabled(!features::triumph::available());
-            changed |= ImGui::Checkbox("Skip Triumph reward screen",
-                                       &features::triumph::skip_enabled);
-            ImGui::SetItemTooltip("Shows a short message instead of the \"Triumph reward\n"
-                                  "unlocked\" screen. Its CLAIM button only closes it.");
-            ImGui::EndDisabled();
-            if (!features::triumph::available())
-                ImGui::TextDisabled("Triumph rewards: not available on this game build");
-            ImGui::Separator();
-            changed |= ImGui::Checkbox("Unlimited tokens", &features::tokens::enabled);
-            if (features::tokens::enabled) {
-                ImGui::Indent();
-                ImGui::InputInt("Amount", &features::tokens::fixed_value);
-                if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
-                if (features::tokens::fixed_value < 0) features::tokens::fixed_value = 0;
-                ImGui::Unindent();
-            }
-            ImGui::Separator();
-            ImGui::BeginDisabled(!features::garage::available());
-            changed |= ImGui::Checkbox("Spoof garage level", &features::garage::enabled);
-            ImGui::SetItemTooltip("Changes the level this client reads. The server keeps its\n"
-                                  "own. Screens already open may need to be reopened.");
-            if (features::garage::enabled) {
-                ImGui::Indent();
-                ImGui::InputInt("Level", &features::garage::level);
-                if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
-                features::garage::clamp_level();
-                ImGui::Unindent();
-            }
-            ImGui::EndDisabled();
-            if (!features::garage::available())
-                ImGui::TextDisabled("Garage level: not available on this game build");
-            else if (features::garage::real_level() >= 0)
-                ImGui::TextDisabled("Real level: %d", features::garage::real_level());
             if (!game::g_hooks_live) {
                 ImGui::Separator();
                 ImGui::TextColored(ImVec4(1.f, 0.5f, 0.4f, 1.f),
                                    "Race hooks inactive: %s", game::g_hook_status);
             }
+            ImGui::EndTabItem();
+        }
+
+        if (ImGui::BeginTabItem("Rewards")) {
+            render_rewards_tab(changed);
             ImGui::EndTabItem();
         }
 
@@ -501,8 +515,6 @@ void features::menu::render() {
         if (ImGui::BeginTabItem("Debug")) {
             ImGui::TextDisabled("INSERT  — toggle menu");
             ImGui::TextDisabled("END     — unload cheat");
-            ImGui::Separator();
-            changed |= ImGui::Checkbox("FPS overlay", &features::menu::show_fps);
             ImGui::Separator();
             ImGui::Text("Display: %.0f x %.0f", io.DisplaySize.x, io.DisplaySize.y);
             ImGui::Text("FPS:     %.1f", io.Framerate);
