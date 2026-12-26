@@ -37,19 +37,20 @@ game::racer_state::Mode s_pending_mode = game::racer_state::Mode::Unknown;
 game::racer_state::Base s_pending_base = game::racer_state::Base::Racer;
 uintptr_t s_pending_off  = 0;
 
-// Search windows. A RacerState is ~0xb0 bytes, so these cover an embedded member
-// well past anything plausible without making the probe expensive.
-constexpr uintptr_t kDirectSpan  = 0x600;
-constexpr uintptr_t kPointerSpan = 0x400;
+// Search windows. A RacerState is ~0xb0 bytes. The 2026-11-20 racer object is
+// large (the walk touches +0x350) and grew new sub-object slots, so the spans
+// were widened rather than re-guessing a location: every hop is safe_read-backed
+// and a wrong base just fails the fingerprint.
+constexpr uintptr_t kDirectSpan  = 0xc00;
+constexpr uintptr_t kPointerSpan = 0x800;
 constexpr size_t    kProbeBytes  = 0xc0;   // enough to cover every RS_* field
+
+constexpr int       kMaxBases    = 9;
 
 // Reads through ReadProcessMemory on our own process: the probe walks offsets
 // that may not be mapped, and a failed read beats an access violation.
 bool safe_read(uintptr_t addr, void* out, size_t len) {
-    if (addr < 0x10000 || addr > 0x7FFFFFFFFFFFULL) return false;
-    SIZE_T got = 0;
-    return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(addr),
-                             out, len, &got) && got == len;
+    return mem::safe_read(addr, out, len);
 }
 
 bool finite_in(float f, float lo, float hi) {
@@ -134,18 +135,24 @@ const char* base_name(game::racer_state::Base b) {
     case B::PA:     return "pA";
     case B::PB:     return "pB";
     case B::PD:     return "pD";
+    case B::P20:    return "p20";
+    case B::P38:    return "p38";
+    case B::P40:    return "p40";
+    case B::P50:    return "p50";
     }
     return "?";
 }
 
-// The five objects worth searching, in the order they are tried. Anything that
-// does not resolve is skipped.
+// The objects worth searching, in the order they are tried: the racer and its
+// entity, then every sub-object slot the 2026-11-20 Race::Update walk touches.
+// Anything that does not resolve is skipped; an offset left at 0 on some future
+// build is not probed at all.
 int collect_bases(uintptr_t racer, uintptr_t entity,
                   uintptr_t* out, game::racer_state::Base* out_kind) {
     using B = game::racer_state::Base;
     int n = 0;
     auto add = [&](uintptr_t p, B kind) {
-        if (p >= 0x10000) { out[n] = p; out_kind[n] = kind; ++n; }
+        if (p >= 0x10000 && n < kMaxBases) { out[n] = p; out_kind[n] = kind; ++n; }
     };
     add(entity, B::Entity);
     add(racer,  B::Racer);
@@ -153,11 +160,16 @@ int collect_bases(uintptr_t racer, uintptr_t entity,
     // The racer's sub-object pointers, read defensively: on a build where these
     // offsets have shifted, a bad read just drops that base from the search.
     struct { uintptr_t off; B kind; } subs[] = {
-        { offsets::RACER_PA, B::PA },
-        { offsets::RACER_PB, B::PB },
-        { offsets::RACER_PD, B::PD },
+        { offsets::RACER_PA,         B::PA  },
+        { offsets::RACER_PB,         B::PB  },
+        { offsets::RACER_PD,         B::PD  },
+        { offsets::RACER_P20,        B::P20 },
+        { offsets::RACER_P38,        B::P38 },
+        { offsets::RACER_P40,        B::P40 },
+        { offsets::RACER_ENTITY_ALT, B::P50 },
     };
     for (auto& s : subs) {
+        if (!s.off) continue;
         uintptr_t p = 0;
         if (safe_read(racer + s.off, &p, sizeof(p))) add(p, s.kind);
     }
@@ -205,8 +217,8 @@ uintptr_t apply_location(uintptr_t racer, uintptr_t entity) {
     if (game::racer_state::mode != M::Direct && game::racer_state::mode != M::Indirect)
         return 0;
 
-    uintptr_t bases[5];
-    game::racer_state::Base kinds[5];
+    uintptr_t bases[kMaxBases];
+    game::racer_state::Base kinds[kMaxBases];
     int n = collect_bases(racer, entity, bases, kinds);
 
     uintptr_t obj = 0;
@@ -252,24 +264,10 @@ uintptr_t game::racer_state::resolve(uintptr_t racer, uintptr_t entity) {
         if (GetTickCount64() - s_last_hit < 3000) return 0;
     }
 
-    // Fall back to what the serialiser hook captured, but only when it handed us
-    // a real object. A pointer into the calling thread's stack is a wire buffer
-    // that stops existing when the call returns, and writing there would change
-    // what the server is told rather than how the car behaves.
-    if (serialiser_last_state && !serialiser_on_stack) {
-        uint8_t probe[1];
-        if (safe_read(serialiser_last_state, probe, sizeof(probe))) {
-            static bool s_said = false;
-            if (!s_said) {
-                s_said = true;
-                set_status("from serialiser hook: %p",
-                           reinterpret_cast<void*>(serialiser_last_state));
-                logger::write("[state] using the serialiser's state pointer %p\n",
-                              reinterpret_cast<void*>(serialiser_last_state));
-            }
-            return serialiser_last_state;
-        }
-    }
+    // The serialiser hook's pointer is deliberately NOT used here: its caller
+    // chain is the raw_observations recorder, so what it captures is a copy in
+    // a recording vector (see racer_state.h). It would fingerprint perfectly
+    // and then silently misdirect every write.
 
     // Re-probing every frame while nothing matches would be a per-frame full scan.
     static ULONGLONG s_next_probe = 0;
@@ -277,8 +275,8 @@ uintptr_t game::racer_state::resolve(uintptr_t racer, uintptr_t entity) {
     if (mode == Mode::NotFound && now < s_next_probe) return 0;
     s_next_probe = now + 2000;
 
-    uintptr_t bases[5];
-    Base      kinds[5];
+    uintptr_t bases[kMaxBases];
+    Base      kinds[kMaxBases];
     int       n = collect_bases(racer, entity, bases, kinds);
 
     // A candidate has to move before it is believed. Every false positive so far
@@ -386,6 +384,7 @@ constexpr int    kMaxHits    = 32;
 struct DeepArgs { uintptr_t racer, entity; };
 DeepArgs g_deep{};
 HANDLE   g_deep_thread = nullptr;
+volatile LONG g_deep_stop = 0;
 
 bool writable(const MEMORY_BASIC_INFORMATION& mbi) {
     if (mbi.State != MEM_COMMIT) return false;
@@ -405,6 +404,7 @@ DWORD WINAPI deep_thread(LPVOID) {
     logger::write("[state] deep search started\n");
 
     for (uintptr_t addr = 0x10000; addr < 0x7FFFFFFEFFFFULL; ) {
+        if (g_deep_stop) break;
         MEMORY_BASIC_INFORMATION mbi{};
         if (!VirtualQuery(reinterpret_cast<void*>(addr), &mbi, sizeof(mbi))) break;
         uintptr_t next = reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
@@ -412,6 +412,7 @@ DWORD WINAPI deep_thread(LPVOID) {
         if (!writable(mbi)) { addr = next; continue; }
 
         for (uintptr_t p = addr; p < next; ) {
+            if (g_deep_stop) break;
             size_t want = static_cast<size_t>(next - p);
             if (want > kSweepChunk) want = kSweepChunk;
             if (want < kProbeBytes) break;
@@ -453,6 +454,7 @@ DWORD WINAPI deep_thread(LPVOID) {
     // sub-objects is the path we were looking for in the first place.
     int holders = 0;
     for (uintptr_t addr = 0x10000; addr < 0x7FFFFFFEFFFFULL && holders < 64; ) {
+        if (g_deep_stop) break;
         MEMORY_BASIC_INFORMATION mbi{};
         if (!VirtualQuery(reinterpret_cast<void*>(addr), &mbi, sizeof(mbi))) break;
         uintptr_t next = reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
@@ -460,6 +462,7 @@ DWORD WINAPI deep_thread(LPVOID) {
         if (!writable(mbi)) { addr = next; continue; }
 
         for (uintptr_t p = addr; p < next && holders < 64; ) {
+            if (g_deep_stop) break;
             size_t want = static_cast<size_t>(next - p);
             if (want > kSweepChunk) want = kSweepChunk;
             if (want < 8) break;
@@ -594,20 +597,46 @@ void game::racer_state::install_serialiser_hook(uintptr_t base) {
 
 void game::racer_state::deep_search(uintptr_t racer, uintptr_t entity) {
     if (deep_running) return;
+    // Shutdown is in progress (or already attempted): refuse so no sweep can
+    // be spawned after cancel_deep_search has joined the last one.
+    if (InterlockedCompareExchange(&g_deep_stop, 0, 0)) {
+        set_status("shutdown in progress - deep search not started");
+        return;
+    }
     if (!racer)  racer  = g_last_racer;
     if (!entity) entity = g_last_entity;
     if (!racer || !entity) {
         set_status("deep search needs a live racer - start it during a race");
         return;
     }
-    if (g_deep_thread) { CloseHandle(g_deep_thread); g_deep_thread = nullptr; }
+
+    // Handle of an earlier, finished sweep: take it atomically so a concurrent
+    // cancel_deep_search cannot close the same handle.
+    HANDLE old = InterlockedExchangePointer(reinterpret_cast<PVOID volatile*>(&g_deep_thread), nullptr);
+    if (old) CloseHandle(old);
 
     g_deep = { racer, entity };
     deep_running = true;
     set_status("deep search running...");
-    g_deep_thread = CreateThread(nullptr, 0, deep_thread, nullptr, 0, nullptr);
-    if (!g_deep_thread) {
+    HANDLE t = CreateThread(nullptr, 0, deep_thread, nullptr, 0, nullptr);
+    if (!t) {
         deep_running = false;
         set_status("deep search: CreateThread failed (%lu)", GetLastError());
+        return;
     }
+    g_deep_thread = t;
+}
+
+void game::racer_state::cancel_deep_search() {
+    // Sticky for the same reason deep_search checks it: once shutdown has
+    // begun, nothing here may be started again.
+    InterlockedExchange(&g_deep_stop, 1);
+    HANDLE t = InterlockedExchangePointer(reinterpret_cast<PVOID volatile*>(&g_deep_thread), nullptr);
+    if (!t) return;
+    // The sweep checks the stop flag per 256 KB chunk, so it exits within
+    // moments even from the middle of a multi-gigabyte walk.
+    if (WaitForSingleObject(t, 10000) == WAIT_TIMEOUT)
+        logger::write("[state] WARNING: deep search did not stop within 10s\n");
+    CloseHandle(t);
+    deep_running = false;
 }

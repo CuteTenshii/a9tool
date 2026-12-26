@@ -34,88 +34,116 @@ static bool is_valid_ptr(const void* p) {
 }
 
 // Setter/getter for XOR-encrypted floats used by the anti-tamper system.
-// sub_1402a2ec0: stores new_value XOR'd with address-dependent key into 3 redundant slots.
-// sub_1402b5a40: decrypts and returns via XMM0 (float); fires tamper handler if slots diverge.
+// The setter stores new_value XOR'd with an address-dependent salt into 3
+// redundant slots; the getter decrypts, fires the tamper handler if the slots
+// diverge, and returns the float via XMM0. Addresses live in offsets.h.
 using SetEncFloat_t = int32_t(*)(int32_t*, int32_t*);
 using GetEncFloat_t = float(*)(int32_t*);
 
 // Keeps pD+PD_CHARGE_ENC (encrypted nitro charge) at the config maximum each frame.
-// Mirrors the refill path in sub_1448b7fb0: follows the pD+PD_CONFIG_CHAIN vtable chain
-// to read the config max, then writes it back via the setter so depletion never persists.
+// Mirrors the on-activation refill in sub_143a6fcc0: resets the two charge
+// counters, follows the pD+PD_CONFIG_CHAIN vtable chain to read the config max,
+// writes it back via the setter, copies the per-segment config maxes into the
+// per-segment charges, and zeroes PD_SEG_ZERO — so depletion never persists.
 static void nitro_refill(void* pD) {
-    auto* pb = static_cast<uint8_t*>(pD);
+    const uintptr_t pd = reinterpret_cast<uintptr_t>(pD);
 
     static bool s_logged = false;
     bool log = !s_logged;
     if (log) s_logged = true;
 
-    uint32_t guard = *reinterpret_cast<uint32_t*>(pb + offsets::PD_GUARD);
+    // Every hop below goes through mem::safe_read: pD is read from the racer
+    // each frame and any of these pages can be recycled mid-race, and a raw
+    // dereference would fault the game thread rather than fail the refill.
+    uint32_t guard = 0;
+    if (!mem::safe_read(pd + offsets::PD_GUARD, &guard, sizeof(guard))) return;
     if (log) logger::write("[nitro] pD=%p  guard=%08x\n", pD, guard);
     if (guard == 0) return;
 
-    // Reset actual-charge sub-objects to 0 (= full).
-    // sub_1448b7fb0 does this unconditionally; sub_1448b55a0 depletes PD_SUBOBJ_A via vtable[5].
-    // vtable[1](this, &0) snaps the charge counter back to zero = full each frame.
+    // Reset the charge counters to 0 (= fresh), exactly as the activation refill
+    // does: sub_143a6fcc0 zeroes both via vt[1](this, &0), and the per-frame
+    // update (sub_143a6cd80) depletes PD_SUBOBJ_A through its vt[5] — which can
+    // never get anywhere while the counter is snapped back every frame.
     {
         using ResetFn = void*(*)(void*, int64_t*);
         int64_t zero = 0;
         for (uintptr_t off : { offsets::PD_SUBOBJ_A, offsets::PD_SUBOBJ_B }) {
-            auto* obj = pb + off;
-            auto** vt = *reinterpret_cast<void***>(obj);
-            if (log) logger::write("[nitro] pD+0x%llx vt=%p valid=%d\n",
-                                   (unsigned long long)off, (void*)vt, (int)is_valid_ptr(vt));
-            if (is_valid_ptr(vt)) reinterpret_cast<ResetFn>(vt[1])(obj, &zero);
+            const uintptr_t obj = pd + off;
+            uintptr_t vt = 0, fn = 0;
+            if (!mem::safe_read(obj, &vt, sizeof(vt)) ||
+                !mem::safe_read(vt + 8, &fn, sizeof(fn)) ||
+                !mem::is_executable_address(s_base, fn))
+                continue;
+            if (log) logger::write("[nitro] pD+0x%llx vt=%p fn=%p (in-module)\n",
+                                   (unsigned long long)off, (void*)vt, (void*)fn);
+            reinterpret_cast<ResetFn>(fn)(reinterpret_cast<void*>(obj), &zero);
         }
     }
 
-    auto* rdx2 = *reinterpret_cast<uint8_t**>(pb + offsets::PD_CONFIG_CHAIN);
-    if (log) logger::write("[nitro] config chain=%p valid=%d\n", rdx2, (int)is_valid_ptr(rdx2));
-    if (!is_valid_ptr(rdx2)) return;
+    uintptr_t rdx2 = 0;
+    if (!mem::safe_read(pd + offsets::PD_CONFIG_CHAIN, &rdx2, sizeof(rdx2)) ||
+        !is_valid_ptr(reinterpret_cast<void*>(rdx2)))
+        return;
+    if (log) logger::write("[nitro] config chain=%p\n", (void*)rdx2);
 
-    auto* ptr_at_8 = *reinterpret_cast<uint8_t**>(rdx2 + 8);
-    if (log) logger::write("[nitro] chain+8=%p valid=%d\n", ptr_at_8, (int)is_valid_ptr(ptr_at_8));
-    if (!is_valid_ptr(ptr_at_8)) return;
+    uintptr_t ptr_at_8 = 0;
+    if (!mem::safe_read(rdx2 + 8, &ptr_at_8, sizeof(ptr_at_8)) ||
+        !is_valid_ptr(reinterpret_cast<void*>(ptr_at_8)))
+        return;
 
-    int32_t disp = *reinterpret_cast<int32_t*>(ptr_at_8 + 0x1c);
-    auto* rcx3 = rdx2 + 8 + static_cast<intptr_t>(disp);
-    if (log) logger::write("[nitro] disp=%d  cfg=%p valid=%d\n", disp, rcx3, (int)is_valid_ptr(rcx3));
-    if (!is_valid_ptr(rcx3)) return;
+    int32_t disp = 0;
+    if (!mem::safe_read(ptr_at_8 + 0x1c, &disp, sizeof(disp))) return;
+    const uintptr_t rcx3 = rdx2 + 8 + static_cast<intptr_t>(disp);
+    if (!is_valid_ptr(reinterpret_cast<void*>(rcx3))) return;
+    if (log) logger::write("[nitro] disp=%d  cfg=%p\n", disp, (void*)rcx3);
 
-    auto** vtbl = *reinterpret_cast<void***>(rcx3);
-    if (log) logger::write("[nitro] cfg vtbl=%p valid=%d\n", (void*)vtbl, (int)is_valid_ptr(vtbl));
-    if (!is_valid_ptr(vtbl)) return;
+    uintptr_t vtbl = 0, fn = 0;
+    if (!mem::safe_read(rcx3, &vtbl, sizeof(vtbl)) ||
+        !mem::safe_read(vtbl + offsets::PD_CONFIG_VT_SLOT, &fn, sizeof(fn)) ||
+        !mem::is_executable_address(s_base, fn))
+        return;
 
     using VtFn = void*(*)(void*);
-    void* rax4 = reinterpret_cast<VtFn>(vtbl[0x1e8 / 8])(rcx3);
-    if (log) logger::write("[nitro] vtbl[0x3d]() = %p valid=%d\n", rax4, (int)is_valid_ptr(rax4));
+    void* rax4 = reinterpret_cast<VtFn>(fn)(reinterpret_cast<void*>(rcx3));
+    if (log) logger::write("[nitro] vt[0x%llx]() = %p\n",
+                           (unsigned long long)offsets::PD_CONFIG_VT_SLOT, rax4);
     if (!is_valid_ptr(rax4)) return;
+
+    // Prove the encrypted slot block is mapped before handing it to the
+    // getter; the accessor dereferences the slots directly.
+    uint8_t slots[12];
+    if (!mem::safe_read(reinterpret_cast<uintptr_t>(rax4) + offsets::PD_CONFIG_MAX_ENC,
+                        slots, sizeof(slots)))
+        return;
 
     auto get_float = reinterpret_cast<GetEncFloat_t>(s_base + offsets::GET_ENC_FLOAT_RVA);
     float max_f = get_float(reinterpret_cast<int32_t*>(
         static_cast<uint8_t*>(rax4) + offsets::PD_CONFIG_MAX_ENC));
-    int32_t max_bits; memcpy(&max_bits, &max_f, 4);
     if (log) logger::write("[nitro] config max=%.3f\n", max_f);
+    if (!(max_f > 0.0f) || max_f > 1e6f) return;
 
+    if (!mem::safe_read(pd + offsets::PD_CHARGE_ENC, slots, sizeof(slots))) return;
+    int32_t max_bits; memcpy(&max_bits, &max_f, 4);
     auto set_float = reinterpret_cast<SetEncFloat_t>(s_base + offsets::SET_ENC_FLOAT_RVA);
-    set_float(reinterpret_cast<int32_t*>(pb + offsets::PD_CHARGE_ENC), &max_bits);
+    set_float(reinterpret_cast<int32_t*>(pd + offsets::PD_CHARGE_ENC), &max_bits);
     if (log) logger::write("[nitro] setter called ok\n");
 
-    // Mirror sub_1448b7fb0: copy per-segment config maxes into per-segment current charge.
-    // Uses the second encrypted system (GET_ENC_INT / SET_ENC_INT).
+    // Mirror the activation refill: copy per-segment config maxes into
+    // per-segment current charges. Uses the second encrypted system
+    // (GET_ENC_INT / SET_ENC_INT) on the offsets decoded from sub_143a6fcc0.
     using GetEncInt_t = int32_t(*)(int32_t*);
     using SetEncInt_t = int32_t(*)(int32_t*, int32_t*);
     auto get2 = reinterpret_cast<GetEncInt_t>(s_base + offsets::GET_ENC_INT_RVA);
     auto set2 = reinterpret_cast<SetEncInt_t>(s_base + offsets::SET_ENC_INT_RVA);
-    static const struct { uintptr_t src; uintptr_t dst; } kPairs[] = {
-        {0x1564, 0x17a8}, {0x151c, 0x17b4}, {0x15dc, 0x17c0}, {0x15ac, 0x17cc},
-        {0x169c, 0x17d8}, {0x1690, 0x17e4}, {0x16a8, 0x17f0}, {0x1684, 0x17fc},
-    };
-    for (auto& p : kPairs) {
-        int32_t v = get2(reinterpret_cast<int32_t*>(pb + p.src));
-        set2(reinterpret_cast<int32_t*>(pb + p.dst), &v);
+    for (auto& p : offsets::PD_INT_PAIRS) {
+        if (!mem::safe_read(pd + p.src, slots, sizeof(slots))) continue;
+        if (!mem::safe_read(pd + p.dst, slots, sizeof(slots))) continue;
+        int32_t v = get2(reinterpret_cast<int32_t*>(pd + p.src));
+        set2(reinterpret_cast<int32_t*>(pd + p.dst), &v);
     }
+    if (!mem::safe_read(pd + offsets::PD_SEG_ZERO, slots, sizeof(slots))) return;
     int32_t zero2 = 0;
-    set2(reinterpret_cast<int32_t*>(pb + 0x1808), &zero2);
+    set2(reinterpret_cast<int32_t*>(pd + offsets::PD_SEG_ZERO), &zero2);
     if (log) logger::write("[nitro] seg triples written\n");
 }
 
@@ -130,34 +158,43 @@ static void nitro_segments_refill(void* race, void* ent) {
         if (log) { s_done = true; logger::write("[seg] bail %s\n", why); }
     };
 
-    auto** vt_ent = *reinterpret_cast<void***>(ent);
-    if (log) logger::write("[seg] vt_ent=%p valid=%d\n", (void*)vt_ent, (int)is_valid_ptr(vt_ent));
-    if (!is_valid_ptr(vt_ent)) { bail("vt_ent"); return; }
+    const uintptr_t ent_addr = reinterpret_cast<uintptr_t>(ent);
+    uintptr_t vt_ent = 0, fn15 = 0;
+    if (!mem::safe_read(ent_addr, &vt_ent, sizeof(vt_ent)) ||
+        !mem::safe_read(vt_ent + 15 * 8, &fn15, sizeof(fn15)) ||
+        !mem::is_executable_address(s_base, fn15)) { bail("vt_ent"); return; }
+    if (log) logger::write("[seg] vt_ent=%p\n", (void*)vt_ent);
 
     using Vt15 = void*(*)(void*);
-    void* rax31 = reinterpret_cast<Vt15>(vt_ent[15])(ent);
+    void* rax31 = reinterpret_cast<Vt15>(fn15)(ent);
     if (log) logger::write("[seg] seg_holder=%p valid=%d\n", rax31, (int)is_valid_ptr(rax31));
     if (!is_valid_ptr(rax31)) { bail("seg_holder"); return; }
     auto* rax31b = static_cast<uint8_t*>(rax31);
+    const uintptr_t holder = reinterpret_cast<uintptr_t>(rax31b);
 
-    int32_t seg_count = *reinterpret_cast<int32_t*>(rax31b + 8);
+    int32_t seg_count = 0;
+    int64_t var78 = 0;
+    if (!mem::safe_read(holder + 8, &seg_count, sizeof(seg_count)) ||
+        !mem::safe_read(holder, &var78, sizeof(var78))) { bail("holder read"); return; }
     if (log) logger::write("[seg] seg_count=%d\n", seg_count);
     if (seg_count <= 0 || seg_count > 16) { bail("seg_count"); return; }
 
-    int64_t var78 = *reinterpret_cast<int64_t*>(rax31b);
+    void* rcx19 = nullptr;
+    if (!mem::safe_read(reinterpret_cast<uintptr_t>(race) + offsets::RACE_SEG_SOURCE,
+                        &rcx19, sizeof(rcx19)) || !is_valid_ptr(rcx19)) { bail("seg_source"); return; }
 
-    void* rcx19 = *reinterpret_cast<void**>(static_cast<uint8_t*>(race) + offsets::RACE_SEG_SOURCE);
-    if (!is_valid_ptr(rcx19)) { bail("seg_source"); return; }
-
-    auto** vt19 = *reinterpret_cast<void***>(rcx19);
-    if (!is_valid_ptr(vt19)) { bail("seg_source vtable"); return; }
+    uintptr_t vt19 = 0, fn19 = 0;
+    if (!mem::safe_read(reinterpret_cast<uintptr_t>(rcx19), &vt19, sizeof(vt19)) ||
+        !mem::safe_read(vt19 + 19 * 8, &fn19, sizeof(fn19)) ||
+        !mem::is_executable_address(s_base, fn19)) { bail("seg_source vtable"); return; }
 
     using Vt19 = void*(*)(void*, int64_t*);
-    void* rax32 = reinterpret_cast<Vt19>(vt19[19])(rcx19, &var78);
+    void* rax32 = reinterpret_cast<Vt19>(fn19)(rcx19, &var78);
     if (!is_valid_ptr(rax32)) { bail("seg_owner"); return; }
 
-    auto* seg_base = *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(rax32) + 0x90);
-    if (!is_valid_ptr(seg_base)) { bail("seg_base"); return; }
+    uint8_t* seg_base = nullptr;
+    if (!mem::safe_read(reinterpret_cast<uintptr_t>(rax32) + 0x90, &seg_base, sizeof(seg_base)) ||
+        !is_valid_ptr(seg_base)) { bail("seg_base"); return; }
 
     // sub_144666cb0 writes its result into *arg2 and returns arg2
     using MaxFn = int32_t*(*)(void*, int32_t*);
@@ -170,11 +207,17 @@ static void nitro_segments_refill(void* race, void* ent) {
     if (log) s_done = true;
 
     float max_per_seg = max_total / static_cast<float>(seg_count);
-    for (int i = 0; i < seg_count; i++)
-        *reinterpret_cast<float*>(seg_base + 0xd0 + i * 0xd8) = max_per_seg;
+    for (int i = 0; i < seg_count; i++) {
+        float* dst = reinterpret_cast<float*>(seg_base + 0xd0 + i * 0xd8);
+        float old = 0.0f;
+        if (!mem::safe_read(reinterpret_cast<uintptr_t>(dst), &old, sizeof(old))) break;
+        *dst = max_per_seg;
+    }
 
     // Zero partial-fill fraction so the last segment does not show as partially draining
-    *reinterpret_cast<float*>(rax31b + 16) = 0.0f;
+    float frac = 0.0f;
+    if (mem::safe_read(holder + 16, &frac, sizeof(frac)))
+        *reinterpret_cast<float*>(rax31b + 16) = 0.0f;
 }
 
 // The refill path calls four game functions through hardcoded RVAs. After a game
@@ -185,8 +228,12 @@ constexpr bool kNitroOffsetsKnown =
     offsets::GET_ENC_INT_RVA   != 0 && offsets::SET_ENC_INT_RVA   != 0 &&
     offsets::NITRO_MAX_TOTAL_RVA != 0;
 
-// Infinite nitro for one racer. pB drives the discharge cycle; zeroing its timers
-// each frame prevents any charge from ever completing, so the bar never decrements.
+// Infinite nitro for one racer. The 2026-11-20 discharge cycle lives entirely in
+// pD — the per-frame charge update depletes the +0x50 counter and the activation
+// refill snaps everything back — so mirroring the activation refill every frame
+// holds the charge at max. The old 2026-07-23 pB timer zeroing is gone: those
+// PB_* fields were never re-derived for this build, and nothing writes offsets
+// it cannot verify.
 static void nitro_hold_full(void* race, void* racer, void* ent) {
     if constexpr (!kNitroOffsetsKnown) {
         static bool s_warned = false;
@@ -199,18 +246,12 @@ static void nitro_hold_full(void* race, void* racer, void* ent) {
     }
 
     auto* rb = static_cast<uint8_t*>(racer);
+    const uintptr_t rb_addr = reinterpret_cast<uintptr_t>(rb);
 
-    void* pD = *reinterpret_cast<void**>(rb + offsets::RACER_PD);
-    if (is_valid_ptr(pD)) nitro_refill(pD);
+    void* pD = nullptr;
+    if (mem::safe_read(rb_addr + offsets::RACER_PD, &pD, sizeof(pD)) && is_valid_ptr(pD))
+        nitro_refill(pD);
     nitro_segments_refill(race, ent);
-
-    void* pB = *reinterpret_cast<void**>(rb + offsets::RACER_PB);
-    if (!is_valid_ptr(pB)) return;
-    auto* bb = static_cast<uint8_t*>(pB);
-    *reinterpret_cast<float*>  (bb + offsets::PB_DISCHARGE_TIMER) = 0.0f;
-    *reinterpret_cast<int32_t*>(bb + offsets::PB_DISCHARGE_GATE)  = 0;
-    *reinterpret_cast<float*>  (bb + offsets::PB_RECHARGE_TIMER)  = 0.0f;
-    *reinterpret_cast<int32_t*>(bb + offsets::PB_RECHARGE_GATE)   = 0;
 }
 
 static void* hk_race_update(void* a1, void* a2, void* a3) {
@@ -248,8 +289,16 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
     if (!is_valid_ptr(a1)) { game::g_racer_count = 0; return result; }
 
     auto* race = static_cast<uint8_t*>(a1);
-    auto** vec_begin = *reinterpret_cast<void***>(race + offsets::RACE_RACER_VEC_BEGIN);
-    auto** vec_end   = *reinterpret_cast<void***>(race + offsets::RACE_RACER_VEC_END);
+    const uintptr_t race_addr = reinterpret_cast<uintptr_t>(race);
+    void* vec_begin_v = nullptr;
+    void* vec_end_v   = nullptr;
+    if (!mem::safe_read(race_addr + offsets::RACE_RACER_VEC_BEGIN, &vec_begin_v, sizeof(vec_begin_v)) ||
+        !mem::safe_read(race_addr + offsets::RACE_RACER_VEC_END,   &vec_end_v,   sizeof(vec_end_v))) {
+        game::g_racer_count = 0;
+        return result;
+    }
+    auto** vec_begin = static_cast<void**>(vec_begin_v);
+    auto** vec_end   = static_cast<void**>(vec_end_v);
 
     // A half-constructed or torn-down race can leave these null, unordered, or
     // absurdly far apart; refusing to walk the vector then avoids a hard crash.
@@ -264,11 +313,14 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
 
     int idx = 0;
     for (auto** it = vec_begin; it != vec_end && idx < game::MAX_RACERS; ++it, ++idx) {
-        void* racer = *it;
+        void* racer = nullptr;
+        if (!mem::safe_read(reinterpret_cast<uintptr_t>(it), &racer, sizeof(racer))) continue;
         if (!is_valid_ptr(racer)) continue;
         auto* rb = static_cast<uint8_t*>(racer);
+        const uintptr_t rb_addr = reinterpret_cast<uintptr_t>(rb);
 
-        void* ent = *reinterpret_cast<void**>(rb + offsets::RACER_ENTITY);
+        void* ent = nullptr;
+        if (!mem::safe_read(rb_addr + offsets::RACER_ENTITY, &ent, sizeof(ent))) continue;
         if (!is_valid_ptr(ent)) continue;
 
         // The entity is a polymorphic car object, not a RacerState — it has a
@@ -290,20 +342,31 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
         snap.isLocal     = false;
         snap.valid       = true;
 
-        void* pB = *reinterpret_cast<void**>(rb + offsets::RACER_PB);
-        if (is_valid_ptr(pB))
-            snap.nitroActive = *(static_cast<uint8_t*>(pB) + offsets::PB_NITRO_ACTIVE) != 0;
+        void* pB = nullptr;
+        if (mem::safe_read(rb_addr + offsets::RACER_PB, &pB, sizeof(pB)) && is_valid_ptr(pB)) {
+            uint8_t active = 0;
+            if (mem::safe_read(reinterpret_cast<uintptr_t>(pB) + offsets::PB_NITRO_ACTIVE,
+                               &active, sizeof(active)))
+                snap.nitroActive = active != 0;
+        }
 
-        void* pA = *reinterpret_cast<void**>(rb + offsets::RACER_PA);
-        if (!is_valid_ptr(pA)) continue;
-        uint32_t pidx = *reinterpret_cast<uint32_t*>(
-            static_cast<uint8_t*>(pA) + offsets::PA_PLAYER_IDX);
+        void* pA = nullptr;
+        if (!mem::safe_read(rb_addr + offsets::RACER_PA, &pA, sizeof(pA)) || !is_valid_ptr(pA))
+            continue;
+        uint32_t pidx = 0;
+        if (!mem::safe_read(reinterpret_cast<uintptr_t>(pA) + offsets::PA_PLAYER_IDX,
+                            &pidx, sizeof(pidx)))
+            continue;
         snap.isLocal = (pidx == offsets::PA_PLAYER_IDX_LOCAL);
 
-        static bool s_pidx_logged = false;
-        if (!s_pidx_logged) {
-            logger::write("[race] racer[%d] pA=%p pidx=%u\n", idx, pA, pidx);
-            if (snap.isLocal) s_pidx_logged = true;
+        // Local-player detection: pA+PA_PLAYER_IDX == 3 on the local player.
+        // Each slot logs once — this is the live confirmation of the PA pin,
+        // and a per-frame version would flood the log if the value never matches.
+        static bool s_logged_idx[game::MAX_RACERS] = {};
+        if (!s_logged_idx[idx]) {
+            s_logged_idx[idx] = true;
+            logger::write("[race] racer[%d] pA=%p pidx=%u%s\n", idx, pA, pidx,
+                          snap.isLocal ? "  <== LOCAL" : "");
         }
 
         if (!snap.isLocal) continue;

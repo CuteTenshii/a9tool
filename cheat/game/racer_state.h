@@ -23,10 +23,12 @@ enum class Mode {
     Indirect,  // *(base + off)
 };
 
-// Which object the location is relative to. The racer's sub-objects are included
-// because a first attempt that searched only the racer and its entity came up
-// empty on a live build.
-enum class Base { Racer, Entity, PA, PB, PD };
+// Which object the location is relative to. The racer's sub-object slots are
+// included — the 2026-11-20 racer grew new ones (+0x20/+0x38/+0x40, plus the
+// second entity at +0x50) — because the state has to hang off one of the
+// objects the game itself reaches from the wrapper, so the probe covers all
+// the slots the new Race::Update walk touches.
+enum class Base { Racer, Entity, PA, PB, PD, P20, P38, P40, P50 };
 
 extern Mode      mode;
 extern Base      base;
@@ -52,11 +54,17 @@ const char* status_text();
 void deep_search(uintptr_t racer, uintptr_t entity);
 extern bool deep_running;
 
-// Hook on the state serialiser. Its third argument IS a live RacerState at the
-// moment of the call, by construction - which settles by observation what the
-// fingerprint sweep could not: whether one exists in the live path at all, where
-// it comes from, and whether it survives the call or is a transient built on the
-// stack for the wire and then dropped.
+// Stops a running deep search and waits for it. Shutdown-only: once called the
+// stop flag stays set and deep_search refuses to start, so no sweep can
+// outlive the shutdown sequence.
+void cancel_deep_search();
+
+// Hook on the state serialiser. Diagnostic only: its caller chain is the
+// "raw_observations" recorder (sub_1439877c0 — strings "abs_time_s" /
+// "car_state" / "raw_observations"), so the state it is handed is a COPY
+// embedded at entry+0x110 of a recording vector, not the live object. The
+// first-call dump proves the RS_* layout against real field values, but
+// resolve() must never treat the pointer as a live write target.
 void install_serialiser_hook(uintptr_t base);
 
 extern uintptr_t serialiser_last_state;  // third argument, last call
