@@ -418,6 +418,9 @@ void game::install_hooks() {
         return;
     }
 
+    // Independent of the race hooks, so a stale Race::Update must not disable it.
+    features::garage::install_hook(s_base);
+
     void* update_target = resolve_target("Race::Update", offsets::RACE_UPDATE_RVA,
                                          offsets::RACE_UPDATE_PATTERN);
     if (!update_target) {

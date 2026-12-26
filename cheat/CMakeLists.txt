@@ -11,6 +11,7 @@ add_library(cheat SHARED
     features/nitro.cpp
     features/invuln.cpp
     features/tokens.cpp
+    features/garage.cpp
     features/menu.cpp
     features/notify.cpp
     features/config.cpp

@@ -15,6 +15,7 @@ It runs on Windows and on Linux through Steam Proton.
 | Infinite nitro | Refills the nitro charge every frame | Is nitro tracked on the server? |
 | Invulnerability | Keeps the local player's `isInvulnerable` flag set | Is the wreck state checked on the server? |
 | Token override | Writes a chosen token balance | Is the balance re-checked on each transaction? |
+| Garage level spoof | Makes the client read a garage level you choose | Is the garage level checked on the server? |
 | Value scanner | Finds, inspects and freezes values in memory | Anything not covered above |
 
 The token override does nothing on the current game build: its base address has not been

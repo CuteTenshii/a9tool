@@ -145,7 +145,7 @@ Game build linked 2026-12-14, delivered 2026-12-19:
 Pinned: `Race::Update 0x46de0f0` (AOB), serialiser `0x463a1d0` (every `RS_*`
 offset unchanged), float pair `SET 0x2c2530`/`GET 0x2cd5d0`, int pair
 `SET 0x258eb0`/`GET 0x25a9e0`, `NitroMaxTotal 0x44d2720`, racer vector at
-`race+0x178..0x180`. The
+`race+0x178..0x180`, garage level getter `0x37ddc90` (`profile+0x298`). The
 `RACER_*` slots and the full pD layout are unchanged. The `pidx==3`
 local-player check was not re-derived; confirm it with the
 `[race] racer[i] pA=… pidx=…` log line.

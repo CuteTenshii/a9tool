@@ -29,6 +29,8 @@ const Entry kEntries[] = {
     { "invuln_enabled",       Kind::Bool,  &features::invuln::enabled        },
     { "tokens_enabled",       Kind::Bool,  &features::tokens::enabled        },
     { "tokens_fixed_value",   Kind::Int,   &features::tokens::fixed_value    },
+    { "garage_enabled",       Kind::Bool,  &features::garage::enabled        },
+    { "garage_level",         Kind::Int,   &features::garage::level          },
     { "esp_enabled",          Kind::Bool,  &features::esp::enabled           },
     { "esp_world_enabled",    Kind::Bool,  &features::esp::world_enabled     },
     { "esp_show_distance",    Kind::Bool,  &features::esp::show_distance     },
@@ -102,6 +104,7 @@ void features::config::load() {
     if (features::speedhack::multiplier > features::speedhack::MAX_MULTIPLIER)
         features::speedhack::multiplier = features::speedhack::MAX_MULTIPLIER;
     if (features::tokens::fixed_value < 0)       features::tokens::fixed_value   = 0;
+    features::garage::clamp_level();
 }
 
 namespace {

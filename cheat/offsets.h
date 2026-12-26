@@ -174,6 +174,11 @@ namespace offsets {
     constexpr uintptr_t TOKENS_PROFILE_OBJ_OFF  = 0xe38;     // ProfileManager → ProfileStruct*
     constexpr uintptr_t TOKENS_FIELD_OFF         = 0x18;     // int32_t token count in ProfileStruct
 
+    // ---- Garage level ----
+    // uint16_t*(profile, uint16_t* out): reads the word at profile+0x298. The profile
+    // parser (sub_143ce60d0) stores "garageLevel" at stats+0x8, and stats is profile+0x290.
+    constexpr uintptr_t GET_GARAGE_LEVEL_RVA = 0x37ddc90;
+
     // ---- Per-racer local-player detection ----
     // pA+0x20: value 3 = local player, 1 = AI
     constexpr uintptr_t PA_PLAYER_IDX       = 0x20;

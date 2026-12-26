@@ -155,6 +155,23 @@ void features::menu::render() {
                 if (features::tokens::fixed_value < 0) features::tokens::fixed_value = 0;
                 ImGui::Unindent();
             }
+            ImGui::Separator();
+            ImGui::BeginDisabled(!features::garage::available());
+            changed |= ImGui::Checkbox("Spoof garage level", &features::garage::enabled);
+            ImGui::SetItemTooltip("Changes the level this client reads. The server keeps its\n"
+                                  "own. Screens already open may need to be reopened.");
+            if (features::garage::enabled) {
+                ImGui::Indent();
+                ImGui::InputInt("Level", &features::garage::level);
+                if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+                features::garage::clamp_level();
+                ImGui::Unindent();
+            }
+            ImGui::EndDisabled();
+            if (!features::garage::available())
+                ImGui::TextDisabled("Garage level: not available on this game build");
+            else if (features::garage::real_level() >= 0)
+                ImGui::TextDisabled("Real level: %d", features::garage::real_level());
             if (!game::g_hooks_live) {
                 ImGui::Separator();
                 ImGui::TextColored(ImVec4(1.f, 0.5f, 0.4f, 1.f),
