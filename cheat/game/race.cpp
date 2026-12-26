@@ -192,6 +192,7 @@ void game::install_hooks() {
     features::invuln::install_hook(s_base);
     features::goals::install_hook(s_base);
     features::packs::init(s_base);
+    features::season::init(s_base);
     features::claims::install_hook(s_base);
     features::multiplier::install_hook(s_base);
 

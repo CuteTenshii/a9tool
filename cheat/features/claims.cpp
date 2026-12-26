@@ -181,6 +181,7 @@ void features::claims::claim_ready() {
         claim_missions(provider);
     }
     features::packs::claim_ready(provider, s_ads_offered);
+    features::season::claim_ready(provider);
 }
 
 void features::claims::stop() { s_provider = nullptr; }

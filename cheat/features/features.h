@@ -97,7 +97,7 @@ namespace claims {
 
     void install_hook(uintptr_t base);
 
-    // Claims everything that is ready, card packs included. Game thread only.
+    // Claims everything that is ready, card packs and season rewards included. Game thread only.
     void claim_ready();
 
     // Call once the hooks are off: a claim still in flight then starts no other.
@@ -120,6 +120,19 @@ namespace packs {
     void claim_ready(void* provider, bool ads_offered);
 
     // False when the claims cannot be sent on this build.
+    bool available();
+}
+
+namespace season {
+    // Claims the Legend Season tier rewards that are ready.
+    extern bool enabled;
+
+    void init(uintptr_t base);
+
+    // Takes the main menu's data provider. Game thread only.
+    void claim_ready(void* provider);
+
+    // False when the claim cannot be sent on this build.
     bool available();
 }
 

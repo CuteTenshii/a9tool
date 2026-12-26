@@ -18,6 +18,7 @@ add_library(cheat SHARED
     features/claim_request.cpp
     features/claims.cpp
     features/packs.cpp
+    features/season.cpp
     features/multiplier.cpp
     features/menu.cpp
     features/notify.cpp

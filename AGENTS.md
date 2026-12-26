@@ -177,7 +177,9 @@ claimable state calls the CLAIM button's own click handler. Card packs run from 
 menu refresh as auto-claim and send the requests themselves (`BUY_PACK_RVA` and the two
 after it), because the popups' handlers block until the server answers. Beware the
 look-alikes in those popups: the model's slots `0x30` and `0x38` only finish the pack
-tutorials. Career fuel ("maintenance" in the game's names) is booked by the server when a
+tutorials. Legend Season rewards (`features/season.cpp`) use that menu refresh too: the
+provider's season system hands out the current season, and one request claims every pending
+tier. Its service also holds the request that buys tiers, one slot earlier. Career fuel ("maintenance" in the game's names) is booked by the server when a
 race starts: telling the client that the season pass gives unlimited fuel was tested, and
 the fuel still drained. To name slots after an update, find a `::scripting::Racer::*`
 string: in the registration code the handler is loaded just *before* its name, and it ends

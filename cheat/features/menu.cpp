@@ -188,6 +188,14 @@ void features::menu::render() {
             else if (features::garage::enabled &&
                      (features::packs::card_enabled || features::packs::free_enabled))
                 ImGui::TextDisabled("Card packs: paused while the garage level is spoofed");
+            ImGui::BeginDisabled(!features::season::available());
+            changed |= ImGui::Checkbox("Auto-claim Legend Season", &features::season::enabled);
+            ImGui::SetItemTooltip("Claims the tier rewards you have reached when the main menu\n"
+                                  "opens or refreshes, like the CLAIM NOW button. Never buys\n"
+                                  "tiers. Mission rewards are not included.");
+            ImGui::EndDisabled();
+            if (!features::season::available())
+                ImGui::TextDisabled("Legend Season: not available on this game build");
             ImGui::Separator();
             changed |= ImGui::Checkbox("Unlimited tokens", &features::tokens::enabled);
             if (features::tokens::enabled) {

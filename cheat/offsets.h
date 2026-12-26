@@ -263,6 +263,19 @@ namespace offsets {
     constexpr uintptr_t CONTEXT_PROVIDER        = 0x128;
     constexpr uintptr_t ADS_VT_AVAILABLE        = 0x18;  // bool()
 
+    // ---- Legend Season ----
+    constexpr uintptr_t PROVIDER_VT_SEASONS      = 0x128; // void(provider, out)
+    constexpr uintptr_t SEASONS_VT_CURRENT       = 0x18;  // void(seasons, out): null when none runs
+    constexpr uintptr_t SEASON_VTABLE_RVA        = 0x6422c68;
+    constexpr uintptr_t SEASON_VT_ID             = 0x18;  // void(season, string* out), counted
+    // bool(): some tier's reward can be claimed; shows the CLAIM NOW button.
+    constexpr uintptr_t SEASON_VT_CLAIMABLE      = 0x1d0;
+    constexpr uintptr_t SERVICES_VT_SEASON       = 0x68;  // void(services, out)
+    // int64_t(service, string* id, bool, callback): releases id. Holds the string
+    // SeasonPassClaimPendingRewards. The slot before it buys tiers with tokens.
+    constexpr uintptr_t CLAIM_SEASON_REWARDS_RVA = 0x1f3e4d0;
+    constexpr uintptr_t SEASON_SERVICE_VT_CLAIM  = 0x10;
+
     // ---- RacerState serialiser ----
     // Not called by the DLL, recorded because it is the source of truth for the
     // RS_* layout and the fastest way to re-derive it after a patch.

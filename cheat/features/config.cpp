@@ -33,6 +33,7 @@ const Entry kEntries[] = {
     { "claims_enabled",       Kind::Bool,  &features::claims::enabled        },
     { "card_packs_enabled",   Kind::Bool,  &features::packs::card_enabled    },
     { "free_pack_enabled",    Kind::Bool,  &features::packs::free_enabled    },
+    { "season_enabled",       Kind::Bool,  &features::season::enabled        },
     { "multiplier_enabled",   Kind::Bool,  &features::multiplier::enabled    },
     { "goals_enabled",        Kind::Bool,  &features::goals::enabled         },
     { "esp_enabled",          Kind::Bool,  &features::esp::enabled           },
