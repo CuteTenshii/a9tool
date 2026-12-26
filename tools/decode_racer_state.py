@@ -11,10 +11,11 @@ correctly in the first place.
 """
 import struct, sys
 
-NEW_EXE = r"C:\Program Files (x86)\Steam\steamapps\common\Asphalt 9 Legends\Asphalt9_Steam_x64_rtl.exe"
+NEW_EXE = sys.argv[1] if len(sys.argv) > 1 else \
+    r"/run/media/tenshii/Steam/SteamLibrary/steamapps/common/Asphalt 9 Legends/Asphalt9_Steam_x64_rtl.exe"
 IMAGE_BASE = 0x140000000
-FUNC_RVA = 0x37f38b0
-LENGTH = 0xA00
+FUNC_RVA = 0x3987ed0
+LENGTH = 0xB2A
 
 
 def load(path):
@@ -74,8 +75,9 @@ def main():
                 pending_name = s
             i += 7
             continue
-        # lea rax, [r8+imm8] / [r14+imm8] -- REX.B or REX.RB forms
-        if body[i] == 0x49 and body[i + 1] == 0x8D and (body[i + 2] & 0xC0) == 0x40:
+        # lea rax, [reg+imm8] -- REX.B (r8-r15) or plain forms; the 2026-11-20
+        # build encodes the field side as `48 8D 46 <imm8>` (lea rax,[rsi+off]).
+        if body[i] in (0x48, 0x49) and body[i + 1] == 0x8D and (body[i + 2] & 0xC0) == 0x40:
             off = body[i + 3]
             if pending_name:
                 pairs.append((pending_name, off))
