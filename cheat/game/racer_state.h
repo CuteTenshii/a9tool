@@ -4,7 +4,7 @@
 // Locating the RacerState struct at runtime.
 //
 // The RS_* offsets in offsets.h are confirmed correct *for a RacerState* — the
-// serializer at sub_145e2f9a0 pairs every field name with its offset, so the
+// serializer at sub_14463a1d0 pairs every field name with its offset, so the
 // layout is not in doubt. What was wrong is where the code looked for one: it
 // used *(racer + RACER_ENTITY) directly, and that object cannot be a RacerState.
 // Race::Update calls through it (`mov rax,[rbx]` / `call [rax+0x48]`), so its
@@ -60,7 +60,7 @@ extern bool deep_running;
 void cancel_deep_search();
 
 // Hook on the state serialiser. Diagnostic only: its caller chain is the
-// "raw_observations" recorder (sub_1439877c0 — strings "abs_time_s" /
+// "raw_observations" recorder (sub_144639a60 — strings "abs_time_s" /
 // "car_state" / "raw_observations"), so the state it is handed is a COPY
 // embedded at entry+0x110 of a recording vector, not the live object. The
 // first-call dump proves the RS_* layout against real field values, but

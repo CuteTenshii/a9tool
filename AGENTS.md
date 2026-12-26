@@ -139,21 +139,20 @@ image, so `.data` bytes come back as zeroes. Useful tools:
 
 ## Current build state
 
-Game build linked 2026-10-15, delivered 2026-11-20:
-`TimeDateStamp=0x6ad0ebb2`, `SizeOfImage=0x07cd3000`.
+Game build linked 2026-12-14, delivered 2026-12-19:
+`TimeDateStamp=0x6b20191d`, `SizeOfImage=0x072fe000`.
 
-Pinned: `Race::Update 0x3a84b80` (AOB), serialiser `0x3987ed0` (every `RS_*`
-offset unchanged), float pair `0x2fa900`/`0x30d730`, int pair
-`SET 0x287bd0`/`GET 0x2861f0` (salt fn sub_140286c80, cells data_14777ba5c/ba68),
-`NitroMaxTotal 0x37a16d0`, racer vector at `race+0x150..0x158`,
-`RACER_ENTITY +0x08`, `RACER_PA +0x10` (slot confirmed live in the new walk;
-the pidx==3 semantics re-verify live via the `[race] racer[i] pA=… pidx=…` log
-line), `RACER_PB +0x18`, `RACER_PD +0x28`, and the full pD layout decoded from
-the charge-update / activation-refill functions (see offsets.h).
+Pinned: `Race::Update 0x46de0f0` (AOB), serialiser `0x463a1d0` (every `RS_*`
+offset unchanged), float pair `SET 0x2c2530`/`GET 0x2cd5d0`, int pair
+`SET 0x258eb0`/`GET 0x25a9e0`, `NitroMaxTotal 0x44d2720`, racer vector at
+`race+0x178..0x180`. The
+`RACER_*` slots and the full pD layout are unchanged. The `pidx==3`
+local-player check was not re-derived; confirm it with the
+`[race] racer[i] pA=… pidx=…` log line.
 
 The state serialiser's caller chain turned out to be the "raw_observations"
-recorder: the state it is handed is a copy embedded at entry+0x110 of a
-0x2d0-stride recording vector, not the live object. The hook is diagnostic
+recorder: the state it is handed is a copy inside a recording vector, not the
+live object. The hook is diagnostic
 only; resolve() never uses its pointer as a write target. The PB_* timer
 fields are 2026-07-23 values that were NOT re-derived — the nitro hold writes
 none of them (the new discharge cycle lives in pD), and `PB_NITRO_ACTIVE`

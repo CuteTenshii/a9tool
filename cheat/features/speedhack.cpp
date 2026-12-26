@@ -5,7 +5,7 @@ bool  features::speedhack::enabled    = false;
 float features::speedhack::multiplier = 2.0f;
 
 // Race::Update's second argument is an int64_t* tick delta, NOT a float* in
-// seconds. Verified in the disassembly of sub_1448caef0:
+// seconds. Verified in the disassembly of sub_1446de0f0:
 //
 //   mov  rax, qword [rdx]          ; 64-bit load from arg2
 //   ...

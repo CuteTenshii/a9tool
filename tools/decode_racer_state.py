@@ -14,8 +14,8 @@ import struct, sys
 NEW_EXE = sys.argv[1] if len(sys.argv) > 1 else \
     r"/run/media/tenshii/Steam/SteamLibrary/steamapps/common/Asphalt 9 Legends/Asphalt9_Steam_x64_rtl.exe"
 IMAGE_BASE = 0x140000000
-FUNC_RVA = 0x3987ed0
-LENGTH = 0xB2A
+FUNC_RVA = 0x463a1d0
+LENGTH = 0xA96
 
 
 def load(path):

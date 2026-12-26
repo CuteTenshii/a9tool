@@ -41,7 +41,7 @@ using SetEncFloat_t = int32_t(*)(int32_t*, int32_t*);
 using GetEncFloat_t = float(*)(int32_t*);
 
 // Keeps pD+PD_CHARGE_ENC (encrypted nitro charge) at the config maximum each frame.
-// Mirrors the on-activation refill in sub_143a6fcc0: resets the two charge
+// Mirrors the on-activation refill in sub_1446c52d0: resets the two charge
 // counters, follows the pD+PD_CONFIG_CHAIN vtable chain to read the config max,
 // writes it back via the setter, copies the per-segment config maxes into the
 // per-segment charges, and zeroes PD_SEG_ZERO — so depletion never persists.
@@ -61,8 +61,8 @@ static void nitro_refill(void* pD) {
     if (guard == 0) return;
 
     // Reset the charge counters to 0 (= fresh), exactly as the activation refill
-    // does: sub_143a6fcc0 zeroes both via vt[1](this, &0), and the per-frame
-    // update (sub_143a6cd80) depletes PD_SUBOBJ_A through its vt[5] — which can
+    // does: sub_1446c52d0 zeroes both via vt[1](this, &0), and the per-frame
+    // update (sub_1446c1fd0) depletes PD_SUBOBJ_A through its vt[5] — which can
     // never get anywhere while the counter is snapped back every frame.
     {
         using ResetFn = void*(*)(void*, int64_t*);
@@ -130,7 +130,7 @@ static void nitro_refill(void* pD) {
 
     // Mirror the activation refill: copy per-segment config maxes into
     // per-segment current charges. Uses the second encrypted system
-    // (GET_ENC_INT / SET_ENC_INT) on the offsets decoded from sub_143a6fcc0.
+    // (GET_ENC_INT / SET_ENC_INT) on the offsets decoded from sub_1446c52d0.
     using GetEncInt_t = int32_t(*)(int32_t*);
     using SetEncInt_t = int32_t(*)(int32_t*, int32_t*);
     auto get2 = reinterpret_cast<GetEncInt_t>(s_base + offsets::GET_ENC_INT_RVA);
@@ -196,7 +196,7 @@ static void nitro_segments_refill(void* race, void* ent) {
     if (!mem::safe_read(reinterpret_cast<uintptr_t>(rax32) + 0x90, &seg_base, sizeof(seg_base)) ||
         !is_valid_ptr(seg_base)) { bail("seg_base"); return; }
 
-    // sub_144666cb0 writes its result into *arg2 and returns arg2
+    // sub_1444d2720 writes its result into *arg2 and returns arg2
     using MaxFn = int32_t*(*)(void*, int32_t*);
     int32_t tmp = 0;
     reinterpret_cast<MaxFn>(s_base + offsets::NITRO_MAX_TOTAL_RVA)(rax32, &tmp);

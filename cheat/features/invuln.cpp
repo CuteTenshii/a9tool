@@ -9,7 +9,7 @@ bool features::invuln::enabled = false;
 // expires, so this has to be rewritten every frame rather than set once.
 //
 // `state` must be a real RacerState (game::racer_state::resolve finds one); the
-// offset itself is confirmed - sub_145e2f9a0 pairs "isInvulnerable" with +0x14.
+// offset itself is confirmed - sub_14463a1d0 pairs "isInvulnerable" with +0x14.
 // The bool check stays as a second line of defence: if this is somehow not a
 // RacerState, refuse rather than corrupt a live object 60 times a second.
 void features::invuln::apply(uintptr_t state) {
