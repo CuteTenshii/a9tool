@@ -166,7 +166,7 @@ int collect_bases(uintptr_t racer, uintptr_t entity,
         { offsets::RACER_P20,        B::P20 },
         { offsets::RACER_P38,        B::P38 },
         { offsets::RACER_P40,        B::P40 },
-        { offsets::RACER_ENTITY_ALT, B::P50 },
+        { offsets::RACER_CAR,        B::P50 },
     };
     for (auto& s : subs) {
         if (!s.off) continue;

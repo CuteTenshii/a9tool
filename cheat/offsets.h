@@ -35,18 +35,11 @@ namespace offsets {
     // Microseconds, already derived from the race step's delta (see RACE_STEP_RVA).
     constexpr uintptr_t RACE_UPDATE_RVA = 0x46de0f0;
 
-    // int64_t(mode, int64_t* delta_us): one race frame. Hands the delta to the physics
-    // step (sub_1446bc850), the race logic and the timers.
-    constexpr uintptr_t RACE_STEP_RVA = 0x5682d0;
-
     // ---- Race object ----
     constexpr uintptr_t RACE_SCRIPTING_ACTOR   = 0x118; // *(race + 0x118) = scripting actor (2026-07-23 value, unused)
     // Read from the Race::Update loop bounds.
     constexpr uintptr_t RACE_RACER_VEC_BEGIN   = 0x178; // *(race + 0x178) = Racer** begin
     constexpr uintptr_t RACE_RACER_VEC_END     = 0x180; // *(race + 0x180) = Racer** end
-    // The HUD nitro sum reads *(race + 0x98) and calls
-    // its vt[0x13] to get the segment owner, the same hop nitro_segments_refill uses.
-    constexpr uintptr_t RACE_SEG_SOURCE        = 0x98;
 
     // ---- Racer vector (offsets from scripting actor pointer value) ----
     constexpr ptrdiff_t RACER_VEC_START  = -0x3c0; // *(race_actor + RACER_VEC_START) = void** begin
@@ -57,21 +50,20 @@ namespace offsets {
     // the vector holds wrapper objects; the polymorphic racer (tick accumulator at
     // +0x2c8, vt[0x48]/vt[0x58]/vt[0x78] calls) is *(elem + 0x08). Live slots:
     // +0x10 updated each frame via its vt[2], +0x18 = pB (vt[3] called with the
-    // frame delta), +0x28 = pD (sub_1446c2360(pD,&delta) each frame),
+    // frame delta), +0x28 = the violation detector (sub_1446c5140 records a code),
     // +0x20 queried by a magic-constant handle (0xcda9090ec3ef883f),
-    // +0x38 updated via its vt[0xe], +0x40 holds a config chain (same shape as
-    // PD_CONFIG_CHAIN), +0x50 second entity whose vt[0x40] gates the depletion
-    // path. PA is pinned back at +0x10: the slot is confirmed live, and the pidx
-    // semantics (pA+0x20 == 3 for the local player) re-verify live via the
+    // +0x38 updated via its vt[0xe], +0x40 holds a config chain, +0x50 the car
+    // interface. PA is pinned back at +0x10: the slot is confirmed live, and the pidx
+    // semantics (pA+0x20 == 2 for the local player) re-verify live via the
     // "[race] racer[i] pA=... pidx=..." log line.
     constexpr uintptr_t RACER_ENTITY     = 0x08;   // *(elem + 0x08) = racer object (accumulator +0x2c8)
     constexpr uintptr_t RACER_PA         = 0x10;   // *(elem + 0x10) = participant-info object (see PA_PLAYER_IDX)
-    constexpr uintptr_t RACER_PB         = 0x18;   // *(elem + 0x18) = boost/nitro manager (see PB_*)
+    constexpr uintptr_t RACER_PB         = 0x18;   // *(elem + 0x18) = respawn/stuck manager
     constexpr uintptr_t RACER_P20        = 0x20;   // *(elem + 0x20) = handle-queried object
-    constexpr uintptr_t RACER_PD         = 0x28;   // *(elem + 0x28) = nitro charge container (see PD_*)
+    constexpr uintptr_t RACER_PD         = 0x28;   // *(elem + 0x28) = per-car violation detector, never written
     constexpr uintptr_t RACER_P38        = 0x38;   // *(elem + 0x38) = updated each frame via its vt[0xe]
-    constexpr uintptr_t RACER_P40        = 0x40;   // *(elem + 0x40) = nitro config-chain holder
-    constexpr uintptr_t RACER_ENTITY_ALT = 0x50;   // *(elem + 0x50) = second entity (depletion path gate)
+    constexpr uintptr_t RACER_P40        = 0x40;   // *(elem + 0x40) = config-chain holder
+    constexpr uintptr_t RACER_CAR        = 0x50;   // *(elem + 0x50) = car interface (see CAR_VT_*)
 
     // ---- RacerState field offsets ----
     // CONFIRMED against sub_14463a1d0, the state serialiser, which pairs each field
@@ -89,73 +81,52 @@ namespace offsets {
     // isLogicEnabled, isPhysicsEnabled.
     constexpr uintptr_t RS_NITRO_NORM       = 0x04; // float normalizedNitroPoints  [0..1]
     constexpr uintptr_t RS_IS_INVULNERABLE  = 0x14; // bool  isInvulnerable
-    constexpr uintptr_t RS_POSITION         = 0x28; // float[3] world position  x,y,z
+    constexpr uintptr_t RS_POSITION         = 0x28; // float[3] world position  x,y,z (z is up)
     constexpr uintptr_t RS_ROTATION         = 0x34; // float[4] quaternion      w,x,y,z
     constexpr uintptr_t RS_INPUT_THROTTLE   = 0x44; // float inputThrottle
     constexpr uintptr_t RS_INPUT_STEERING   = 0x48; // float inputSteering
     constexpr uintptr_t RS_VELOCITY         = 0x64; // float[3] optLinearVelocity  x,y,z
     constexpr uintptr_t RS_ANG_VELOCITY     = 0x74; // float[3] optAngularVelocity x,y,z
 
-    // ---- pB (boost/nitro manager) field offsets ----
-    // pB itself (elem + 0x18) is confirmed live. These FIELD offsets are 2026-07-23
-    // values that were not re-derived: the discharge cycle lives in pD, so
-    // nitro_hold_full writes none of them and PB_NITRO_ACTIVE is display-only.
-    constexpr uintptr_t PB_NITRO_ACTIVE     = 0x72; // byte: 1 = nitro currently firing (display-only read)
-    constexpr uintptr_t PB_DISCHARGE_TIMER  = 0xc0; // 2026-07-23 values, unused by the nitro hold
-    constexpr uintptr_t PB_DISCHARGE_GATE   = 0xc8;
-    constexpr uintptr_t PB_RECHARGE_TIMER   = 0xa0;
-    constexpr uintptr_t PB_RECHARGE_GATE    = 0xa8;
+    // ---- Car interface ----
+    // *(racer + RACER_CAR). Slots were named through the script bindings: the handler
+    // of "::scripting::Racer::GainNitroPoints" ends in vt[0x208], GetMaxNitroPoints in
+    // vt[0x1f8], IsWrecked in vt[0x178]. Position and nitro also match the recorder
+    // sub_14472a95c, which divides the points by the maximum.
+    constexpr uintptr_t CAR_VTABLE_RVA      = 0x65d9928;
+    constexpr uintptr_t CAR_VT_POSITION     = 0x88;  // Vec3*(car, Vec3* out)
+    constexpr uintptr_t CAR_VT_VELOCITY     = 0x118; // Vec3*(car, Vec3* out)
+    constexpr uintptr_t CAR_VT_ANG_VELOCITY = 0x120; // Vec3*(car, Vec3* out)
+    constexpr uintptr_t CAR_VT_NITRO_MAX    = 0x1f8; // ProtectedFloat*(car)
+    constexpr uintptr_t CAR_VT_NITRO_STATE  = 0x200; // NitroState*(car)
+    constexpr uintptr_t CAR_VT_NITRO_GAIN   = 0x208; // void(car, ProtectedFloat*, int source, float)
+    constexpr uintptr_t NITRO_STATE_FIRING  = 0x01;  // bool: a nitro level is active
+    constexpr uintptr_t NITRO_STATE_POINTS  = 0x14;  // ProtectedFloat
 
-    // int64_t(void* pB, int32_t state, float @ xmm1): 1=on, 0=off, 3=depleted;
-    // third arg unidentified. UNRESOLVED, and not called by the DLL.
-    constexpr uintptr_t NITRO_ACTIVATE_RVA  = 0;
+    constexpr uintptr_t PROTECTED_FLOAT_DECODE_RVA = 0x2cd5d0; // float(const ProtectedFloat*)
+    constexpr uintptr_t PROTECTED_FLOAT_ENCODE_RVA = 0x2c2530; // void(ProtectedFloat*, const float*)
 
-    // ---- pD (nitro charge container) field offsets ----
-    // Decoded from the charge-update path itself:
-    //   sub_1446c1fd0 (pD, &delta) — the per-frame charge update: bails when
-    //       +0x180c is zero, ticks the +0x10/+0x58 timers, gains charge, and
-    //       depletes the +0x50 counter through its vt[5] (depleted event when
-    //       the counter passes 5,000,000);
-    //   sub_1446c52d0 (pD) — the on-activation refill: resets the +0x20 and
-    //       +0x50 counters via their vt[1], snaps the encrypted charge (+0x1810)
-    //       to the config max read through the +0xf8 chain, copies the
-    //       per-segment config maxes into the per-segment charges with the int
-    //       accessor pair (PD_INT_PAIRS), and zeroes +0x1900.
-    // The cheat mirrors the activation refill every frame, so depletion never
-    // persists. Every offset here comes from those two functions.
-    constexpr uintptr_t PD_GUARD            = 0x180c; // gate: the charge update returns when zero
-    constexpr uintptr_t PD_CHARGE_ENC        = 0x1810; // encrypted float: current nitro charge
-    constexpr uintptr_t PD_SUBOBJ_A         = 0x50;   // charge counter: vt[1](this,&v) sets, vt[5] depletes
-    constexpr uintptr_t PD_SUBOBJ_B          = 0x20;   // second counter, reset via vt[1](this,&0)
-    constexpr uintptr_t PD_CONFIG_CHAIN      = 0xf8;   // root=*(pD+0xf8); X=*(root+8); disp=*(X+0x1c); cfg=root+8+disp
-    constexpr uintptr_t PD_CONFIG_VT_SLOT    = 0x200;  // cfg->vt[0x200]() returns the config-slot owner
-    constexpr uintptr_t PD_CONFIG_MAX_ENC    = 0x14;   // owner+0x14: encrypted float, the config charge max
-    constexpr uintptr_t PD_SEG_ZERO          = 0x1900; // encrypted int zeroed after the pair copies
+    // ---- Car physics ----
+    // view = *(car - CAR_PHYSICS_BACK); its interface sits at view + 8 + vbtable[0xc],
+    // which is the physics object + PHYSICS_IFACE_OFFSET.
+    constexpr uintptr_t CAR_PHYSICS_BACK      = 0x2008;
+    constexpr uintptr_t PHYSICS_VBTABLE_ENTRY = 0x0c;
+    constexpr uintptr_t PHYSICS_VTABLE_RVA    = 0x65db000;
+    constexpr uintptr_t PHYSICS_IFACE_OFFSET  = 0x3690;
+    // Forwards every call to the view stored at its interface - PHYSICS_WRAPPER_BACK.
+    constexpr uintptr_t PHYSICS_WRAPPER_VTABLE_RVA = 0x65db948;
+    constexpr uintptr_t PHYSICS_WRAPPER_BACK       = 0x78;
+    constexpr uintptr_t PHYSICS_IMPACT        = 0x15b8; // collected impacts, vt[0x10] clears them
+    constexpr uintptr_t IMPACT_VT_RESET       = 0x10;
 
-    // Per-segment config max (src) -> per-segment current charge (dst), both
-    // encrypted ints inside pD, copied by the activation refill.
-    struct IntPair { uintptr_t src; uintptr_t dst; };
-    constexpr IntPair PD_INT_PAIRS[] = {
-        {0x15d4, 0x18a0}, {0x158c, 0x18ac}, {0x164c, 0x18b8}, {0x161c, 0x18c4},
-        {0x1718, 0x18d0}, {0x170c, 0x18dc}, {0x1724, 0x18e8}, {0x1700, 0x18f4},
-    };
+    // int64_t(physics, int state, bool): the only writer of the wreck state at physics+0x12bc.
+    constexpr uintptr_t SET_WRECK_STATE_RVA = 0x47d9440;
 
-    // ---- Encrypted-value accessors ----
-    // Two independent XOR/3-slot systems. Writing these fields directly trips the
-    // game's tamper handler, so always go through the getter/setter pair.
-    //
-    // The image stamps out near-identical accessor families, one per salt
-    // function, so prologue matching cannot pick the right copy: all four were
-    // located inside the activation refill (sub_1446c52d0) that uses them.
-    constexpr uintptr_t SET_ENC_FLOAT_RVA   = 0x2c2530; // (enc, value bits*) -> 3 XOR slots
-    constexpr uintptr_t GET_ENC_FLOAT_RVA   = 0x2cd5d0; // float(enc) via XMM0
-    constexpr uintptr_t GET_ENC_INT_RVA     = 0x25a9e0; // int32(enc) via EAX
-    constexpr uintptr_t SET_ENC_INT_RVA     = 0x258eb0; // (enc, int32*) -> 3 XOR slots
-    // (seg_owner, int32_t* out) -> out, float bits in *out: the max total nitro
-    // for the car, read from the last 0x88-stride entry of the segment-owner's
-    // vector. Called by the HUD sum in Race::Update.
-    constexpr uintptr_t NITRO_MAX_TOTAL_RVA = 0x44d2720;
+    // int64_t(mode, int64_t* delta_us): one race frame. Hands the delta to the physics
+    // step (sub_1446bc850), the race logic and the timers.
+    constexpr uintptr_t RACE_STEP_RVA = 0x5682d0;
 
+    // ---- RacerState serialiser ----
     // Not called by the DLL, recorded because it is the source of truth for the
     // RS_* layout and the fastest way to re-derive it after a patch.
     // Located via its field-name strings; tools/decode_racer_state.py decodes it.
@@ -184,8 +155,8 @@ namespace offsets {
     constexpr uintptr_t GET_GARAGE_LEVEL_RVA = 0x37ddc90;
 
     // ---- Per-racer local-player detection ----
-    // pA+0x20: value 3 = local player, 1 = AI
+    // pA+0x20: 1 = AI, 2 = local player (seen live: five 1s and one 2 in a six-car race).
     constexpr uintptr_t PA_PLAYER_IDX       = 0x20;
-    constexpr uint32_t  PA_PLAYER_IDX_LOCAL = 3;
+    constexpr uint32_t  PA_PLAYER_IDX_LOCAL = 2;
 
 } // namespace offsets

@@ -143,9 +143,10 @@ void features::menu::render() {
                 ImGui::Unindent();
             }
             ImGui::Separator();
-            changed |= ImGui::Checkbox("Infinite nitro",  &features::nitro::enabled);
+            changed |= ImGui::Checkbox("Infinite nitro", &features::nitro::enabled);
+            ImGui::SetItemTooltip("Refills your nitro whenever it drops below 90%%.");
             changed |= ImGui::Checkbox("Invulnerability", &features::invuln::enabled);
-            ImGui::SetItemTooltip("Rewrites the local player isInvulnerable flag every frame.");
+            ImGui::SetItemTooltip("Collisions can no longer wreck your car.");
             ImGui::Separator();
             changed |= ImGui::Checkbox("Unlimited tokens", &features::tokens::enabled);
             if (features::tokens::enabled) {
@@ -449,7 +450,6 @@ void features::menu::render() {
                 ImGui::Text("speed:    %.1f", spd);
                 ImGui::Text("ang vel:  %.2f  %.2f  %.2f",
                             me->angVelocity.x, me->angVelocity.y, me->angVelocity.z);
-                ImGui::Text("throttle: %.2f   steering: %+.2f", me->throttle, me->steering);
                 ImGui::Text("nitro:    %.0f%%  %s", me->nitroNorm * 100.f,
                             me->nitroActive ? "(firing)" : "");
             }

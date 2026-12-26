@@ -12,8 +12,8 @@ Proton.
 |---|---|
 | Minimap and world ESP | Shows the other cars on a minimap panel, or as boxes on track |
 | Speed hack | Runs the race simulation 1x to 10x faster |
-| Infinite nitro | Refills the nitro charge every frame |
-| Invulnerability | Keeps the local player's `isInvulnerable` flag set |
+| Infinite nitro | Refills your nitro whenever it drops below 90% |
+| Invulnerability | Stops collisions from wrecking your car |
 | Token override | Writes a chosen token balance |
 | Garage level spoof | Makes the client read a garage level you choose |
 | Value scanner | Finds, inspects and freezes values in memory |

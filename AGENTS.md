@@ -64,7 +64,7 @@ Proton's xalia crash handler; check for leftovers before blaming the injector.
 
 - **All game addresses live in `offsets.h`.** No raw hex in feature or hook code.
   Anything unresolved stays 0 and its consumers stand down via gates like
-  `kNitroOffsetsKnown` — never guess an RVA.
+  `GET_GARAGE_LEVEL_RVA != 0` — never guess an RVA.
 - **`logger::write()` is the only logging path** (printf-formatted, append-atomic).
   Never add a `wvsprintfA` helper: it silently mishandles `%p`/`%f`.
 - **Wine guard:** the DLL refuses in-process D3D12 vtable discovery when
@@ -101,7 +101,7 @@ Proton's xalia crash handler; check for leftovers before blaming the injector.
 ## Re-deriving offsets after a game update
 
 RVAs always move; struct offsets sometimes do (the 2026-11-20 update moved the
-racer vector +8 and restructured the whole nitro container). Three techniques:
+racer vector +8). Three techniques:
 
 1. **AOB matching.** `RACE_UPDATE_PATTERN` in `offsets.h` resolves at runtime,
    no Binary Ninja needed. For other anchors, byte-scan the new exe on disk for
@@ -114,16 +114,11 @@ racer vector +8 and restructured the whole nitro container). Three techniques:
 3. **Salt-function xrefs** for the encrypted accessors. They come in families,
    one per salt function, so prologue matching ties between siblings; instead
    `bn_function_xrefs_to` on the family's salt fn lists exactly its members.
-   The getter returns via `movd xmm0` (float) or `eax` (int); the setter writes
-   the same three salt cells the getter reads.
-4. **Decode the feature's own runtime path.** When a container's layout is
-   what you need, don't hunt for the struct — read the functions that operate
-   on it. The whole 2026-11-20 pD layout (guard, encrypted charge, both counter
-   sub-objects, config chain, and the int-pair copy list) came from two
-   functions: the per-frame charge update and the on-activation refill. The
-   int accessor pair was found *inside* the refill, then verified on the
-   family shape — locating it by xrefs from its users beats any search by
-   code shape, because the image stamps out dozens of near-identical copies.
+4. **Check what a struct is for before writing to it.** `racer+0x28` was taken
+   for a nitro container for two builds. It is the per-car violation detector:
+   its updates compare values with limits and call `0x46c5140` to record a code
+   and a timestamp. The matching "nitro segments" are track sections, and the
+   "fraction" is the car's position in one. Never write to any of them.
 
 ## Binary Ninja MCP
 
@@ -143,23 +138,27 @@ Game build linked 2026-12-14, delivered 2026-12-19:
 `TimeDateStamp=0x6b20191d`, `SizeOfImage=0x072fe000`.
 
 Pinned: `Race::Update 0x46de0f0` (AOB), serialiser `0x463a1d0` (every `RS_*`
-offset unchanged), float pair `SET 0x2c2530`/`GET 0x2cd5d0`, int pair
-`SET 0x258eb0`/`GET 0x25a9e0`, `NitroMaxTotal 0x44d2720`, racer vector at
-`race+0x178..0x180`, garage level getter `0x37ddc90` (`profile+0x298`). The
-`RACER_*` slots and the full pD layout are unchanged. The `pidx==3`
-local-player check was not re-derived; confirm it with the
-`[race] racer[i] pA=… pidx=…` log line.
+offset unchanged), racer vector at `race+0x178..0x180`,
+garage level getter `0x37ddc90` (`profile+0x298`). The
+`RACER_*` slots are unchanged. The local
+player is now `pidx==2`; it was 3 on the previous build, so re-check the
+`[race] racer[i] pA=… pidx=…` log line after every update.
 
 The state serialiser's caller chain turned out to be the "raw_observations"
 recorder: the state it is handed is a copy inside a recording vector, not the
 live object. The hook is diagnostic
-only; resolve() never uses its pointer as a write target. The PB_* timer
-fields are 2026-07-23 values that were NOT re-derived — the nitro hold writes
-none of them (the new discharge cycle lives in pD), and `PB_NITRO_ACTIVE`
-is a display-only read.
+only; resolve() never uses its pointer as a write target.
 
-Zeroed on purpose: `Race::Setup` (Debug readout only), `NITRO_ACTIVATE` (not
-called by the DLL), AppManager global (tokens dormant — it is a .data address,
+The race features go through the car interface at `racer+0x50` (`CAR_VT_*`,
+`game/car.cpp`), not through a RacerState: position, velocity and nitro are its
+getters, and nitro is refilled with the game's own gain call. Invulnerability
+hooks the wreck-state setter `0x47d9440`, and finds the local physics through a
+forwarding wrapper (`PHYSICS_WRAPPER_VTABLE_RVA`); the speed hack scales the delta of the
+race step `0x5682d0`. To name slots after an update, find a
+`::scripting::Racer::*` string: in the registration code the handler is loaded
+just *before* its name, and it ends in the vtable slot.
+
+Zeroed on purpose: `Race::Setup` (Debug readout only), AppManager global (tokens dormant — it is a .data address,
 so it has to be derived from the instruction that reads it, not by prologue
 matching).
 
@@ -168,5 +167,5 @@ matching).
 There is no test suite. A change is done when the cross-build is green and
 warning-free, `bash -n scripts/inject-proton.sh` passes, and the in-game log shows the
 expected lines: `[build] matches the build these offsets were derived from`,
-`Race::Update hook FIRED`, `[state] RacerState CONFIRMED (it moved)`. The DLL
+`Race::Update hook FIRED`, `[car] racer[i] ... pos=...` with plausible values. The DLL
 log is the acceptance test.

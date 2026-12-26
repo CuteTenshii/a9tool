@@ -11,8 +11,6 @@ struct RacerSnapshot {
     Vec3  velocity;
     Vec3  angVelocity;
     float nitroNorm;   // 0..1
-    float throttle;
-    float steering;
     bool  nitroActive;
     bool  isLocal;
     bool  valid;

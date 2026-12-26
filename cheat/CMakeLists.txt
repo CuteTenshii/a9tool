@@ -2,6 +2,7 @@ add_library(cheat SHARED
     dllmain.cpp
     hooks/d3d12_hook.cpp
     game/race.cpp
+    game/car.cpp
     game/racer_state.cpp
     game/build_guard.cpp
     features/esp.cpp

@@ -48,44 +48,47 @@ static void render_minimap() {
     if (first < 0) return;
 
     float minX = game::g_racers[first].pos.x, maxX = minX;
-    float minZ = game::g_racers[first].pos.z, maxZ = minZ;
+    float minY = game::g_racers[first].pos.y, maxY = minY;
     for (int i = first + 1; i < count; i++) {
         if (!game::g_racers[i].valid) continue;
         float wx = game::g_racers[i].pos.x;
-        float wz = game::g_racers[i].pos.z;
+        float wy = game::g_racers[i].pos.y;
         if (wx < minX) minX = wx;
         if (wx > maxX) maxX = wx;
-        if (wz < minZ) minZ = wz;
-        if (wz > maxZ) maxZ = wz;
+        if (wy < minY) minY = wy;
+        if (wy > maxY) maxY = wy;
     }
 
     float rangeX = maxX - minX + 1.f;
-    float rangeZ = maxZ - minZ + 1.f;
-    float range  = rangeX > rangeZ ? rangeX : rangeZ;
+    float rangeY = maxY - minY + 1.f;
+    float range  = rangeX > rangeY ? rangeX : rangeY;
     float scale  = (PANEL_SIZE - 10.f) / range;
 
     float centerX = (minX + maxX) * 0.5f;
-    float centerZ = (minZ + maxZ) * 0.5f;
+    float centerY = (minY + maxY) * 0.5f;
 
     for (int i = 0; i < count; i++) {
         if (!game::g_racers[i].valid) continue;
 
         float sx = px + PANEL_SIZE * 0.5f + (game::g_racers[i].pos.x - centerX) * scale;
-        float sy = py + PANEL_SIZE * 0.5f + (game::g_racers[i].pos.z - centerZ) * scale;
+        float sy = py + PANEL_SIZE * 0.5f + (game::g_racers[i].pos.y - centerY) * scale;
 
-        ImU32 col = (i == 0) ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 60, 60, 255);
-        float r   = (i == 0) ? 5.f : 3.5f;
+        const bool local = game::g_racers[i].isLocal;
+        ImU32 col = local ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 60, 60, 255);
+        float r   = local ? 5.f : 3.5f;
         dl->AddCircleFilled(ImVec2(sx, sy), r, col);
     }
 
-    // Speed and nitro readout for local player (racer 0)
-    if (game::g_racers[0].valid) {
-        Vec3 v = game::g_racers[0].velocity;
+    for (int i = 0; i < count; i++) {
+        const game::RacerSnapshot& me = game::g_racers[i];
+        if (!me.valid || !me.isLocal) continue;
+        Vec3 v = me.velocity;
         float spd   = sqrtf(v.x*v.x + v.y*v.y + v.z*v.z);
-        float nitro = game::g_racers[0].nitroNorm * 100.f;
+        float nitro = me.nitroNorm * 100.f;
         char buf[80];
         snprintf(buf, sizeof(buf), "Spd: %.1f  Nitro: %.0f%%", spd, nitro);
         dl->AddText(ImVec2(px, py + PANEL_SIZE + 3.f), IM_COL32(200, 220, 255, 220), buf);
+        break;
     }
 }
 
@@ -119,7 +122,7 @@ static void render_world() {
         // Project the ground point and a point one car-height above it; the gap
         // between them is the on-screen size, so the box shrinks with distance
         // without needing the camera position.
-        Vec3 above{ r.pos.x, r.pos.y + 1.8f, r.pos.z };
+        Vec3 above{ r.pos.x, r.pos.y, r.pos.z + 1.8f };
         if (!math::world_to_screen(r.pos, vp, vw, vh, base, &depth)) continue;
         if (!math::world_to_screen(above, vp, vw, vh, top)) continue;
 

@@ -4,7 +4,7 @@
 // Keeps track of how many game threads are currently executing inside one of our
 // hook bodies. MinHook relocates instruction pointers when a hook is disabled, so
 // it handles a thread parked *in the trampoline* — but a thread already running
-// our C++ (mid-nitro_refill, say) would return into freed memory once the DLL
+// our C++ (mid-hook, say) would return into freed memory once the DLL
 // unloads. Shutdown waits for this to reach zero before letting that happen.
 namespace hookguard {
 

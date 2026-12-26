@@ -19,13 +19,17 @@ namespace speedhack {
 
 namespace nitro {
     extern bool enabled;
+
+    // Tops up the local car. Game thread only.
+    void tick(uintptr_t car);
 }
 
 namespace invuln {
     extern bool enabled;
-    // Holds the local player's isInvulnerable flag set. `state` is a located
-    // RacerState (see game::racer_state), not the racer or its entity.
-    void apply(uintptr_t state);
+
+    // Which car's wrecks to refuse; 0 refuses none.
+    void set_local_physics(uintptr_t physics);
+    void install_hook(uintptr_t base);
 }
 
 namespace tokens {
