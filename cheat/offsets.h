@@ -157,7 +157,9 @@ namespace offsets {
     constexpr uintptr_t AI_APPLY_NITRO_RVA          = 0x487e020;
     // Steering*(driver, Steering* out, ...): vtable slot 0x38 of every AI driver class.
     constexpr uintptr_t AI_STEER_RVA                = 0x4881af0;
+    constexpr uintptr_t AI_STEERING_DRIFT           = 0x00; // bool, from the path it picked
     constexpr uintptr_t AI_STEERING_VALUE           = 0x04; // float, -1 to 1
+    constexpr uintptr_t AI_DRIVER_TARGET            = 0xa8; // float[3]: the road point it steers at
     // car interface = view + 8 + vbtable entry, with view = *(driver + AI_DRIVER_CAR).
     constexpr uintptr_t AI_DRIVER_CAR               = 0x18;
     constexpr uintptr_t AI_DRIVER_CAR_VBTABLE_ENTRY = 0x1c;

@@ -51,6 +51,9 @@ namespace speedrun {
     // Call once per race step with the player's car, or 0 when there is none. Game thread only.
     void tick(uintptr_t controller, uintptr_t car, int64_t delta_us, bool new_race);
 
+    // Whether the AI may drift now. Changes nothing for other cars or while turned off.
+    bool filter_drift(uintptr_t driver, uintptr_t car, bool wanted);
+
     // False when the AI's nitro choice could not be hooked on this build.
     bool available();
 }

@@ -15,9 +15,10 @@ int32_t features::rivals::dumbness     = 50;
 namespace {
 
 struct Steering {
-    bool  flag;    // left as the AI wants it
+    bool  drift;
     float steer;   // -1 to 1
 };
+static_assert(offsetof(Steering, drift) == offsets::AI_STEERING_DRIFT);
 static_assert(offsetof(Steering, steer) == offsets::AI_STEERING_VALUE);
 
 using Steer_t = Steering*(*)(uintptr_t driver, Steering* out, void* a3, void* a4);
@@ -86,7 +87,10 @@ Steering* hk_steer(uintptr_t driver, Steering* out, void* a3, void* a4) {
     hookguard::Scope guard;
     Steering* const steering = o_steer(driver, out, a3, a4);
     const uintptr_t car      = game::car::from_driver(driver);
-    if (!features::rivals::is_dumb(car)) return steering;
+    if (!features::rivals::is_dumb(car)) {
+        steering->drift = features::speedrun::filter_drift(driver, car, steering->drift);
+        return steering;
+    }
 
     const float amount = static_cast<float>(features::rivals::dumbness) / 100.0f * freedom(car);
     if (amount <= 0.0f) return steering;

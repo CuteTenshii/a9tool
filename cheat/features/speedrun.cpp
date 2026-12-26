@@ -3,6 +3,7 @@
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
+#include "../utils/memory.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -38,6 +39,12 @@ constexpr float   kSpinBelow      = 0.90f;
 constexpr int64_t kSpinPauseUs    = 2'000'000;
 constexpr int64_t kSpinMeasuredUs = 2'000'000;
 
+// How far the road ahead turns away from the car's course. A drift cuts the nitro off and costs
+// a quarter of the speed, and the AI keeps it up long after the corner.
+constexpr float kDriftStartAngle = 30.0f;
+constexpr float kDriftEndAngle   = 20.0f;
+constexpr float kDegrees         = 57.29578f;
+
 struct Burn {
     int64_t time_us     = 0;
     float   start_speed = 0.0f;
@@ -54,10 +61,23 @@ struct Spin {
     uint64_t flags       = 0;     // every motion flag seen since the start
 };
 
+enum class Drift { None, Allowed, Blocked };
+
+// Only the steering hook uses it, for the player's car.
+struct DriftRun {
+    Drift   state       = Drift::None;
+    int64_t since_us    = 0;
+    float   start_speed = 0.0f;
+    float   angle       = 0.0f;   // the largest one seen
+};
+
 ApplyNitro_t           o_apply_nitro = nullptr;
 bool                   s_hooked      = false;
 std::atomic<uintptr_t> s_player_car{0};
 std::atomic<int32_t>   s_burn_level{kNoBurn};
+std::atomic<bool>      s_drifting{false};
+std::atomic<int64_t>   s_time_us{0};
+DriftRun               s_drift;
 Burn                   s_burn;
 Spin                   s_spin;
 double                 s_acceleration = 0.0;
@@ -71,16 +91,18 @@ bool driving() {
 
 // A shockwave started in the air lands the car too fast for the AI to steer.
 bool should_start(uintptr_t car, const game::car::Nitro& nitro) {
-    return nitro.points >= nitro.max * kFull && s_acceleration > kStartAcceleration &&
-           !game::car::is_jumping(car);
+    if (nitro.points < nitro.max * kFull || s_drifting.load() || game::car::is_jumping(car))
+        return false;
+    return features::nitro::enabled || s_acceleration > kStartAcceleration;
 }
 
 bool should_stop(const game::car::Nitro& nitro, int32_t active) {
     // What is picked up after a shockwave would burn away as plain nitro.
     if (nitro.points <= 0.0f || (s_burn.top_level == kShockwave && active < kShockwave))
         return true;
-    return s_burn.top_level < kShockwave && s_burn.time_us >= kShortestBurnUs &&
-           s_acceleration < kStopAcceleration && nitro.points < nitro.max * kNoLongerFull;
+    return !features::nitro::enabled && s_burn.top_level < kShockwave &&
+           s_burn.time_us >= kShortestBurnUs && s_acceleration < kStopAcceleration &&
+           nitro.points < nitro.max * kNoLongerFull;
 }
 
 void measure_spin(uintptr_t car, float speed, float gained) {
@@ -106,6 +128,38 @@ void try_spin(uintptr_t controller, uintptr_t car, const game::car::Nitro& nitro
     s_spin.measuring   = true;
     s_spin.start_speed = speed;
     s_spin.lowest      = speed;
+}
+
+float length(const Vec3& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
+
+// Degrees between where the car is going and the road point the AI steers at, seen from above.
+// A half turn when that point cannot be read, which leaves the drift to the AI.
+float turn_ahead(uintptr_t driver, uintptr_t car) {
+    Vec3 target{};
+    if (!mem::safe_read(driver + offsets::AI_DRIVER_TARGET, &target, sizeof(target))) return 180.0f;
+    const Vec3  position = game::car::position(car);
+    const Vec3  velocity = game::car::velocity(car);
+    const float x        = target.x - position.x;
+    const float y        = target.y - position.y;
+    return std::abs(std::atan2(velocity.x * y - velocity.y * x,
+                               velocity.x * x + velocity.y * y)) * kDegrees;
+}
+
+void change_drift(Drift next, float angle, float speed) {
+    const int64_t now = s_time_us.load();
+    if (features::drive_log::enabled && s_drift.state != Drift::None)
+        logger::write("[speedrun] drift %s: t=%.2f, %.2f s, %.0f -> %.0f km/h, turn up to %.0f deg\n",
+                      s_drift.state == Drift::Allowed ? "allowed" : "blocked",
+                      static_cast<double>(s_drift.since_us) / 1e6,
+                      static_cast<double>(now - s_drift.since_us) / 1e6,
+                      s_drift.start_speed * 3.6f, speed * 3.6f, s_drift.angle);
+    s_drift = { next, now, speed, angle };
+    s_drifting.store(next == Drift::Allowed);
+}
+
+void forget_drift() {
+    s_drift = {};
+    s_drifting.store(false);
 }
 
 void end_burn(float speed) {
@@ -144,11 +198,35 @@ void features::speedrun::install_hook(uintptr_t base) {
 
 bool features::speedrun::available() { return s_hooked; }
 
+bool features::speedrun::filter_drift(uintptr_t driver, uintptr_t car, bool wanted) {
+    const uintptr_t player = s_player_car.load();
+    if (!player || car != player) return wanted;
+    if (!driving()) {
+        forget_drift();
+        return wanted;
+    }
+    // The clock starts over with every race.
+    if (s_drift.since_us > s_time_us.load()) forget_drift();
+    const float angle = wanted ? turn_ahead(driver, car) : 0.0f;
+    Drift next = Drift::None;
+    // Two angles, so that the car does not twitch in and out of a drift.
+    const float needed = s_drift.state == Drift::Allowed ? kDriftEndAngle : kDriftStartAngle;
+    if (wanted) next = angle >= needed ? Drift::Allowed : Drift::Blocked;
+    if (next != s_drift.state) change_drift(next, angle, length(game::car::velocity(car)));
+    s_drift.angle = std::max(s_drift.angle, angle);
+    return next == Drift::Allowed;
+}
+
 void features::speedrun::tick(uintptr_t controller, uintptr_t car, int64_t delta_us,
                               bool new_race) {
     s_player_car.store(car);
     const Vec3  v     = car ? game::car::velocity(car) : Vec3{};
-    const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    const float speed = length(v);
+    if (new_race) {
+        s_time_us.store(0);
+        s_drifting.store(false);
+    }
+    if (delta_us > 0) s_time_us += delta_us;
     if (new_race || !car || !driving() || delta_us <= 0) {
         s_burn_level.store(kNoBurn);
         s_spin         = {};

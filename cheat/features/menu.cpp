@@ -412,6 +412,7 @@ void features::menu::render() {
             changed |= ImGui::Checkbox("Speedrun driving", &features::speedrun::enabled);
             ImGui::SetItemTooltip("Fires a shockwave whenever the bar is full, and does 360s in\n"
                                   "jumps to fill it. The AI alone saves most of its nitro.\n"
+                                  "Drifts only where the road turns.\n"
                                   "Also used by the farm.");
             ImGui::EndDisabled();
             ImGui::Unindent();
