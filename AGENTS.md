@@ -171,9 +171,11 @@ they send a RaceStats through `CAREER_FINISH_RACE_RVA` (it holds the string
 stats the race's conditions need, which `GOAL_SHOW_FLAG_RVA` collects per race id. Auto-claim runs from
 `UPDATE_REWARD_BADGE_RVA`, which already walks every claimable reward on the main thread, and
 calls the claim services directly; they hold the strings `ClaimDailyTasks` and
-`ClaimAllMissionReward`. To name slots after an update, find a
-`::scripting::Racer::*` string: in the registration code the handler is loaded
-just *before* its name, and it ends in the vtable slot.
+`ClaimAllMissionReward`. The credits multiplier hooks the end-race screen where its offer
+panel finishes appearing (`ENDRACE_PANEL_SHOWN_RVA`), and once the screen is in its
+claimable state calls the CLAIM button's own click handler. To name slots after an update,
+find a `::scripting::Racer::*` string: in the registration code the handler is loaded just
+*before* its name, and it ends in the vtable slot.
 
 Zeroed on purpose: `Race::Setup` (Debug readout only), AppManager global (tokens dormant — it is a .data address,
 so it has to be derived from the instruction that reads it, not by prologue

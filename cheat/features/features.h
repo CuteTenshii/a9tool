@@ -104,4 +104,14 @@ namespace claims {
     bool available();
 }
 
+namespace multiplier {
+    // Claims the "multiply your credits" offer shown after a race.
+    extern bool enabled;
+
+    void install_hook(uintptr_t base);
+
+    // False when the offer could not be hooked on this build.
+    bool available();
+}
+
 } // namespace features

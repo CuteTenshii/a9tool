@@ -199,6 +199,27 @@ namespace offsets {
     constexpr uintptr_t MISSION_VT_STATE       = 0x40;  // int(): 1 claimable
     constexpr uintptr_t CLAIM_RESULT_ACCEPTED  = 0x38;  // bool in the callback's argument
 
+    // ---- Credits multiplier ----
+    // The end-race screen ("miss_out_button", sub_1422a9990) runs a state machine; its
+    // offer panel holds the CLAIM button ("ads_replacement_button", sub_1426a2cb0).
+    // void(screen): the panel has finished appearing; picks the next state.
+    constexpr uintptr_t ENDRACE_PANEL_SHOWN_RVA  = 0x22a7cb0;
+    // bool(screen): the offer can be claimed without an ad and some are left.
+    constexpr uintptr_t ENDRACE_CAN_CLAIM_RVA    = 0x22a79a0;
+    // void(screen, bool claimed)
+    constexpr uintptr_t ENDRACE_CLAIM_RESULT_RVA = 0x22a7b20;
+    constexpr uintptr_t ENDRACE_STATE            = 0x320;
+    constexpr int32_t   ENDRACE_STATE_CLAIMABLE  = 4;
+    constexpr uintptr_t ENDRACE_OFFER_PANEL      = 0x458;
+    constexpr uintptr_t OFFER_CLAIM_BUTTON       = 0x238;
+    // void(button): the button's own click handler.
+    constexpr uintptr_t CLAIM_BUTTON_CLICK_RVA   = 0x26a49d0;
+    constexpr uintptr_t CLAIM_BUTTON_ALLOWANCE   = 0x290;
+    constexpr uintptr_t CLAIM_BUTTON_CONNECTION  = 0x298;
+    constexpr uintptr_t ALLOWANCE_VT_NEEDS_POPUP = 0x20; // bool()
+    constexpr uintptr_t CONNECTION_VT_STATE      = 0x08; // int()
+    constexpr int32_t   CONNECTION_OFFLINE       = 2;
+
     // ---- RacerState serialiser ----
     // Not called by the DLL, recorded because it is the source of truth for the
     // RS_* layout and the fastest way to re-derive it after a patch.

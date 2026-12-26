@@ -165,6 +165,14 @@ void features::menu::render() {
             ImGui::EndDisabled();
             if (!features::claims::available())
                 ImGui::TextDisabled("Auto-claim: not available on this game build");
+            ImGui::BeginDisabled(!features::multiplier::available());
+            changed |= ImGui::Checkbox("Auto-claim credits multiplier",
+                                       &features::multiplier::enabled);
+            ImGui::SetItemTooltip("Claims the \"multiply your credits\" offer after each race.\n"
+                                  "Every claim uses one of the offers you have left.");
+            ImGui::EndDisabled();
+            if (!features::multiplier::available())
+                ImGui::TextDisabled("Credits multiplier: not available on this game build");
             ImGui::Separator();
             changed |= ImGui::Checkbox("Unlimited tokens", &features::tokens::enabled);
             if (features::tokens::enabled) {

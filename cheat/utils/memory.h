@@ -40,6 +40,13 @@ namespace mem {
         *reinterpret_cast<T*>(addr) = val;
     }
 
+    // Calls a virtual method by its byte offset in the object's vtable.
+    template<typename R, typename... Args>
+    R vcall(void* object, uintptr_t slot, Args... args) {
+        void* const* vtable = *static_cast<void* const* const*>(object);
+        return reinterpret_cast<R(*)(void*, Args...)>(vtable[slot / sizeof(void*)])(object, args...);
+    }
+
     // Dereference a pointer chain: base → [+off0] → [+off1] → ... read<T>(+offN)
     template<typename T>
     T read_chain(uintptr_t base, std::initializer_list<uintptr_t> offsets) {

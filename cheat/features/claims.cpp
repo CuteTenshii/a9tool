@@ -41,11 +41,7 @@ uintptr_t          s_base               = 0;
 std::atomic<void*> s_provider{nullptr};
 std::atomic<DWORD> s_game_thread{0};
 
-template<typename R, typename... Args>
-R vcall(void* object, uintptr_t slot, Args... args) {
-    void* const* vtable = *static_cast<void* const* const*>(object);
-    return reinterpret_cast<R(*)(void*, Args...)>(vtable[slot / sizeof(void*)])(object, args...);
-}
+using mem::vcall;
 
 // These getters all write a pointer through their first argument.
 template<typename... Args>

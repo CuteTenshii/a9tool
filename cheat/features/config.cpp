@@ -31,6 +31,7 @@ const Entry kEntries[] = {
     { "garage_enabled",       Kind::Bool,  &features::garage::enabled        },
     { "garage_level",         Kind::Int,   &features::garage::level          },
     { "claims_enabled",       Kind::Bool,  &features::claims::enabled        },
+    { "multiplier_enabled",   Kind::Bool,  &features::multiplier::enabled    },
     { "goals_enabled",        Kind::Bool,  &features::goals::enabled         },
     { "esp_enabled",          Kind::Bool,  &features::esp::enabled           },
     { "esp_world_enabled",    Kind::Bool,  &features::esp::world_enabled     },

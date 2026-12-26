@@ -17,6 +17,7 @@ Proton.
 | Auto-pilot | Lets the game's own AI drive your car |
 | Race goals | Reports the finishing position or stats a career race asks for |
 | Auto-claim | Claims finished daily goals and challenges in the main menu |
+| Credits multiplier | Claims the "multiply your credits" offer after a race, while you have some left |
 | Token override | Writes a chosen token balance |
 | Garage level spoof | Makes the client read a garage level you choose |
 | Value scanner | Finds, inspects and freezes values in memory |
