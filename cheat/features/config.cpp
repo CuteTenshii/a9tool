@@ -8,8 +8,6 @@
 #include <cstdlib>
 #include <cstring>
 
-extern HINSTANCE g_hInst;
-
 namespace {
 
 // One table drives both load and save, so a new setting can never be persisted
@@ -37,18 +35,15 @@ const Entry kEntries[] = {
     { "show_fps",             Kind::Bool,  &features::menu::show_fps         },
 };
 
-// Settings live next to the DLL. Falls back to the working directory if the
-// module path can't be resolved (manual-mapped images have no path at all).
+constexpr char kFileName[] = "a9tool_settings.ini";
+
+// A manual-mapped DLL has no path of its own, and the game's working directory
+// changes with how it was launched, so neither can locate the file.
 bool cfg_path(char* out, DWORD size) {
-    DWORD len = GetModuleFileNameA(g_hInst, out, size);
-    if (len == 0 || len >= size) {
-        lstrcpynA(out, "a9tool_settings.ini", static_cast<int>(size));
-        return true;
-    }
-    char* slash = strrchr(out, '\\');
-    if (!slash) { lstrcpynA(out, "a9tool_settings.ini", static_cast<int>(size)); return true; }
-    if (static_cast<DWORD>(slash + 1 - out) + sizeof("a9tool_settings.ini") > size) return false;
-    lstrcpyA(slash + 1, "a9tool_settings.ini");
+    const DWORD len = GetEnvironmentVariableA("LOCALAPPDATA", out, size);
+    if (len == 0 || len + 1 + sizeof(kFileName) > size) return false;
+    out[len] = '\\';
+    lstrcpyA(out + len + 1, kFileName);
     return true;
 }
 
@@ -77,7 +72,7 @@ void apply(const char* key, const char* val) {
 
 void features::config::load() {
     char path[MAX_PATH];
-    if (!cfg_path(path, MAX_PATH)) { logger::write("[config] load: path too long\n"); return; }
+    if (!cfg_path(path, MAX_PATH)) { logger::write("[config] load: LOCALAPPDATA is unusable\n"); return; }
     logger::write("[config] load: %s\n", path);
 
     FILE* f = fopen(path, "r");
@@ -132,7 +127,7 @@ void features::config::flush_if_dirty() {
 
 void features::config::save() {
     char path[MAX_PATH];
-    if (!cfg_path(path, MAX_PATH)) { logger::write("[config] save: path too long\n"); return; }
+    if (!cfg_path(path, MAX_PATH)) { logger::write("[config] save: LOCALAPPDATA is unusable\n"); return; }
     logger::write("[config] save: %s\n", path);
 
     FILE* f = fopen(path, "w");

@@ -101,7 +101,7 @@ it with `--help` for the options that override them.
 
 After `END` you can inject again without restarting the game.
 
-Settings save to `a9tool_settings.ini` in the game's working directory, within a few
+Settings save to `a9tool_settings.ini` in `%LOCALAPPDATA%`, within a few
 seconds of a change and again when you unload.
 
 ### World ESP
