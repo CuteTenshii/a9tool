@@ -24,6 +24,9 @@ extern void*         g_race;
 extern const char*   g_hook_status;
 extern bool          g_hooks_live;
 
+// False once the race on screen has ended, even though its last snapshots remain.
+bool race_running();
+
 void install_hooks();
 
 } // namespace game

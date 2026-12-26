@@ -9,6 +9,7 @@
 #include "../features/features.h"
 #include <MinHook.h>
 #include <windows.h>
+#include <atomic>
 #include <cstdint>
 
 namespace game {
@@ -27,6 +28,14 @@ using RaceSetup_t  = void*(*)(void*, void*);
 static RaceUpdate_t o_race_update = nullptr;
 static RaceSetup_t  o_race_setup  = nullptr;
 static uintptr_t    s_base        = 0;
+
+static std::atomic<ULONGLONG> s_last_update{0};
+
+// The game stops updating a race when it ends without clearing its racers.
+bool game::race_running() {
+    constexpr ULONGLONG kStaleMs = 500;
+    return GetTickCount64() - s_last_update.load(std::memory_order_relaxed) < kStaleMs;
+}
 
 static bool is_valid_ptr(const void* p) {
     uintptr_t a = reinterpret_cast<uintptr_t>(p);
@@ -95,6 +104,7 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
     }
 
     void* result = o_race_update(a1, a2, a3);
+    s_last_update.store(GetTickCount64(), std::memory_order_relaxed);
 
     RacerSpan racers;
     if (!read_racers(a1, racers)) { game::g_racer_count = 0; return result; }

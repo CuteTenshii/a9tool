@@ -14,6 +14,7 @@ static void render_world();
 static void render_minimap();
 
 void features::esp::render() {
+    if (!game::race_running()) return;
     render_world();
     render_minimap();
 }
