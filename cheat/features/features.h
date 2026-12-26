@@ -249,6 +249,9 @@ namespace farm {
     // Career: moves on to the next event with flags left to win, or repeats the first one.
     extern bool next_event;
 
+    // Refills an empty tank with the popup's free CLAIM button, never with tokens.
+    extern bool claim_refills;
+
     // Races to finish before stopping, 0 for no limit.
     extern int32_t race_limit;
 

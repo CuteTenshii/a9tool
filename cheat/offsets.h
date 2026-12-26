@@ -306,6 +306,7 @@ namespace offsets {
     constexpr int32_t   TUTORIAL_PREMIUM_PACK   = 0x17;
     constexpr uintptr_t ALLOWANCE_VT_ACTIVE     = 0x18;  // bool(): replaces ads
     constexpr uintptr_t ALLOWANCE_VT_LEFT       = 0x30;  // int(allowance, uint8_t kind)
+    constexpr uint8_t   ALLOWANCE_FUEL_REFILL   = 3;
     constexpr uint8_t   ALLOWANCE_BONUS_PACK    = 4;
     constexpr uintptr_t MENU_CONTEXT            = 0x1b0;
     constexpr uintptr_t CONTEXT_ADS             = 0xf8;
@@ -439,13 +440,24 @@ namespace offsets {
     constexpr uintptr_t CAR_LIST_CLICK_RVA      = 0x2581080;
     constexpr uintptr_t CAR_LIST_CLICKS         = 0x2c0;
     constexpr uintptr_t CAR_SELECTION_VTABLE_RVA = 0x64d2070;
-    // "button_play". An empty tank swaps it for "button_skip_maintenance", which costs
-    // tokens: only look at that one, never press it.
+    // "button_play". An empty tank swaps it for "button_skip_maintenance", which opens the
+    // refill popup.
     constexpr uintptr_t CAR_SELECTION_START     = 0x6b0;
     constexpr uintptr_t CAR_SELECTION_SKIP      = 0x6b8;
     constexpr uintptr_t CAR_SELECTION_CAR       = 0x4b8;
     // void(screen): the START button's handler, with every check the game makes.
     constexpr uintptr_t CAR_SELECTION_START_CLICK_RVA = 0x24ff3f0;
+    // void(screen): opens the refill popup and waits for it. Pays tokens only when the popup
+    // answers 0, which its token button alone does.
+    constexpr uintptr_t CAR_SELECTION_SKIP_CLICK_RVA  = 0x24fe310;
+    // The skip button gets another handler, with another popup, when this is true.
+    constexpr uintptr_t CAR_SELECTION_SERVICE         = 0x4b0;
+    constexpr uintptr_t CAR_SERVICE_VT_OTHER_REFILL   = 0x320; // bool(service)
+    // "A24_MAINTENANCE_POPUP_refill_v9". Its back key answers 3, which pays nothing.
+    constexpr uintptr_t REFILL_POPUP_VTABLE_RVA = 0x64d7ac8;
+    constexpr uintptr_t REFILL_CLAIM_WIDGET     = 0x3b0; // takes the CLAIM_BUTTON_* offsets
+    // void**(widget, void** out): the button inside "ads_replacement_button_container".
+    constexpr uintptr_t CLAIM_WIDGET_BUTTON_RVA = 0x26a2c70;
 
     // ---- Daily events ----
     // Slots 0x08 and 0x18 of the service behind these hold the requests. The ones between and

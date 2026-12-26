@@ -235,6 +235,10 @@ static void render_farm(bool& changed) {
 
     ImGui::Indent();
     if (enabled(Mode::Career)) render_career_choice(changed);
+    changed |= ImGui::Checkbox("Claim free fuel refills", &claim_refills);
+    ImGui::SetItemTooltip("Refills an empty tank with the free \"Claim\" button while the game\n"
+                          "still offers one, then races on with the same car.\n"
+                          "Never pays tokens for fuel.");
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
     ImGui::InputInt("Races (0 = no limit)", &race_limit);
     if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;

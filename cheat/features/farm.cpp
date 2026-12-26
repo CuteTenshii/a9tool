@@ -13,6 +13,7 @@
 #include <vector>
 
 bool    features::farm::next_event = true;
+bool    features::farm::claim_refills = false;
 int32_t features::farm::race_limit = 0;
 
 namespace {
@@ -28,6 +29,7 @@ using IsClickable_t   = bool(*)(void* screen);
 using Click_t         = void(*)(void* screen);
 using SelectEvent_t   = void(*)(void* map, void* const* item);
 using ClickCar_t      = void(*)(void* clicks, const int32_t* car_id);
+using WidgetButton_t  = void**(*)(void* widget, void** out);
 
 struct Screen {
     void*     object;
@@ -40,6 +42,7 @@ constexpr ULONGLONG kSettleMs         = 2000;
 constexpr ULONGLONG kMultiplierWaitMs = 6000;
 constexpr ULONGLONG kStepTimeoutMs    = 60000;
 constexpr ULONGLONG kStartWaitMs      = 6000;
+constexpr ULONGLONG kRefillWaitMs     = 10000;
 
 ScreenOpened_t  o_screen_opened  = nullptr;
 ScreenClosing_t o_screen_closing = nullptr;
@@ -53,6 +56,9 @@ Click_t         s_click_anyway   = nullptr;
 Click_t         s_click_race     = nullptr;
 SelectEvent_t   s_select_event   = nullptr;
 ClickCar_t      s_click_car      = nullptr;
+Click_t         s_click_skip     = nullptr;
+Click_t         s_click_claim    = nullptr;
+WidgetButton_t  s_widget_button  = nullptr;
 uintptr_t       s_base           = 0;
 bool            s_hooked         = false;
 
@@ -63,6 +69,9 @@ int32_t              s_picked_car = 0;
 std::vector<int32_t> s_played_events;
 std::vector<int32_t> s_empty_cars;
 std::vector<int32_t> s_refused_cars;   // by the current event only
+int32_t              s_refill_car    = 0;   // its refill popup was opened since the last START
+ULONGLONG            s_refill_since  = 0;
+bool                 s_refill_claimed = false;
 
 std::atomic<bool>      s_enabled{false};
 std::atomic<bool>      s_fresh_run{false};
@@ -137,12 +146,15 @@ void hk_screen_closing(void* screen) {
     o_screen_closing(screen);
 }
 
-void* button_state(const void* screen, uintptr_t offset) {
-    const uintptr_t button = mem::read<uintptr_t>(address(screen) + offset);
+void* state_of_button(uintptr_t button) {
     if (!button) return nullptr;
     const uintptr_t bases = mem::read<uintptr_t>(button + offsets::BUTTON_BASES);
     return reinterpret_cast<void*>(button + offsets::BUTTON_BASES +
                                    mem::read<int32_t>(bases + offsets::BUTTON_BASES_STATE));
+}
+
+void* button_state(const void* screen, uintptr_t offset) {
+    return state_of_button(mem::read<uintptr_t>(address(screen) + offset));
 }
 
 bool button_active(const void* screen, uintptr_t offset) {
@@ -150,11 +162,14 @@ bool button_active(const void* screen, uintptr_t offset) {
     return state && mem::vcall<bool>(state, offsets::BUTTON_STATE_VT_ACTIVE);
 }
 
-// An empty tank hides START, so being active is not enough for it.
-bool button_shown(const void* screen, uintptr_t offset) {
-    void* state = button_state(screen, offset);
+bool shown_and_active(void* state) {
     return state && mem::vcall<bool>(state, offsets::BUTTON_STATE_VT_SHOWN) &&
            mem::vcall<bool>(state, offsets::BUTTON_STATE_VT_ACTIVE);
+}
+
+// An empty tank hides START, so being active is not enough for it.
+bool button_shown(const void* screen, uintptr_t offset) {
+    return shown_and_active(button_state(screen, offset));
 }
 
 // The results screens differ in where they keep NEXT, which their key handler tells apart.
@@ -398,6 +413,73 @@ void leave_car(const Screen& cars, std::vector<int32_t>& excluded, const char* w
     mem::vcall<void>(cars.object, offsets::SCREEN_VT_KEY);
 }
 
+// The free claims that replace ads. Works on any screen, they all keep the same context.
+bool free_refill_left(const Screen& screen) {
+    const uintptr_t context = mem::read<uintptr_t>(address(screen.object) + offsets::SCREEN_CONTEXT);
+    void* ads      = mem::read<void*>(context + offsets::CONTEXT_ADS);
+    void* provider = mem::read<void*>(context + offsets::CONTEXT_PROVIDER);
+    if (!ads || !provider) return false;
+    void* allowance = nullptr;
+    mem::vcall<void*>(provider, offsets::PROVIDER_VT_ALLOWANCE, &allowance);
+    if (!allowance) return false;
+    const bool    ads_offered = mem::vcall<bool>(ads, offsets::ADS_VT_AVAILABLE);
+    const bool    active      = mem::vcall<bool>(allowance, offsets::ALLOWANCE_VT_ACTIVE);
+    const bool    needs_popup = mem::vcall<bool>(allowance, offsets::ALLOWANCE_VT_NEEDS_POPUP);
+    const int32_t left        = mem::vcall<int32_t>(allowance, offsets::ALLOWANCE_VT_LEFT,
+                                                    offsets::ALLOWANCE_FUEL_REFILL);
+    logger::write("[farm] fuel refill: ad offered=%d, free claims on=%d, needs popup=%d, left=%d\n",
+                  ads_offered, active, needs_popup, left);
+    return !ads_offered && active && !needs_popup && left > 0;
+}
+
+bool may_refill(const Screen& cars) {
+    if (!features::farm::claim_refills || s_refill_car == s_picked_car) return false;
+    void* service = mem::read<void*>(address(cars.object) + offsets::CAR_SELECTION_SERVICE);
+    if (!service || mem::vcall<bool>(service, offsets::CAR_SERVICE_VT_OTHER_REFILL)) {
+        logger::write("[farm] this car uses a refill popup the farm does not know\n");
+        return false;
+    }
+    return free_refill_left(cars);
+}
+
+void open_refill(const Screen& cars) {
+    logger::write("[farm] car %d is out of fuel, opening the refill popup\n", s_picked_car);
+    s_refill_car     = s_picked_car;
+    s_refill_since   = GetTickCount64();
+    s_refill_claimed = false;
+    enter(Phase::CarSelection);
+    s_click_skip(cars.object);   // returns once the popup has closed
+}
+
+bool claim_ready(const Screen& popup, void* widget) {
+    void* button = nullptr;
+    s_widget_button(widget, &button);
+    void* connection = mem::read<void*>(address(widget) + offsets::CLAIM_BUTTON_CONNECTION);
+    return shown_and_active(state_of_button(address(button))) && connection &&
+           mem::vcall<int32_t>(connection, offsets::CONNECTION_VT_STATE) !=
+               offsets::CONNECTION_OFFLINE &&
+           free_refill_left(popup);
+}
+
+// The popup closes by itself once the tank is no longer empty.
+void claim_refill(const Screen& popup) {
+    // You may have opened this popup yourself, then it is yours to answer.
+    if (!features::farm::claim_refills || !s_refill_car || s_refill_car != s_picked_car) return;
+    void* widget = mem::read<void*>(address(popup.object) + offsets::REFILL_CLAIM_WIDGET);
+    if (!s_refill_claimed && widget && claim_ready(popup, widget)) {
+        logger::write("[farm] claiming the free refill for car %d\n", s_refill_car);
+        s_refill_claimed = true;
+        s_refill_since   = GetTickCount64();
+        s_click_claim(widget);
+        return;
+    }
+    if (GetTickCount64() - s_refill_since < kRefillWaitMs) return;
+    logger::write("[farm] the tank was not refilled (claim pressed=%d), closing the popup\n",
+                  s_refill_claimed);
+    enter(Phase::CarSelection);
+    mem::vcall<void>(popup.object, offsets::SCREEN_VT_KEY);
+}
+
 void start_race(const Screen& cars) {
     void* selected = mem::read<void*>(address(cars.object) + offsets::CAR_SELECTION_CAR);
     if (!selected) return;
@@ -418,7 +500,8 @@ void start_race(const Screen& cars) {
         return;
     }
     if (button_shown(cars.object, offsets::CAR_SELECTION_SKIP)) {
-        leave_car(cars, s_empty_cars, "is out of fuel");
+        if (may_refill(cars)) open_refill(cars);
+        else leave_car(cars, s_empty_cars, "is out of fuel");
         return;
     }
     if (!button_shown(cars.object, offsets::CAR_SELECTION_START)) {
@@ -426,6 +509,12 @@ void start_race(const Screen& cars) {
             leave_car(cars, s_refused_cars, "cannot start");
         return;
     }
+    if (s_refill_claimed && s_refill_car == car_id) {
+        logger::write("[farm] car %d has fuel again\n", car_id);
+        features::notify::push(features::notify::Kind::Info, "Fuel refill claimed", nullptr);
+    }
+    s_refill_car     = 0;
+    s_refill_claimed = false;
     logger::write("[farm] pressing START with car %d\n", car_id);
     enter(Phase::Starting);
     s_click_start(cars.object);
@@ -494,6 +583,8 @@ void tick() {
         else if (kind == (career ? offsets::CAR_SELECTION_VTABLE_RVA
                                  : offsets::EVENT_CAR_SELECTION_VTABLE_RVA))
             start_race(top);
+        else if (kind == offsets::REFILL_POPUP_VTABLE_RVA)
+            claim_refill(top);
     }
 }
 
@@ -520,6 +611,9 @@ void features::farm::install_hook(uintptr_t base) {
                                  offsets::REPLAY_ANYWAY_CLICK_RVA,
                                  offsets::EVENT_HUB_RACE_CLICK_RVA,
                                  offsets::CAR_SELECTION_START_CLICK_RVA,
+                                 offsets::CAR_SELECTION_SKIP_CLICK_RVA,
+                                 offsets::CLAIM_BUTTON_CLICK_RVA,
+                                 offsets::CLAIM_WIDGET_BUTTON_RVA,
                                  offsets::LOOP_DEPTH_OPEN_RVA })
         if (!mem::is_executable_address(base, base + rva)) {
             logger::write("[farm] no usable screen functions on this build\n");
@@ -532,6 +626,9 @@ void features::farm::install_hook(uintptr_t base) {
     s_click_race   = reinterpret_cast<Click_t>(base + offsets::EVENT_HUB_RACE_CLICK_RVA);
     s_select_event = reinterpret_cast<SelectEvent_t>(base + offsets::MAP_SELECT_RVA);
     s_click_car    = reinterpret_cast<ClickCar_t>(base + offsets::CAR_LIST_CLICK_RVA);
+    s_click_skip   = reinterpret_cast<Click_t>(base + offsets::CAR_SELECTION_SKIP_CLICK_RVA);
+    s_click_claim  = reinterpret_cast<Click_t>(base + offsets::CLAIM_BUTTON_CLICK_RVA);
+    s_widget_button = reinterpret_cast<WidgetButton_t>(base + offsets::CLAIM_WIDGET_BUTTON_RVA);
     s_open_depth   = reinterpret_cast<LoopDepth_t>(base + offsets::LOOP_DEPTH_OPEN_RVA);
 
     // Without the closing hook a closed screen could still be clicked, so it comes first.
@@ -591,6 +688,8 @@ void features::farm::race_started(Mode mode, int32_t event_id, int32_t car_id) {
         s_played_events.clear();
         s_empty_cars.clear();
         s_refused_cars.clear();
+        s_refill_car     = 0;
+        s_refill_claimed = false;
     }
     if (s_phase == Phase::WaitingForRace) {
         s_event_id = event_id;

@@ -200,8 +200,9 @@ a nested main loop that returns when the screen closes, so clicks are made while
 dispatches a message (`LOOP_DEPTH_RVA`), never from a frame hook. The window's own messages
 arrive on another thread. The map opens a car list first, and START is on the screen after
 it. The value behind `LISTED_CAR_VT_STATS` slot `0xa8` is the car's rank, not its id. The
-car selection swaps START for a "skip maintenance" button when the tank is empty; that one
-costs tokens. Daily events ("TLE") use the same car list and START classes under other
+car selection swaps START for a "skip maintenance" button when the tank is empty. It opens the
+refill popup, which pays tokens only when it answers 0 (its token button). The free claim is a
+separate widget in it (`REFILL_CLAIM_WIDGET`), the same class as the credits multiplier's. Daily events ("TLE") use the same car list and START classes under other
 vtables, with a hub screen in place of the map. Each solo reward card on it holds its goal,
 which knows its conditions, its limit and how often it was won (`game/daily_event.cpp`). To
 find a screen's NEXT button, read its key handler in vtable slot `0xa8`.
