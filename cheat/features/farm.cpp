@@ -431,6 +431,17 @@ void start_race(const Screen& cars) {
     s_click_start(cars.object);
 }
 
+// Leaving a car the game opened by itself leads back to the map instead of the car list.
+void skip_event() {
+    if (!features::farm::next_event) {
+        stop("This event cannot be started with your car");
+        return;
+    }
+    logger::write("[farm] event %d cannot be started, skipping it\n", s_event_id.load());
+    s_played_events.push_back(s_event_id);
+    enter(Phase::Results);
+}
+
 const char* timeout_reason(Phase phase) {
     switch (phase) {
         case Phase::Results:      return "The map or event did not open after the race";
@@ -473,7 +484,9 @@ void tick() {
         else press_next(top);
     } else if (phase == Phase::CarSelection) {
         const uintptr_t kind = top.vtable - s_base;
-        if (career && kind == offsets::REPLAY_POPUP_VTABLE_RVA)
+        if (career && is_map(top))
+            skip_event();
+        else if (career && kind == offsets::REPLAY_POPUP_VTABLE_RVA)
             play_anyway(top);
         else if (kind == (career ? offsets::CAR_LIST_VTABLE_RVA
                                  : offsets::EVENT_CAR_LIST_VTABLE_RVA))
