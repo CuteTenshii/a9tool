@@ -266,6 +266,7 @@ void game::install_hooks() {
     features::drive_log::init(s_base);
     features::speedrun::install_hook(s_base);
     features::rivals::install_hook(s_base);
+    features::countdown::install_hook(s_base);
     features::speedhack::install_hook(s_base);
     features::fov::install_hook(s_base);
     features::invuln::install_hook(s_base);

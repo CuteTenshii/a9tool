@@ -430,6 +430,11 @@ void features::menu::render() {
                 if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
                 ImGui::Unindent();
             }
+            ImGui::BeginDisabled(!features::countdown::available());
+            changed |= ImGui::Checkbox("Skip countdown", &features::countdown::skip_enabled);
+            ImGui::SetItemTooltip("Starts the race without the 3-2-1. Only in career races and\n"
+                                  "daily events.");
+            ImGui::EndDisabled();
             ImGui::BeginDisabled(!features::goals::available());
             changed |= ImGui::Checkbox("Complete all race goals", &features::goals::enabled);
             ImGui::SetItemTooltip("Reports the position and stats each goal asks for when\n"

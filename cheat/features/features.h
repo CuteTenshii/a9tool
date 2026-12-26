@@ -78,8 +78,21 @@ namespace rivals {
     void race_starting();
     void race_over();
 
+    // A career race or daily event was started and has not finished yet.
+    bool solo_race();
+
     // Call once per race step with the player's car, or 0 when there is none. Game thread only.
     void tick(uintptr_t player_car, int64_t delta_us);
+}
+
+namespace countdown {
+    // Starts career races and daily events without the 3-2-1.
+    extern bool skip_enabled;
+
+    void install_hook(uintptr_t base);
+
+    // False when the race could not be hooked on this build.
+    bool available();
 }
 
 namespace drive_log {

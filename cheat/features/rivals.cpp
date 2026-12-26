@@ -123,6 +123,8 @@ void features::rivals::race_starting() {
 
 void features::rivals::race_over() { s_solo_race = false; }
 
+bool features::rivals::solo_race() { return s_solo_race.load(); }
+
 void features::rivals::tick(uintptr_t player_car, int64_t delta_us) {
     if (player_car) {
         const Vec3 position = game::car::position(player_car);

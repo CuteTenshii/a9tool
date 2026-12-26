@@ -33,6 +33,7 @@ const Entry kEntries[] = {
     { "speedrun_enabled",     Kind::Bool,  &features::speedrun::enabled      },
     { "dumb_rivals",          Kind::Bool,  &features::rivals::dumb_enabled   },
     { "rivals_dumbness",      Kind::Int,   &features::rivals::dumbness       },
+    { "skip_countdown",       Kind::Bool,  &features::countdown::skip_enabled },
     { "drive_log_enabled",    Kind::Bool,  &features::drive_log::enabled     },
     { "credits_enabled",      Kind::Bool,  &features::wallet::credits.enabled },
     { "credits_amount",       Kind::Int,   &features::wallet::credits.amount },

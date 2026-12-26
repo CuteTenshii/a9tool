@@ -17,6 +17,7 @@ add_library(cheat SHARED
     features/drive_log.cpp
     features/speedrun.cpp
     features/rivals.cpp
+    features/countdown.cpp
     features/wallet.cpp
     features/garage.cpp
     features/goals.cpp

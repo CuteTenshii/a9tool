@@ -172,7 +172,10 @@ start in the air. Plain nitro hardly adds speed. `features/rivals.cpp` spoils th
 result of the AI's steering (`AI_STEER_RVA`) for every car but the player's, which the same
 function steers on auto-pilot. The steering result also says whether to drift
 (`AI_STEERING_DRIFT`), which speedrun driving only allows where the road turns.
-The AI's times vary by up to 2 s in the same
+`features/countdown.cpp` turns on the game's own skip flag (`COUNTDOWN_SKIP_FLAG_RVA`) while the
+countdown starts. Do not end it later: on tracks with a start scene the countdown's update slot is
+empty, the scene runs it, and the race's skip method (vtable slot 0x18) starts the cars while the
+scene plays on. The AI's times vary by up to 2 s in the same
 event, so compare averages, with "Log driving data" on. Race goals override the end-of-race
 check
 `GOAL_MET_RVA` and the display states from `GOAL_LIVE_STATES_RVA`; to find them again,

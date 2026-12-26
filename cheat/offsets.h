@@ -169,6 +169,16 @@ namespace offsets {
     // caller (sub_14054d390) splits long frames into steps of at most 100 ms the same way.
     constexpr uintptr_t RACE_STEP_RVA = 0x5682d0;
 
+    // ---- Race phases ----
+    constexpr uintptr_t RACE_PHASE               = 0x3c0; // int: 1 intro, 2 countdown, 3 racing
+    // void(race): vtable slot 0x10 of every race class, goes from the intro to the countdown.
+    constexpr uintptr_t RACE_START_COUNTDOWN_RVA = 0x46dbb40;
+    // uint32_t*(): the game's own switch. The timed and the scene countdown end at once if it is
+    // on when they start. Three int copies, each XORed with its address and a key of its own.
+    constexpr uintptr_t COUNTDOWN_SKIP_FLAG_RVA  = 0x4738890;
+    // bool(const uint32_t* flag): decodes such a flag, and reports copies that disagree.
+    constexpr uintptr_t READ_PROTECTED_BOOL_RVA  = 0x2754a0;
+
     // ---- Race goals ----
     // A goal is a vector of 0x20-byte conditions (jtl::variant, type at +0x18). The race
     // stat each one compares comes from sub_1437e0f40.
