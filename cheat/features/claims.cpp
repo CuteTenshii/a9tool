@@ -120,21 +120,28 @@ bool is_provider(const void* object) {
     return known;
 }
 
+// Null when the menu's context is not laid out as expected.
+void* context_member(const uint8_t* menu, void* provider, uintptr_t offset) {
+    const uintptr_t context = mem::read<uintptr_t>(reinterpret_cast<uintptr_t>(menu) + offsets::MENU_CONTEXT);
+    void* context_provider  = nullptr;
+    void* member            = nullptr;
+    if (mem::safe_read(context + offsets::CONTEXT_PROVIDER, &context_provider, sizeof(void*)) &&
+        mem::safe_read(context + offset, &member, sizeof(void*)) &&
+        context_provider == provider && member)
+        return member;
+
+    static bool s_logged = false;
+    if (!s_logged)
+        logger::write("[claims] main menu context not recognised, ad and map rewards skipped\n");
+    s_logged = true;
+    return nullptr;
+}
+
 // Whether the game would show an ad rather than hand over an ad reward for free. An
 // unknown layout counts as yes, which leaves those rewards alone.
 bool ads_offered(const uint8_t* menu, void* provider) {
-    const uintptr_t context = mem::read<uintptr_t>(reinterpret_cast<uintptr_t>(menu) + offsets::MENU_CONTEXT);
-    void* context_provider  = nullptr;
-    void* ads               = nullptr;
-    if (!mem::safe_read(context + offsets::CONTEXT_PROVIDER, &context_provider, sizeof(void*)) ||
-        !mem::safe_read(context + offsets::CONTEXT_ADS, &ads, sizeof(void*)) ||
-        context_provider != provider || !ads) {
-        static bool s_logged = false;
-        if (!s_logged) logger::write("[claims] main menu context not recognised, ad rewards skipped\n");
-        s_logged = true;
-        return true;
-    }
-    return vcall<bool>(ads, offsets::ADS_VT_AVAILABLE);
+    void* ads = context_member(menu, provider, offsets::CONTEXT_ADS);
+    return !ads || vcall<bool>(ads, offsets::ADS_VT_AVAILABLE);
 }
 
 int64_t hk_update_badge(uint8_t* menu) {
@@ -142,7 +149,11 @@ int64_t hk_update_badge(uint8_t* menu) {
     const int64_t result = o_update_badge(menu);
     void* provider = mem::read<void*>(reinterpret_cast<uintptr_t>(menu) + offsets::MENU_PROVIDER);
     s_provider     = is_provider(provider) ? provider : nullptr;
-    if (s_provider.load()) s_ads_offered = ads_offered(menu, provider);
+    if (s_provider.load()) {
+        s_ads_offered = ads_offered(menu, provider);
+        if (void* game_modes = context_member(menu, provider, offsets::CONTEXT_GAME_MODES))
+            features::map_rewards::collect(game_modes);
+    }
     features::claims::claim_ready();
     return result;
 }
@@ -182,6 +193,7 @@ void features::claims::claim_ready() {
     }
     features::packs::claim_ready(provider, s_ads_offered);
     features::season::claim_ready(provider);
+    features::map_rewards::claim_ready(provider);
 }
 
 void features::claims::stop() { s_provider = nullptr; }

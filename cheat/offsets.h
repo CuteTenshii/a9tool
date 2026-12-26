@@ -285,6 +285,24 @@ namespace offsets {
     // Legend Season. The flag is at +4.
     constexpr uintptr_t SEASON_VT_EVENT          = 0x20;
 
+    // ---- Career map rewards ----
+    // The round nodes between events. The game calls them satellites, and each belongs to
+    // the event before it: the request takes that event's id.
+    constexpr uintptr_t CONTEXT_GAME_MODES           = 0x130;
+    constexpr uintptr_t MODES_VT_CAREER              = 0x18;  // void(modes, out)
+    constexpr uintptr_t CAREER_VTABLE_RVA            = 0x6287000;
+    constexpr uintptr_t CAREER_SEASONS               = 0xd8;  // vector of season pointers
+    constexpr uintptr_t CAREER_SEASON_VTABLE_RVA     = 0x63cb5d8;
+    constexpr uintptr_t CAREER_SEASON_EVENTS         = 0x68;  // vector of event pointers
+    constexpr uintptr_t CAREER_EVENT_VTABLE_RVA      = 0x63cb308;
+    constexpr uintptr_t EVENT_VT_ID                  = 0x0;   // int32_t*(event, out)
+    constexpr uintptr_t EVENT_VT_HAS_SATELLITE       = 0x88;  // bool()
+    constexpr uintptr_t EVENT_VT_SATELLITE_CLAIMABLE = 0x90;  // bool()
+    constexpr uintptr_t SERVICES_VT_CAREER           = 0x10;  // void(services, out)
+    // int64_t(service, const int32_t* id, callback). Holds the string ClaimSatelliteReward.
+    constexpr uintptr_t CLAIM_SATELLITE_REWARD_RVA        = 0x1ecc870;
+    constexpr uintptr_t CAREER_SERVICE_VT_CLAIM_SATELLITE = 0x20;
+
     // ---- Underpowered car warning ----
     // bool(config): the setting isUnderPoweredCarPopupActive.
     constexpr uintptr_t UNDERPOWERED_WARNING_ACTIVE_RVA = 0x1665eb0;

@@ -220,6 +220,15 @@ void features::menu::render() {
             ImGui::EndDisabled();
             if (!features::season::available())
                 ImGui::TextDisabled("Legend Season: not available on this game build");
+            ImGui::BeginDisabled(!features::map_rewards::available());
+            changed |= ImGui::Checkbox("Auto-claim career map rewards",
+                                       &features::map_rewards::enabled);
+            ImGui::SetItemTooltip("Claims the unlocked rewards between the events of the career\n"
+                                  "map, such as \"10 Tokens\", when the main menu opens or\n"
+                                  "refreshes. Locked ones are left alone.");
+            ImGui::EndDisabled();
+            if (!features::map_rewards::available())
+                ImGui::TextDisabled("Career map rewards: not available on this game build");
             ImGui::BeginDisabled(!features::triumph::available());
             changed |= ImGui::Checkbox("Skip Triumph reward screen",
                                        &features::triumph::skip_enabled);

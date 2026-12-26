@@ -21,6 +21,7 @@ add_library(cheat SHARED
     features/claims.cpp
     features/packs.cpp
     features/season.cpp
+    features/map_rewards.cpp
     features/triumph.cpp
     features/multiplier.cpp
     features/menu.cpp

@@ -195,6 +195,7 @@ void game::install_hooks() {
     features::underpowered::install_hook(s_base);
     features::packs::init(s_base);
     features::season::init(s_base);
+    features::map_rewards::init(s_base);
     features::claims::install_hook(s_base);
     features::multiplier::install_hook(s_base);
     features::triumph::install_hook(s_base);
