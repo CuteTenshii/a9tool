@@ -191,6 +191,7 @@ void game::install_hooks() {
     features::speedhack::install_hook(s_base);
     features::invuln::install_hook(s_base);
     features::goals::install_hook(s_base);
+    features::packs::init(s_base);
     features::claims::install_hook(s_base);
     features::multiplier::install_hook(s_base);
 

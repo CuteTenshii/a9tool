@@ -18,6 +18,8 @@ Proton.
 | Race goals | Reports the finishing position or stats a career race asks for |
 | Auto-claim | Claims finished daily goals and challenges in the main menu |
 | Credits multiplier | Claims the "multiply your credits" offer after a race, while you have some left |
+| Auto-claim card packs | Claims the Premium Pack when it is free and the Bonus Packs you have left. Never spends tokens. Only Bonus Packs are confirmed in game so far |
+| Auto-claim free pack | Claims the Classic Pack once its timer has run out. Not confirmed in game yet |
 | Token override | Writes a chosen token balance |
 | Garage level spoof | Makes the client read a garage level you choose |
 | Value scanner | Finds, inspects and freezes values in memory |

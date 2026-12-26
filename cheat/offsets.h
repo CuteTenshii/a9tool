@@ -185,7 +185,7 @@ namespace offsets {
     // void(provider): destructor of the object that owns the models below.
     constexpr uintptr_t DESTROY_PROVIDER_RVA  = 0x167e870;
     constexpr uintptr_t PROVIDER_ROOT         = 0x100;
-    constexpr uintptr_t PROVIDER_VT_MISSIONS  = 0xc8;  // void(provider, out)
+    constexpr uintptr_t PROVIDER_VT_PROFILE   = 0xc8;  // void(provider, out)
     constexpr uintptr_t PROVIDER_VT_DAILY     = 0x108; // void(provider, out)
     constexpr uintptr_t ROOT_VT_SERVICES      = 0x48;  // void(root, out)
     constexpr uintptr_t SERVICES_VT_DAILY     = 0x18;  // void(services, out)
@@ -219,6 +219,49 @@ namespace offsets {
     constexpr uintptr_t ALLOWANCE_VT_NEEDS_POPUP = 0x20; // bool()
     constexpr uintptr_t CONNECTION_VT_STATE      = 0x08; // int()
     constexpr int32_t   CONNECTION_OFFLINE       = 2;
+
+    // ---- Card packs ----
+    // The popups' own handlers wait for the server on the game thread, so these are the
+    // requests underneath. Each holds its name as a string: BuyGachaBox,
+    // ClaimLevelUpGachaBoxes, MiscellaneousClaimAdsReplacement.
+    // int64_t(service, uint8_t box, int count, uint8_t, uint8_t, uint16_t*, callback)
+    constexpr uintptr_t BUY_PACK_RVA            = 0x1ebfa40;
+    constexpr uintptr_t PACK_SERVICE_VT_BUY     = 0x08;
+    // int64_t(service, {uint16_t level, bool set}*, int count, callback)
+    constexpr uintptr_t CLAIM_LEVEL_PACK_RVA    = 0x1ecbf00;
+    constexpr uintptr_t PACK_SERVICE_VT_LEVEL   = 0x28;
+    // int64_t(service, uint8_t kind, options*, callback)
+    constexpr uintptr_t CLAIM_WITHOUT_AD_RVA    = 0x1efb310;
+    constexpr uintptr_t MISSIONS_SERVICE_VT_AD  = 0x48;
+    constexpr uintptr_t SERVICES_VT_PACKS       = 0x40;  // void(services, out)
+    // bool(classicPack): its timer has run out.
+    constexpr uintptr_t CLASSIC_PACK_READY_RVA  = 0x17c6e70;
+    // void(classicPack, out): the box for the current garage level.
+    constexpr uintptr_t CLASSIC_PACK_BOX_RVA    = 0x17c6960;
+    constexpr uintptr_t BOX_VT_ID               = 0x38;  // uint8_t(), first virtual base
+    constexpr uintptr_t PROVIDER_VT_ALLOWANCE   = 0x78;  // void(provider, out)
+    constexpr uintptr_t PROVIDER_VT_PACKS       = 0xa8;  // void(provider, out)
+    constexpr uintptr_t PACKS_VT_LOCKED         = 0x60;  // bool()
+    constexpr uintptr_t PACKS_VT_BONUS          = 0xb8;  // void(packs, out)
+    constexpr uintptr_t PACKS_VT_PREMIUM        = 0xd0;  // void(packs, out, level*, stage*)
+    constexpr uintptr_t PACKS_VT_CLASSIC        = 0xd8;  // void(packs, out)
+    constexpr uintptr_t PREMIUM_PACK_PRICE      = 0x88;
+    constexpr uintptr_t PRICE_VT_COUNT          = 0x48;  // int()
+    constexpr uintptr_t PROFILE_VT_GARAGE_LEVEL = 0x80;  // uint16_t*(profile, out)
+    constexpr uintptr_t PROFILE_VT_STAGE        = 0xb0;  // uint16_t*(profile, out, level*)
+    constexpr uintptr_t PROFILE_VT_LAST_CLAIMED = 0xd0;  // uint16_t*(profile, out)
+    // bool(profile, level*, stage*): that level's free Premium Pack was claimed.
+    constexpr uintptr_t PROFILE_VT_CLAIMED      = 0xd8;
+    constexpr uintptr_t PROFILE_VT_TUTORIAL     = 0x100; // int(profile, id): 0 not done
+    constexpr int32_t   TUTORIAL_CLASSIC_PACK   = 0x16;
+    constexpr int32_t   TUTORIAL_PREMIUM_PACK   = 0x17;
+    constexpr uintptr_t ALLOWANCE_VT_ACTIVE     = 0x18;  // bool(): replaces ads
+    constexpr uintptr_t ALLOWANCE_VT_LEFT       = 0x30;  // int(allowance, uint8_t kind)
+    constexpr uint8_t   ALLOWANCE_BONUS_PACK    = 4;
+    constexpr uintptr_t MENU_CONTEXT            = 0x1b0;
+    constexpr uintptr_t CONTEXT_ADS             = 0xf8;
+    constexpr uintptr_t CONTEXT_PROVIDER        = 0x128;
+    constexpr uintptr_t ADS_VT_AVAILABLE        = 0x18;  // bool()
 
     // ---- RacerState serialiser ----
     // Not called by the DLL, recorded because it is the source of truth for the

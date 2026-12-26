@@ -1,4 +1,5 @@
 #include "features.h"
+#include "claim_request.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
@@ -16,9 +17,6 @@ constexpr int32_t kComboClaimable   = 1;
 constexpr int32_t kMissionClaimable = 1;
 constexpr int8_t  kMissionSlots     = 32;
 constexpr size_t  kMaxDailyTasks    = 32;
-
-// How long a request that changed nothing waits before it is sent again.
-constexpr ULONGLONG kRetryMs = 60000;
 
 struct ByteList {
     const uint8_t* begin;
@@ -39,87 +37,23 @@ bool               s_hooked             = false;
 uintptr_t          s_base               = 0;
 
 std::atomic<void*> s_provider{nullptr};
-std::atomic<DWORD> s_game_thread{0};
+bool               s_ads_offered = true;
 
+using namespace claim_request;
 using mem::vcall;
 
-// These getters all write a pointer through their first argument.
-template<typename... Args>
-void* get_object(void* object, uintptr_t slot, Args... args) {
+// Extra arguments follow the out pointer, as in the game's own getters.
+void* mission_in_slot(void* missions, int8_t slot) {
     void* out = nullptr;
-    vcall<void*>(object, slot, &out, args...);
+    vcall<void*>(missions, offsets::MISSIONS_VT_SLOT, &out, slot);
     return out;
 }
 
-class Request {
-public:
-    explicit Request(const char* name) : name_(name) {}
+Request s_daily("daily goals", features::claims::claim_ready);
+Request s_missions("challenges", features::claims::claim_ready);
 
-    // False while one is in flight, or when the same one was sent a moment ago.
-    bool begin(uint64_t key) {
-        const ULONGLONG now = GetTickCount64();
-        if (now < retry_at_ && (in_flight_ || key == key_)) return false;
-        in_flight_ = true;
-        key_       = key;
-        retry_at_  = now + kRetryMs;
-        return true;
-    }
-
-    void finish(bool accepted) {
-        in_flight_ = false;
-        logger::write("[claims] %s: %s\n", name_, accepted ? "claimed" : "refused");
-    }
-
-private:
-    const char* name_;
-    uint64_t    key_       = 0;
-    ULONGLONG   retry_at_  = 0;
-    bool        in_flight_ = false;
-};
-
-Request s_daily("daily goals");
-Request s_missions("challenges");
-
-void claim_ready();
-
-// Stands in for the game's callback object. The game moves and destroys the one it is
-// given; these are static and hold no state, so both do nothing.
-struct Callback {
-    const void* const* vtable;
-    Request*           request;
-};
-
-void callback_invoke(Callback* self, const uint8_t* result) {
-    hookguard::Scope guard;
-    self->request->finish(result[offsets::CLAIM_RESULT_ACCEPTED] != 0);
-    if (GetCurrentThreadId() == s_game_thread.load()) claim_ready();
-}
-Callback* callback_move(Callback* self, void** storage, size_t) {
-    *storage = nullptr;
-    return self;
-}
-bool callback_is_empty(const Callback*) { return false; }
-void callback_destroy(Callback*, int32_t) {}
-
-const void* const kCallbackVtable[] = {
-    reinterpret_cast<const void*>(callback_invoke),
-    reinterpret_cast<const void*>(callback_move),
-    reinterpret_cast<const void*>(callback_is_empty),
-    reinterpret_cast<const void*>(callback_destroy),
-};
-
-Callback s_daily_callback{ kCallbackVtable, &s_daily };
-Callback s_missions_callback{ kCallbackVtable, &s_missions };
-
-struct CallbackRef {
-    Callback* callback;
-    void*     storage[5];
-};
-
-void* services_of(void* provider) {
-    void* root = mem::read<void*>(reinterpret_cast<uintptr_t>(provider) + offsets::PROVIDER_ROOT);
-    return get_object(root, offsets::ROOT_VT_SERVICES);
-}
+Callback s_daily_callback(&s_daily);
+Callback s_missions_callback(&s_missions);
 
 void claim_daily_goals(void* provider) {
     void* model = get_object(provider, offsets::PROVIDER_VT_DAILY);
@@ -159,10 +93,10 @@ void claim_daily_goals(void* provider) {
 }
 
 void claim_missions(void* provider) {
-    void*    model = get_object(provider, offsets::PROVIDER_VT_MISSIONS);
+    void*    model = get_object(provider, offsets::PROVIDER_VT_PROFILE);
     uint64_t ready = 0;
     for (int8_t slot = 0; slot < kMissionSlots; ++slot) {
-        void* mission = get_object(model, offsets::MISSIONS_VT_SLOT, slot);
+        void* mission = mission_in_slot(model, slot);
         if (mission && vcall<int32_t>(mission, offsets::MISSION_VT_STATE) == kMissionClaimable)
             ready |= 1ULL << slot;
     }
@@ -171,13 +105,6 @@ void claim_missions(void* provider) {
     logger::write("[claims] claiming challenges, slots 0x%llx\n", static_cast<unsigned long long>(ready));
     CallbackRef callback{ &s_missions_callback, {} };
     s_claim_all_missions(get_object(services_of(provider), offsets::SERVICES_VT_MISSIONS), &callback);
-}
-
-void claim_ready() {
-    void* provider = s_provider.load();
-    if (!features::claims::enabled || !provider) return;
-    claim_daily_goals(provider);
-    claim_missions(provider);
 }
 
 bool is_provider(const void* object) {
@@ -193,13 +120,30 @@ bool is_provider(const void* object) {
     return known;
 }
 
+// Whether the game would show an ad rather than hand over an ad reward for free. An
+// unknown layout counts as yes, which leaves those rewards alone.
+bool ads_offered(const uint8_t* menu, void* provider) {
+    const uintptr_t context = mem::read<uintptr_t>(reinterpret_cast<uintptr_t>(menu) + offsets::MENU_CONTEXT);
+    void* context_provider  = nullptr;
+    void* ads               = nullptr;
+    if (!mem::safe_read(context + offsets::CONTEXT_PROVIDER, &context_provider, sizeof(void*)) ||
+        !mem::safe_read(context + offsets::CONTEXT_ADS, &ads, sizeof(void*)) ||
+        context_provider != provider || !ads) {
+        static bool s_logged = false;
+        if (!s_logged) logger::write("[claims] main menu context not recognised, ad rewards skipped\n");
+        s_logged = true;
+        return true;
+    }
+    return vcall<bool>(ads, offsets::ADS_VT_AVAILABLE);
+}
+
 int64_t hk_update_badge(uint8_t* menu) {
     hookguard::Scope guard;
     const int64_t result = o_update_badge(menu);
-    s_game_thread = GetCurrentThreadId();
     void* provider = mem::read<void*>(reinterpret_cast<uintptr_t>(menu) + offsets::MENU_PROVIDER);
     s_provider     = is_provider(provider) ? provider : nullptr;
-    claim_ready();
+    if (s_provider.load()) s_ads_offered = ads_offered(menu, provider);
+    features::claims::claim_ready();
     return result;
 }
 
@@ -227,6 +171,16 @@ void features::claims::install_hook(uintptr_t base) {
                             hk_destroy_provider, &o_destroy_provider) &&
                hook::create("update_badge", base, offsets::UPDATE_REWARD_BADGE_RVA,
                             hk_update_badge, &o_update_badge);
+}
+
+void features::claims::claim_ready() {
+    void* provider = s_provider.load();
+    if (!provider) return;
+    if (enabled) {
+        claim_daily_goals(provider);
+        claim_missions(provider);
+    }
+    features::packs::claim_ready(provider, s_ads_offered);
 }
 
 void features::claims::stop() { s_provider = nullptr; }

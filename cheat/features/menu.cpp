@@ -173,6 +173,21 @@ void features::menu::render() {
             ImGui::EndDisabled();
             if (!features::multiplier::available())
                 ImGui::TextDisabled("Credits multiplier: not available on this game build");
+            ImGui::BeginDisabled(!features::packs::available());
+            changed |= ImGui::Checkbox("Auto-claim card packs", &features::packs::card_enabled);
+            ImGui::SetItemTooltip("Claims the Premium Pack when it is free, and the Bonus Packs\n"
+                                  "you have left, when the main menu opens or refreshes.\n"
+                                  "Never spends tokens. The opening animation is skipped.");
+            changed |= ImGui::Checkbox("Auto-claim free pack", &features::packs::free_enabled);
+            ImGui::SetItemTooltip("Claims the Classic Pack when its timer has run out and the\n"
+                                  "main menu opens or refreshes. The opening animation is\n"
+                                  "skipped.");
+            ImGui::EndDisabled();
+            if (!features::packs::available())
+                ImGui::TextDisabled("Card packs: not available on this game build");
+            else if (features::garage::enabled &&
+                     (features::packs::card_enabled || features::packs::free_enabled))
+                ImGui::TextDisabled("Card packs: paused while the garage level is spoofed");
             ImGui::Separator();
             changed |= ImGui::Checkbox("Unlimited tokens", &features::tokens::enabled);
             if (features::tokens::enabled) {
