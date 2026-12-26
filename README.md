@@ -1,262 +1,162 @@
 # a9tool
 
-DLL-injection harness for validating anti-cheat coverage in a Direct3D 12 racing game.
-It injects an ImGui overlay into a running game process and exposes a set of client-side
-modifications, so you can check which of them the server actually notices.
+A test harness for the anti-cheat of Asphalt 9 (Steam, Direct3D 12). It injects an
+ImGui overlay into the running game and changes values on the client, so you can see
+which changes the server notices.
 
-What each toggle is really asking:
+It runs on Windows and on Linux through Steam Proton.
 
-| Feature | Question it answers |
-|---|---|
-| ESP | Are all racer positions broadcast to every client, or only the nearby ones? |
-| Speed hack | Does the server validate progress and speed, or trust the client's simulation? |
-| Infinite nitro | Is nitro charge server-authoritative, or reconstructed from client state? |
-| Invulnerability | Is the wreck/respawn state checked server-side? |
-| Token override | Is the currency balance re-derived server-side on every transaction? |
+## Features
 
----
-
-## Architecture
-
-```
-a9tool/
-├── cheat/                    injected DLL (a9cheat.dll)
-│   ├── offsets.h             every game address and struct offset, plus the build guard
-│   ├── dllmain.cpp           attach → register unwind info → worker thread → hooks
-│   ├── hooks/
-│   │   └── d3d12_hook        Present / ResizeBuffers / ExecuteCommandLists + ImGui loop
-│   ├── game/
-│   │   └── race              Race::Update + Race::Setup trampolines, per-frame dispatch
-│   ├── features/
-│   │   ├── esp               minimap panel + world-space boxes
-│   │   ├── camera            runtime search for the view-projection matrix
-│   │   ├── scanner           value scanner: first/next scan, freeze list
-│   │   ├── speedhack         scales the delta time Race::Update runs on
-│   │   ├── nitro             holds the encrypted nitro charge at its configured max
-│   │   ├── invuln            rewrites the local player isInvulnerable flag
-│   │   ├── tokens            currency pointer chain resolve + write
-│   │   ├── config            table-driven ini load/save, autosaved on change
-│   │   └── menu              ImGui window, all toggles
-│   └── utils/
-│       ├── log               the one logging path: printf-formatted, append-atomic
-│       ├── memory            pattern scanner, typed r/w, PE identity + section checks
-│       ├── math              world_to_screen (row-major VP matrix)
-│       ├── crash             VEH: exception report, stack walk, minidump
-│       ├── unwind            registers .pdata for the manually-mapped image
-│       ├── hookguard         refcount so unload waits for hook bodies to return
-│       └── comptr            minimal COM smart pointer (no WRL dependency)
-├── injector/                 standalone EXE (a9inject.exe)
-│   └── main.cpp              vtable pre-discovery + manual PE mapper
-├── vendor/
-│   ├── imgui/                Dear ImGui with D3D12 + Win32 backends
-│   └── minhook/              MinHook for inline patching
-├── cmake/
-│   └── mingw-w64.cmake       MinGW-w64 cross-compilation toolchain
-├── docs/feature-guide.md     how to add a feature, end to end
-└── scripts/
-    ├── build.ps1             configure + build (Windows, MSVC)
-    └── inject-proton.sh      inject under Steam Proton (Linux)
-```
-
-### Injection
-
-`a9inject.exe` does not use `LoadLibrary`. It manually maps the DLL: allocates the image
-in the target, writes the sections, applies base relocations, resolves imports (remote-
-loading any dependency the target does not already have), then runs `DllMainCRTStartup`
-through a small shellcode stub.
-
-Before mapping, the injector creates a throwaway WARP D3D12 device and swapchain **in its
-own process** and reads the vtable slots it needs, passing them to `DllMain` via
-`lpvReserved`. That keeps the injected DLL from creating a D3D12 device inside the game,
-which is what would otherwise risk a `DXGI_ERROR_DEVICE_REMOVED` on the game's own device.
-If pre-discovery fails, the DLL falls back to doing it in-process.
-
-Because a manually-mapped image is not in the loader's module list, the DLL registers its
-own `.pdata` with `RtlAddFunctionTable` on attach — without that, nothing can unwind
-through its frames and the crash handler cannot walk its own stack.
-
-### Hook strategy
-
-| Hook | Vtable index | Purpose |
+| Feature | What it does | What it tests |
 |---|---|---|
-| `IDXGISwapChain::Present` | 8 | Render the ImGui overlay each frame |
-| `IDXGISwapChain::ResizeBuffers` | 13 | Recreate render targets on resize |
-| `ID3D12CommandQueue::ExecuteCommandLists` | 10 | Capture the game's DIRECT command queue |
-| `Race::Update` | RVA | Per-frame feature dispatch and racer snapshots |
-| `Race::Setup` | RVA | Capture the Race object pointer |
+| Minimap and world ESP | Shows the other cars on a minimap panel, or as boxes on track | Is every racer's position sent to every client? |
+| Speed hack | Runs the race simulation 1x to 10x faster | Does the server check progress and speed? |
+| Infinite nitro | Refills the nitro charge every frame | Is nitro tracked on the server? |
+| Invulnerability | Keeps the local player's `isInvulnerable` flag set | Is the wreck state checked on the server? |
+| Token override | Writes a chosen token balance | Is the balance re-checked on each transaction? |
+| Value scanner | Finds, inspects and freezes values in memory | Anything not covered above |
 
-ImGui renders onto the game's own back buffers with per-frame command allocators and a
-fence for GPU sync. Input arrives through a `SetWindowLongPtrW` WndProc subclass, which
-also swallows input while the menu has focus so the car does not drive itself.
+The token override does nothing on the current game build: its base address has not been
+found again since the game updated.
 
----
+The HUD caches the numbers it shows. A changed value can be live in the game logic while
+the screen still shows the old one, until the next update from the server.
 
-## Prerequisites
+## Supported game build
 
-Install Visual Studio 2022 (or the free [Build Tools](https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2022))
-with the **Desktop development with C++** workload, and
-[CMake](https://cmake.org/download/) (or let `scripts\build.ps1` find it under
-`C:\Program Files\CMake`).
+The addresses in `cheat/offsets.h` belong to one build of the game:
 
-**Vendors** — fetch once via submodules before building:
+| Field | Value |
+|---|---|
+| `TimeDateStamp` | `0x6b20191d` (linked 2026-12-14) |
+| `SizeOfImage` | `0x072fe000` |
 
-```powershell
+On any other build, a9tool skips the race hooks and shows a warning at the top of the
+menu. The overlay and the value scanner still work. To support a new build, follow
+"Re-deriving offsets after a game update" in [AGENTS.md](AGENTS.md).
+
+## Build
+
+Fetch the submodules (Dear ImGui and MinHook) first:
+
+```sh
 git submodule update --init
 ```
 
----
+### Windows
 
-## Build
+You need [CMake](https://cmake.org/download/) 3.20 or newer, and Visual Studio 2022 or its
+[Build Tools](https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2022)
+with the "Desktop development with C++" workload.
 
 ```powershell
 .\scripts\build.ps1
 ```
 
-Output:
-- `build/cheat/a9cheat.dll`
-- `build/injector/a9inject.exe`
+This writes `build\cheat\Release\a9cheat.dll` and `build\injector\Release\a9inject.exe`.
 
-The script locates Visual Studio via `vswhere`, configures with CMake's default
-Visual Studio generator (`-A x64`), and builds the Release config. It verifies the
-DLL carries no CRT DLL imports (`vcruntime*`, `msvcp*`, `ucrtbase`) — the root
-CMakeLists pins the static CRT (`/MT`) for exactly that reason, since the injected
-DLL cannot rely on any runtime being present in the game process.
+### Linux
 
----
+You need CMake 3.20 or newer and the MinGW-w64 cross-compiler (`x86_64-w64-mingw32-g++`).
+CMake picks the toolchain file on its own.
 
-## Usage
-
-```powershell
-.\build\injector\Release\a9inject.exe MyGame.exe .\build\cheat\Release\a9cheat.dll
+```sh
+cmake -S . -B build && cmake --build build -j
 ```
 
-The injector waits up to 30 seconds for the process to appear, so it can be started first.
+This writes `build/cheat/a9cheat.dll` and `build/injector/a9inject.exe`.
 
-### In-game controls
+## Run
+
+### Windows
+
+```powershell
+.\build\injector\Release\a9inject.exe Asphalt9_Steam_x64_rtl.exe .\build\cheat\Release\a9cheat.dll
+```
+
+The injector waits up to 30 seconds for the game to start, then up to 60 seconds for it to
+load Direct3D. If it reports "access denied", run it as Administrator.
+
+### Linux (Steam Proton)
+
+Launch the game from Steam at least once so its Proton prefix exists. Then:
+
+```sh
+./scripts/inject-proton.sh            # the game is already running
+./scripts/inject-proton.sh --launch   # start the game, then inject
+./scripts/inject-proton.sh --dry-run  # print the command without running it
+```
+
+The script finds the game, its prefix and its Proton version from Steam's own files. Run
+it with `--help` for the options that override them.
+
+## Use
 
 | Key | Action |
 |---|---|
-| `INSERT` | Toggle menu |
-| `END` | Unload cleanly |
+| `INSERT` | Open or close the menu |
+| `END` | Unload a9tool |
 
-Settings are written to `a9tool_settings.ini` next to the DLL, a few seconds after any
-change and again on unload.
+After `END` you can inject again without restarting the game.
 
-### Finding values with the Scan tab
+Settings save to `a9tool_settings.ini` in the game's working directory, within a few
+seconds of a change and again when you unload.
 
-Most account-side numbers (fuel, condition progress, currency) are easier to find while
-the game runs than in a disassembler. Type the number the game is showing, **First scan**,
-do something that changes it, then **Next: exact** with the new number — or
-**Decreased** / **Changed** if you cannot read the exact value. Repeat until a handful of
-addresses remain, then **freeze** one: it gets rewritten every frame.
+### World ESP
 
-Scanning only covers writable committed pages and reads through `ReadProcessMemory`, so a
-page freed mid-scan fails that read rather than faulting the game.
+The boxes need the game's camera matrix, which a9tool searches for in memory. Start a race
+with at least three cars, open the ESP tab and click **Find camera matrix**, then keep
+driving while it checks its candidates against the moving cars.
 
-### Logs
+### Value scanner
 
-`%TEMP%\a9cheat_debug.txt` — everything the DLL does, including the `[build]` line
-described below. On a fatal exception the crash handler adds a register dump and stack
-trace there and writes `%TEMP%\a9cheat_crash_<pid>.dmp` for a debugger.
+1. In the Scan tab, choose a type, enter the number the game shows and click **First scan**.
+2. Change that number in the game.
+3. Enter the new number and click **Next: exact**. If you can't read it, use **Changed**,
+   **Increased** or **Decreased**.
+4. Repeat until a few addresses are left, then click one to inspect the memory around it,
+   or **freeze** it to rewrite its value every frame.
 
----
+The HUD rounds decimals, so use the Float type with a tolerance for those.
 
-## Game version guard
+## Troubleshooting
 
-Every address in `offsets.h` is a hardcoded RVA for one specific build. Against a
-different build they point into unrelated code, so hooking them kills the game with no
-useful clue why.
+| File | Written by | Where |
+|---|---|---|
+| `a9inject_log.txt` | Injector | The folder you ran it from (the repo root with `inject-proton.sh`) |
+| `a9cheat_debug.txt` | DLL | `%TEMP%` |
+| `a9cheat_crash_<pid>.dmp` | DLL, after a crash | `%TEMP%` |
 
-Two things guard against that:
+Under Proton, `%TEMP%` is inside the game's prefix:
+`steamapps/compatdata/1815780/pfx/drive_c/users/<user>/AppData/Local/Temp`.
 
-1. Each hook target is checked to be inside an executable section of the running image
-   before anything is patched.
-2. On attach the DLL logs the running image's identity:
+- If the race features do nothing, look for the `[build]` lines in `a9cheat_debug.txt`. A
+  `MISMATCH` line means the game has updated.
+- If the injector says a9cheat is already running, press `END` in the game first.
 
-   ```
-   [build] base=00007FF6...  SizeOfImage=0x0abc1234  TimeDateStamp=0x65f0a1b2
-   ```
+## How it works
 
-   Paste those two values into `EXPECTED_SIZE_OF_IMAGE` / `EXPECTED_TIMESTAMP` in
-   `offsets.h`. From then on a mismatched build skips the race hooks entirely and the
-   menu says so, instead of crashing. They are currently set to the build the offsets
-   were derived from (`SizeOfImage=0x07cd3000`, `TimeDateStamp=0x6ad0ebb2`), so a game
-   update will disable offset-dependent features until the offsets are re-derived.
+1. The injector creates a throwaway Direct3D 12 device in its own process and reads the
+   addresses of the functions to hook. Creating a second device inside the game can crash it.
+2. It maps the DLL into the game by hand instead of calling `LoadLibrary`, and passes
+   those addresses along.
+3. The DLL hooks `Present`, `ResizeBuffers` and `ExecuteCommandLists` to draw the overlay,
+   and `Race::Update` to run the race features on the game's own thread.
+4. Before it hooks a game function, it checks the build and confirms that the address
+   points at executable code.
 
-`offsets.h` also has `RACE_UPDATE_PATTERN` / `RACE_SETUP_PATTERN`. Fill either with an
-IDA-style AOB signature (`"48 89 5C 24 ? 55 56"`) and it is used in preference to the
-RVA, which lets the tool survive a game patch. Empty means RVA only.
-
----
-
-## Finding offsets
-
-Full walkthrough in [docs/feature-guide.md](docs/feature-guide.md). The scanner helpers:
-
-```cpp
-// Locate a pointer global via AOB pattern
-uintptr_t addr = mem::pattern_scan_module(nullptr, "48 8B 05 ? ? ? ? 48 8B 88");
-
-// Resolve the RIP-relative operand that follows (common for pointer globals)
-uintptr_t worldPtr = mem::rip_relative(addr);
-
-// Follow a pointer chain
-Vec3 pos = mem::read_chain<Vec3>(worldPtr, {0x20, 0x148, 0x80});
+```
+cheat/       the injected DLL: hooks, game structures, features, utilities
+injector/    a9inject.exe
+scripts/     build.ps1 (Windows build), inject-proton.sh (Linux injection)
+tools/       Python helpers for finding offsets
+docs/        feature guide
+vendor/      Dear ImGui and MinHook submodules
 ```
 
-### Encrypted fields
+## Contributing
 
-Some values (nitro charge among them) are stored XOR-encrypted across three redundant
-slots, with a tamper handler that fires if they diverge. Writing those directly trips it;
-go through the game's own getter/setter instead — see `GET_ENC_FLOAT_RVA` /
-`SET_ENC_FLOAT_RVA` in `offsets.h` and their use in `game/race.cpp`.
-
----
-
-## The camera matrix search
-
-World-space ESP needs a view-projection matrix, and there is no offset for one. Rather
-than hardcode an address, the **ESP** tab has a *Find camera matrix* button: a background
-thread walks the address space looking for a `float[16]` that projects the racer positions
-(already known from the `Race::Update` snapshot) onto plausible screen coordinates.
-
-A candidate has to keep working for several frames while the cars are moving before it is
-trusted, which is what rules out coincidences; both row-major and column-major storage are
-tested. Run it while actually driving, with other cars on track — it needs at least three
-racers visible to judge a candidate.
-
----
-
-## Locating RacerState
-
-Position, velocity, throttle, nitro and the invulnerability flag all live in a `RacerState`
-struct. Its layout is confirmed from the game's own state serialiser, which pairs each
-field name with its offset — but the object the racer list hands you is a car object with
-a vtable, not that struct.
-
-So the struct is found rather than assumed: `game::racer_state` fingerprints candidates
-(seventeen consecutive bools at `+0x08..+0x18`, a normalised quaternion, throttle and
-steering inside `[-1,1]`) across the entity and the racer, both directly and one pointer
-deep. The Debug tab shows where it landed. When nothing matches, the features that depend
-on it stand down instead of writing into whatever happens to be there.
-
----
-
-## Reactive UI limitation
-
-The game drives its HUD through an observable/subscription layer. Writing a struct field
-changes what game logic reads, but the *displayed* number stays cached until the next
-server-pushed notification. That is expected: the question these tests ask is what the
-server validates, not what the HUD shows.
-
----
-
-## Notes
-
-- Windows SDK headers are included lowercase (`<windows.h>`, `<psapi.h>`) — MinGW-w64
-  stores them case-sensitively.
-- `utils/comptr.h` replaces `<wrl/client.h>`, which is unreliable under MinGW.
-- The D3D12 backend needs `d3dcompiler.dll` at runtime (present in every DirectX install).
-- Unloading with `END` removes the hooks and waits for any in-flight hook body to return.
-  When manual-mapped, `FreeLibrary` cannot actually unmap the image, so the memory stays
-  resident until the game exits — the code is inert by then.
+[docs/feature-guide.md](docs/feature-guide.md) walks through adding a feature, from finding
+the offset to the menu control. [AGENTS.md](AGENTS.md) covers the project's rules, the
+Proton details and how to update the offsets.
