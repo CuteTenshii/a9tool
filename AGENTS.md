@@ -177,9 +177,11 @@ claimable state calls the CLAIM button's own click handler. Card packs run from 
 menu refresh as auto-claim and send the requests themselves (`BUY_PACK_RVA` and the two
 after it), because the popups' handlers block until the server answers. Beware the
 look-alikes in those popups: the model's slots `0x30` and `0x38` only finish the pack
-tutorials. To name slots after an update, find a `::scripting::Racer::*` string: in the
-registration code the handler is loaded just *before* its name, and it ends in the vtable
-slot.
+tutorials. Career fuel ("maintenance" in the game's names) is booked by the server when a
+race starts: telling the client that the season pass gives unlimited fuel was tested, and
+the fuel still drained. To name slots after an update, find a `::scripting::Racer::*`
+string: in the registration code the handler is loaded just *before* its name, and it ends
+in the vtable slot.
 
 Zeroed on purpose: `Race::Setup` (Debug readout only), AppManager global (tokens dormant — it is a .data address,
 so it has to be derived from the instruction that reads it, not by prologue
