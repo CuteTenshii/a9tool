@@ -1,0 +1,172 @@
+# a9tool — agent manual
+
+DLL-injection harness for a D3D12 racing game: an ImGui overlay plus client-side
+modifications, built to test what the server actually validates. Read `README.md`
+for the feature/architecture view and `docs/feature-guide.md` for the end-to-end
+"add a feature" walkthrough; this file is the working manual. When something does
+not work, exhaust alternative approaches before concluding it cannot work — every
+hard-won fix below came from that rule.
+
+## Build (Linux cross-compile)
+
+The root `CMakeLists.txt` auto-applies `cmake/mingw-w64.cmake` on a Linux host,
+so plain CMake just works:
+
+    cmake -S . -B build && cmake --build build -j 8
+
+Outputs: `build/cheat/a9cheat.dll`, `build/injector/a9inject.exe`. The MinGW
+cross-build links `-static`; verify neither import table leaks a MinGW runtime
+DLL (`x86_64-w64-mingw32-objdump -p <binary> | grep 'DLL Name'`) — those DLLs
+do not exist inside the game process. Windows builds use Visual Studio (MSVC,
+not MinGW): `.\build.ps1` finds VS via `vswhere`, and the root CMakeLists pins
+the static CRT (`CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`) for the same
+no-runtime-DLL reason. MSVC output lands in `build/<target>/Release/`.
+
+## Inject (Steam Proton)
+
+    ./inject-proton.sh            # game already running
+    ./inject-proton.sh --launch   # starts the game, waits up to 240 s for it
+    ./inject-proton.sh --dry-run  # prints the resolved env + command
+
+The script auto-detects appid, compat prefix, and the exact Proton build from
+Steam's own files (appmanifests, `libraryfolders.vdf`, `compatdata/<appid>/config_info`).
+Modern Proton hard-requires `STEAM_COMPAT_CLIENT_INSTALL_PATH` — a KeyError in
+`setup_prefix` means it is missing.
+
+Vtable discovery probe (no process wait, no injection — the fast diagnostic for
+any Proton/driver change):
+
+    env STEAM_COMPAT_DATA_PATH=<compat> STEAM_COMPAT_CLIENT_INSTALL_PATH=~/.steam/steam \
+        SteamAppId=1815780 <proton> run build/injector/a9inject.exe --probe
+
+Never overlap two `--launch`es: a second `steam -applaunch` while the first
+instance is still booting makes the game exit on its second-instance signal
+(no crash dump, the wrappers just vanish minutes later). And `pgrep -f` matches
+the reaper/bwrap wrapper command lines — they embed the exe path — so a pgrep
+hit does not mean the game exe is up; the injector's own name-based lookup is
+the reliable oracle. Hard-killing a live session can orphan Proton's xalia
+crash handler; check for leftovers before blaming the injector.
+
+## Logs — the evidence chain
+
+- Injector: `a9inject_log.txt` in the repo root (Proton routes console apps into
+  a wineconsole window, so the injector mirrors its output to a file — there is
+  no other way to see it from the host).
+- DLL: the game process's working directory — under Proton that is
+  `compatdata/<appid>/pfx/drive_c/users/<user>/AppData/Local/Temp/a9cheat_debug.txt`
+  (the script tails it). On Windows: `%TEMP%`.
+- Crashes: the VEH handler appends a register dump and writes
+  `a9cheat_crash_<pid>.dmp` next to the log. Start every failure investigation
+  here, not in theories.
+
+## Non-negotiable invariants
+
+- **All game addresses live in `offsets.h`.** No raw hex in feature or hook code.
+  Anything unresolved stays 0 and its consumers stand down via gates like
+  `kNitroOffsetsKnown` — never guess an RVA.
+- **`logger::write()` is the only logging path** (printf-formatted, append-atomic).
+  Never add a `wvsprintfA` helper: it silently mishandles `%p`/`%f`.
+- **Wine guard:** the DLL refuses in-process D3D12 vtable discovery when
+  `ntdll!wine_get_version` exists — probing DXGI inside the game is fatal under
+  Proton. Do not remove it; fix injector-side pre-discovery instead.
+- **One instance:** the DLL owns the named mutex `a9tool_a9cheat_active` and
+  refuses a second start; the injector checks it before mapping. Manual-mapped
+  images are invisible to `EnumProcessModules` — the mutex is the only reliable
+  already-injected tell.
+- **Cross-process addresses are rebased:** the injector resolves every IAT
+  import and every vtable hint through the owning module's *target-process*
+  base (wine maps system DLLs at different bases per process). Hand-written COM
+  GUIDs must be checked against the MinGW SDK headers — two were wrong for
+  months and only surfaced under Proton.
+- MinGW (the Linux cross-build) has case-sensitive headers: use `<windows.h>`,
+  not `<Windows.h>` — irrelevant under MSVC on Windows.
+- `utils/comptr.h` instead of `<wrl/client.h>` (unreliable under MinGW).
+- The view-projection matrix is row-major (DirectX).
+
+## Hooks & lifecycle facts
+
+- All feature logic runs inside the `Race::Update` trampoline on the game
+  thread; the overlay runs in `Present`. Every hook body opens with
+  `hookguard::Scope`, and shutdown drains that count before freeing anything —
+  or stays resident-but-inert, because a manual-mapped image cannot be unmapped.
+- INSERT toggles the menu, END unloads (and releases the one-instance mutex, so
+  END → re-inject is legal). Known issue: `GetAsyncKeyState` polling is
+  unreliable under wine — if hotkeys stop responding, reroute them through the
+  WndProc subclass (installed during imgui init).
+- The DLL's `[build]` log line must match `EXPECTED_*` in `offsets.h` or the
+  race hooks are skipped by design — a guard firing is the first thing to check
+  after a game update.
+
+## Re-deriving offsets after a game update
+
+RVAs always move; struct offsets sometimes do (the 2026-11-20 update moved the
+racer vector +8 and restructured the whole nitro container). Three techniques:
+
+1. **AOB matching.** `RACE_UPDATE_PATTERN` in `offsets.h` resolves at runtime,
+   no Binary Ninja needed. For other anchors, byte-scan the new exe on disk for
+   old-build function bytes (`tools/rederive_rvas.py` has the section parser).
+2. **Serialiser decoding.** Find the serialiser via its field-name strings, then
+   walk the name/offset lea pairs — current field-lea shape is
+   `48 8D 46 <imm8>` (older builds used `49 8D 4x <imm8>`; the decoder accepts
+   both). `python3 tools/decode_racer_state.py [exe]` does this end to end, and
+   readable field names out the far side is the proof the function is real.
+3. **Salt-function xrefs** for the encrypted accessors. They come in families,
+   one per salt function, so prologue matching ties between siblings; instead
+   `bn_function_xrefs_to` on the family's salt fn lists exactly its members.
+   The getter returns via `movd xmm0` (float) or `eax` (int); the setter writes
+   the same three salt cells the getter reads.
+4. **Decode the feature's own runtime path.** When a container's layout is
+   what you need, don't hunt for the struct — read the functions that operate
+   on it. The whole 2026-11-20 pD layout (guard, encrypted charge, both counter
+   sub-objects, config chain, and the int-pair copy list) came from two
+   functions: the per-frame charge update and the on-activation refill. The
+   int accessor pair was found *inside* the refill, then verified on the
+   family shape — locating it by xrefs from its users beats any search by
+   code shape, because the image stamps out dozens of near-identical copies.
+
+## Binary Ninja MCP
+
+Registered in `opencode.json` as `binary-ninja` (streamable HTTP at
+127.0.0.1:24642; BN must be running). Files opened in the UI are not active for
+MCP until `bn_binary_view_set_active` — pick the **PE** view, not Raw. RVA =
+VA − `0x140000000`, and watch the digit count. `bn_memory_read` reads the file
+image, so `.data` bytes come back as zeroes. Useful tools:
+`bn_function_il` (hlil), `bn_function_disassembly`, `bn_function_xrefs_to`,
+`bn_function_list` (start/length ranges), `bn_string_list` (query substring).
+`tools/bn.py` is a standalone CLI client for the same server;
+`tools/rederive_rvas.py` still expects one under the name `bn.sh`.
+
+## Current build state
+
+Game build linked 2026-10-15, delivered 2026-11-20:
+`TimeDateStamp=0x6ad0ebb2`, `SizeOfImage=0x07cd3000`.
+
+Pinned: `Race::Update 0x3a84b80` (AOB), serialiser `0x3987ed0` (every `RS_*`
+offset unchanged), float pair `0x2fa900`/`0x30d730`, int pair
+`SET 0x287bd0`/`GET 0x2861f0` (salt fn sub_140286c80, cells data_14777ba5c/ba68),
+`NitroMaxTotal 0x37a16d0`, racer vector at `race+0x150..0x158`,
+`RACER_ENTITY +0x08`, `RACER_PA +0x10` (slot confirmed live in the new walk;
+the pidx==3 semantics re-verify live via the `[race] racer[i] pA=… pidx=…` log
+line), `RACER_PB +0x18`, `RACER_PD +0x28`, and the full pD layout decoded from
+the charge-update / activation-refill functions (see offsets.h).
+
+The state serialiser's caller chain turned out to be the "raw_observations"
+recorder: the state it is handed is a copy embedded at entry+0x110 of a
+0x2d0-stride recording vector, not the live object. The hook is diagnostic
+only; resolve() never uses its pointer as a write target. The PB_* timer
+fields are 2026-07-23 values that were NOT re-derived — the nitro hold writes
+none of them (the new discharge cycle lives in pD), and `PB_NITRO_ACTIVE`
+is a display-only read.
+
+Zeroed on purpose: `Race::Setup` (Debug readout only), `NITRO_ACTIVATE` (not
+called by the DLL), AppManager global (tokens dormant — it is a .data address,
+so it has to be derived from the instruction that reads it, not by prologue
+matching).
+
+## Verification
+
+There is no test suite. A change is done when the cross-build is green and
+warning-free, `bash -n inject-proton.sh` passes, and the in-game log shows the
+expected lines: `[build] matches the build these offsets were derived from`,
+`Race::Update hook FIRED`, `[state] RacerState CONFIRMED (it moved)`. The DLL
+log is the acceptance test.
