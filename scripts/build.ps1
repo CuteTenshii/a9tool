@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 
-$root  = $PSScriptRoot
+$root  = Split-Path -Parent $PSScriptRoot
 $build = "$root\build"
 
 # --- Locate Visual Studio (full IDE or Build Tools) via vswhere ---
@@ -41,7 +41,7 @@ Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "$build\CMakeFiles"
 # No -G: with VS installed, CMake's default generator is the newest Visual
 # Studio one; -A selects the x64 platform. The generator is multi-config, so
 # the build step below picks the Release config explicitly.
-cmake -B $build -A x64 @args
+cmake -S $root -B $build -A x64 @args
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 $cxx = (Select-String -Path "$build\CMakeCache.txt" -Pattern '^CMAKE_CXX_COMPILER:').Line -replace '^[^=]+=', ''

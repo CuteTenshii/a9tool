@@ -18,15 +18,15 @@ Outputs: `build/cheat/a9cheat.dll`, `build/injector/a9inject.exe`. The MinGW
 cross-build links `-static`; verify neither import table leaks a MinGW runtime
 DLL (`x86_64-w64-mingw32-objdump -p <binary> | grep 'DLL Name'`) — those DLLs
 do not exist inside the game process. Windows builds use Visual Studio (MSVC,
-not MinGW): `.\build.ps1` finds VS via `vswhere`, and the root CMakeLists pins
+not MinGW): `.\scripts\build.ps1` finds VS via `vswhere`, and the root CMakeLists pins
 the static CRT (`CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`) for the same
 no-runtime-DLL reason. MSVC output lands in `build/<target>/Release/`.
 
 ## Inject (Steam Proton)
 
-    ./inject-proton.sh            # game already running
-    ./inject-proton.sh --launch   # starts the game, waits up to 240 s for it
-    ./inject-proton.sh --dry-run  # prints the resolved env + command
+    ./scripts/inject-proton.sh            # game already running
+    ./scripts/inject-proton.sh --launch   # starts the game, waits up to 240 s for it
+    ./scripts/inject-proton.sh --dry-run  # prints the resolved env + command
 
 The script auto-detects appid, compat prefix, and the exact Proton build from
 Steam's own files (appmanifests, `libraryfolders.vdf`, `compatdata/<appid>/config_info`).
@@ -167,7 +167,7 @@ matching).
 ## Verification
 
 There is no test suite. A change is done when the cross-build is green and
-warning-free, `bash -n inject-proton.sh` passes, and the in-game log shows the
+warning-free, `bash -n scripts/inject-proton.sh` passes, and the in-game log shows the
 expected lines: `[build] matches the build these offsets were derived from`,
 `Race::Update hook FIRED`, `[state] RacerState CONFIRMED (it moved)`. The DLL
 log is the acceptance test.

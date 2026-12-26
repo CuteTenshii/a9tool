@@ -5,8 +5,8 @@
 # lands inside the same wineserver prefix and can see the game process. Every
 # step is discovered from Steam's own files; override any of it with flags.
 #
-# Usage: ./inject-proton.sh [--appid N] [--exe NAME] [--proton PATH]
-#                           [--launch] [--force] [--dry-run] [--help]
+# Usage: ./scripts/inject-proton.sh [--appid N] [--exe NAME] [--proton PATH]
+#                                   [--launch] [--force] [--dry-run] [--help]
 #
 #   --appid N   Steam appid (default: found by matching appmanifests)
 #   --exe NAME  Game process name (default: Asphalt9_Steam_x64_rtl.exe)
@@ -17,7 +17,7 @@
 
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 INJECTOR="$ROOT/build/injector/a9inject.exe"
 DLL="$ROOT/build/cheat/a9cheat.dll"
 

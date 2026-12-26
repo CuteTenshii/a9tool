@@ -221,7 +221,7 @@ add_library(cheat SHARED
 ## 11. Build and test
 
 ```powershell
-.\build.ps1
+.\scripts\build.ps1
 ```
 
 Inject the DLL, open the menu (INSERT), enable the feature, and check the Debug tab to verify pointer values resolve correctly.

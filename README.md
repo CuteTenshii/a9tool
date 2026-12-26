@@ -53,7 +53,9 @@ a9tool/
 ├── cmake/
 │   └── mingw-w64.cmake       MinGW-w64 cross-compilation toolchain
 ├── docs/feature-guide.md     how to add a feature, end to end
-└── build.ps1                 configure + build
+└── scripts/
+    ├── build.ps1             configure + build (Windows, MSVC)
+    └── inject-proton.sh      inject under Steam Proton (Linux)
 ```
 
 ### Injection
@@ -93,7 +95,7 @@ also swallows input while the menu has focus so the car does not drive itself.
 
 Install Visual Studio 2022 (or the free [Build Tools](https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2022))
 with the **Desktop development with C++** workload, and
-[CMake](https://cmake.org/download/) (or let `build.ps1` find it under
+[CMake](https://cmake.org/download/) (or let `scripts\build.ps1` find it under
 `C:\Program Files\CMake`).
 
 **Vendors** — fetch once via submodules before building:
@@ -107,7 +109,7 @@ git submodule update --init
 ## Build
 
 ```powershell
-.\build.ps1
+.\scripts\build.ps1
 ```
 
 Output:
