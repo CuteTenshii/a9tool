@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <imgui.h>
 #include <cstdio>
+#include <cstring>
 
 namespace {
 
@@ -22,6 +23,7 @@ struct Toast {
     char      title[64]   = {};
     char      detail[192] = {};
     ULONGLONG shown_at    = 0;   // 0 until its first rendered frame
+    int       repeats     = 1;
 };
 
 SRWLOCK s_lock = SRWLOCK_INIT;
@@ -35,6 +37,21 @@ ULONGLONG lifetime(const Toast& t) {
 void remove_at(int index) {
     for (int i = index; i + 1 < s_count; i++) s_toasts[i] = s_toasts[i + 1];
     --s_count;
+}
+
+// Counts a message that is still on screen again instead of stacking a copy of it.
+bool merge(const Toast& t) {
+    for (int i = 0; i < s_count; i++) {
+        Toast& shown = s_toasts[i];
+        if (shown.kind != t.kind || strcmp(shown.title, t.title) != 0 ||
+            strcmp(shown.detail, t.detail) != 0)
+            continue;
+        ++shown.repeats;
+        // Already faded in, so its full time starts over without a flicker.
+        if (shown.shown_at) shown.shown_at = GetTickCount64() - kFadeMs;
+        return true;
+    }
+    return false;
 }
 
 float opacity(ULONGLONG age, ULONGLONG life) {
@@ -52,7 +69,10 @@ float draw(const Toast& t, float top, float alpha) {
     ImFont*      font     = ImGui::GetFont();
     const float  size     = ImGui::GetFontSize();
     const float  screen_w = ImGui::GetIO().DisplaySize.x;
-    const ImVec2 title    = ImGui::CalcTextSize(t.title, nullptr, false, kMaxWidth);
+    char         heading[sizeof(t.title) + 16];
+    if (t.repeats > 1) snprintf(heading, sizeof(heading), "%s (x%d)", t.title, t.repeats);
+    else               snprintf(heading, sizeof(heading), "%s", t.title);
+    const ImVec2 title    = ImGui::CalcTextSize(heading, nullptr, false, kMaxWidth);
     const ImVec2 detail   = t.detail[0] ? ImGui::CalcTextSize(t.detail, nullptr, false, kMaxWidth)
                                         : ImVec2(0.f, 0.f);
 
@@ -67,7 +87,7 @@ float draw(const Toast& t, float top, float alpha) {
     const ImU32 title_color = t.kind == features::notify::Kind::Warning
                                 ? faded(255, 176, 92, alpha) : faded(255, 255, 255, alpha);
     const ImVec2 at(min.x + kPadding, min.y + kPadding);
-    dl->AddText(font, size, at, title_color, t.title, nullptr, kMaxWidth);
+    dl->AddText(font, size, at, title_color, heading, nullptr, kMaxWidth);
     if (t.detail[0])
         dl->AddText(font, size, ImVec2(at.x, at.y + title.y + kLineGap),
                     faded(200, 205, 212, alpha), t.detail, nullptr, kMaxWidth);
@@ -85,8 +105,10 @@ void features::notify::push(Kind kind, const char* title, const char* detail) {
     if (detail) snprintf(t.detail, sizeof(t.detail), "%s", detail);
 
     AcquireSRWLockExclusive(&s_lock);
-    if (s_count == kMaxToasts) remove_at(0);
-    s_toasts[s_count++] = t;
+    if (!merge(t)) {
+        if (s_count == kMaxToasts) remove_at(0);
+        s_toasts[s_count++] = t;
+    }
     ReleaseSRWLockExclusive(&s_lock);
 }
 

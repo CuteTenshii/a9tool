@@ -24,6 +24,8 @@ Proton.
 | Garage level spoof | Makes the client read a garage level you choose |
 | Value scanner | Finds, inspects and freezes values in memory |
 
+Every successful auto-claim shows a short message on screen.
+
 Race goals change the position and stats a career race reports, only as far as its goals ask.
 A server that checks the race itself can still refuse them. Goals about the car you drive
 (class, tier, model) stay as they are. Only position goals have been confirmed in

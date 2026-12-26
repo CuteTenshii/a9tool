@@ -1,4 +1,5 @@
 #include "features.h"
+#include "notify.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
@@ -17,6 +18,7 @@ ClaimResult_t o_claim_result = nullptr;
 CanClaim_t    s_can_claim    = nullptr;
 Click_t       s_click        = nullptr;
 bool          s_hooked       = false;
+bool          s_claiming     = false;   // so a claim you make yourself stays quiet
 
 template<typename T>
 T field(const uint8_t* object, uintptr_t offset) {
@@ -45,12 +47,14 @@ void claim(uint8_t* screen) {
         return;
     }
     logger::write("[multiplier] claiming the multiplied credits\n");
+    s_claiming = true;
     s_click(button);
 }
 
 void hk_panel_shown(uint8_t* screen) {
     hookguard::Scope guard;
     const int32_t before = state_of(screen);
+    s_claiming = false;
     o_panel_shown(screen);
     if (features::multiplier::enabled && before != offsets::ENDRACE_STATE_CLAIMABLE &&
         state_of(screen) == offsets::ENDRACE_STATE_CLAIMABLE)
@@ -60,6 +64,9 @@ void hk_panel_shown(uint8_t* screen) {
 void hk_claim_result(uint8_t* screen, bool claimed) {
     hookguard::Scope guard;
     logger::write("[multiplier] %s\n", claimed ? "claimed" : "not claimed");
+    if (claimed && s_claiming)
+        features::notify::push(features::notify::Kind::Info, "Credits multiplier claimed", nullptr);
+    s_claiming = false;
     o_claim_result(screen, claimed);
 }
 

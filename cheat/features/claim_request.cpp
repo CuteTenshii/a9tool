@@ -1,8 +1,10 @@
 #include "claim_request.h"
+#include "notify.h"
 #include "../offsets.h"
 #include "../utils/hookguard.h"
 #include "../utils/log.h"
 #include "../utils/memory.h"
+#include <cstdio>
 
 namespace {
 
@@ -48,6 +50,11 @@ bool Request::begin(uint64_t key) {
 void Request::finish(bool accepted) {
     in_flight_ = false;
     logger::write("[claims] %s: %s\n", name_, accepted ? "claimed" : "refused");
+    if (accepted) {
+        char title[64];
+        snprintf(title, sizeof(title), "%s claimed", name_);
+        features::notify::push(features::notify::Kind::Info, title, nullptr);
+    }
     if (GetCurrentThreadId() == thread_) resume_();
 }
 

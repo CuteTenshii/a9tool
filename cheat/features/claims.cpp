@@ -49,8 +49,8 @@ void* mission_in_slot(void* missions, int8_t slot) {
     return out;
 }
 
-Request s_daily("daily goals", features::claims::claim_ready);
-Request s_missions("challenges", features::claims::claim_ready);
+Request s_daily("Daily goals", features::claims::claim_ready);
+Request s_missions("Challenges", features::claims::claim_ready);
 
 Callback s_daily_callback(&s_daily);
 Callback s_missions_callback(&s_missions);
