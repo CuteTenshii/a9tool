@@ -416,6 +416,10 @@ namespace offsets {
     constexpr uintptr_t EVENT_VT_LOCKED         = 0x70;    // bool(event)
     constexpr uintptr_t EVENT_VT_ALL_FLAGS      = 0x78;    // bool(event)
     constexpr uintptr_t MAP_SELECT_RVA          = 0xbed500; // void(map, item*)
+    // The animation that unlocks events after a race, null at first. The game's own input
+    // handler (sub_140bf48c0) selects nothing until its done byte is set.
+    constexpr uintptr_t MAP_ANIMATION           = 0x3c0;
+    constexpr uintptr_t MAP_ANIMATION_DONE      = 0x3d0;
     constexpr uintptr_t MAP_ITEM_EVENT          = 0x228;
     // void(map): the play button's handler. Opens the car list and waits for it.
     constexpr uintptr_t MAP_PLAY_CLICK_RVA      = 0xbeac40;

@@ -197,6 +197,12 @@ bool is_results(const Screen& screen, bool& next_active) {
 
 bool is_map(const Screen& screen) { return screen.vtable == s_base + offsets::MAP_SCREEN_VTABLE_RVA; }
 
+// Selecting an event while the map still unlocks it leaves it locked on screen, without PLAY.
+bool is_animating(const Screen& map) {
+    return mem::read<uintptr_t>(address(map.object) + offsets::MAP_ANIMATION) &&
+           !mem::read<uint8_t>(address(map.object) + offsets::MAP_ANIMATION_DONE);
+}
+
 void press_next(const Screen& screen) {
     bool active = false;
     if (!is_results(screen, active) || !active) return;
@@ -270,6 +276,7 @@ void select_event(const Screen& map) {
 }
 
 void open_event(const Screen& map) {
+    if (is_animating(map)) return;
     if (features::farm::next_event && contains(s_played_events, s_event_id)) {
         const int32_t id = find_next_event(map);
         if (!id) {
