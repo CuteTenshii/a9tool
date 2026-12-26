@@ -214,8 +214,9 @@ void features::menu::render() {
             ImGui::BeginDisabled(!features::season::available());
             changed |= ImGui::Checkbox("Auto-claim Legend Season", &features::season::enabled);
             ImGui::SetItemTooltip("Claims the tier rewards you have reached when the main menu\n"
-                                  "opens or refreshes, like the CLAIM NOW button. Never buys\n"
-                                  "tiers. Mission rewards are not included.");
+                                  "opens or refreshes, like the CLAIM NOW button, and skips\n"
+                                  "the \"tier unlocked\" popup. Never buys tiers. Mission\n"
+                                  "rewards are not included.");
             ImGui::EndDisabled();
             if (!features::season::available())
                 ImGui::TextDisabled("Legend Season: not available on this game build");

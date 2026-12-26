@@ -1,6 +1,8 @@
 #include "features.h"
 #include "claim_request.h"
 #include "../offsets.h"
+#include "../utils/hook.h"
+#include "../utils/hookguard.h"
 #include "../utils/log.h"
 #include "../utils/memory.h"
 
@@ -12,6 +14,9 @@ using namespace claim_request;
 using mem::vcall;
 
 using ClaimPending_t = int64_t(*)(void* service, void** season_id, bool, void* callback);
+using ShowTierPopup_t = void*(*)(void* task, void* result);
+
+ShowTierPopup_t o_show_tier_popup = nullptr;
 
 uintptr_t s_base = 0;
 
@@ -54,6 +59,25 @@ void log_state(bool running, bool claimable) {
     logger::write("[season] season running=%d, rewards to claim=%d\n", running, claimable);
 }
 
+// Special event passes share the popup, but their rewards are not claimed here.
+bool is_legend_season(void* season) {
+    struct { int32_t id; bool present; } event{};
+    vcall<void*>(season, offsets::SEASON_VT_EVENT, static_cast<void*>(&event));
+    return !event.present;
+}
+
+void* hk_show_tier_popup(void* task, void* result) {
+    hookguard::Scope guard;
+    void* season = mem::read<void*>(reinterpret_cast<uintptr_t>(task) +
+                                    offsets::TIER_POPUP_TASK_SEASON);
+    if (!features::season::enabled || !season || !is_legend_season(season))
+        return o_show_tier_popup(task, result);
+
+    logger::write("[season] skipped the tier popup\n");
+    mem::write<uint8_t>(reinterpret_cast<uintptr_t>(result) + offsets::TIER_POPUP_RESULT_SHOWN, 0);
+    return result;
+}
+
 } // namespace
 
 void features::season::init(uintptr_t base) {
@@ -63,6 +87,8 @@ void features::season::init(uintptr_t base) {
         return;
     }
     s_base = base;
+    hook::create("show_tier_popup", base, offsets::SHOW_TIER_POPUP_RVA,
+                 hk_show_tier_popup, &o_show_tier_popup);
 }
 
 void features::season::claim_ready(void* provider) {

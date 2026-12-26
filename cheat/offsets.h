@@ -276,6 +276,15 @@ namespace offsets {
     constexpr uintptr_t CLAIM_SEASON_REWARDS_RVA = 0x1f3e4d0;
     constexpr uintptr_t SEASON_SERVICE_VT_CLAIM  = 0x10;
 
+    // void(task, result*): shows the "TIER NOW UNLOCKED" popup when a new tier was reached.
+    // A zero byte in the result means nothing was shown.
+    constexpr uintptr_t SHOW_TIER_POPUP_RVA      = 0xb4cb30;
+    constexpr uintptr_t TIER_POPUP_TASK_SEASON   = 0x10;
+    constexpr uintptr_t TIER_POPUP_RESULT_SHOWN  = 0x08;
+    // optional<int>*(season, out): the event a special pass belongs to, empty for the
+    // Legend Season. The flag is at +4.
+    constexpr uintptr_t SEASON_VT_EVENT          = 0x20;
+
     // ---- Underpowered car warning ----
     // bool(config): the setting isUnderPoweredCarPopupActive.
     constexpr uintptr_t UNDERPOWERED_WARNING_ACTIVE_RVA = 0x1665eb0;

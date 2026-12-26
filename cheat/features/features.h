@@ -148,7 +148,7 @@ namespace packs {
 }
 
 namespace season {
-    // Claims the Legend Season tier rewards that are ready.
+    // Claims the Legend Season tier rewards that are ready, and skips their popup.
     extern bool enabled;
 
     void init(uintptr_t base);
