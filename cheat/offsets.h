@@ -322,6 +322,77 @@ namespace offsets {
     constexpr uintptr_t START_CAREER_RACE_RVA           = 0x2871790;
     constexpr uintptr_t START_CAREER_RACE_END_RVA       = 0x28722ad;
 
+    // ---- Career farm ----
+    // void(screen, options*): every screen calls it just before it takes over the input.
+    constexpr uintptr_t SCREEN_OPENED_RVA    = 0x9e3970;
+    // void(screen, state): runs when a screen is covered or shown again, without the above.
+    constexpr uintptr_t SCREEN_STATE_RVA     = 0x9e3ec0;
+    // void(screen): every screen's result ends up here when it closes.
+    constexpr uintptr_t SCREEN_CLOSING_RVA   = 0x9e3cd0;
+    // bool(screen): it takes input, so no popup is above it. The game's own test on a click.
+    // It crashes on purpose when the screen's window has no content yet.
+    constexpr uintptr_t SCREEN_CLICKABLE_RVA = 0x9d7b70;
+    constexpr uintptr_t SCREEN_WINDOW         = 0x148;
+    constexpr uintptr_t WINDOW_CONTENT        = 0x10;
+    // size_t(loop): how many nested message loops run, and how many of them stay open. The
+    // frame message asks right before its frame, the one place where opening a screen is
+    // allowed: "Recursion is only allowed while dispatching messages".
+    constexpr uintptr_t LOOP_DEPTH_RVA        = 0x291bd0;
+    constexpr uintptr_t LOOP_DEPTH_OPEN_RVA   = 0x292600;
+    constexpr uintptr_t LOOP_FRAME_RETURN_RVA = 0x282b1b;
+    constexpr uintptr_t SCREEN_VT_KEY        = 0xa8;  // void(screen): the back key
+    // Buttons: virtual base table, and in it the offset of the base that knows their state.
+    constexpr uintptr_t BUTTON_BASES           = 0x08;
+    constexpr uintptr_t BUTTON_BASES_STATE     = 0x08; // int32_t, from BUTTON_BASES
+    constexpr uintptr_t BUTTON_STATE_VT_SHOWN  = 0x20; // bool()
+    constexpr uintptr_t BUTTON_STATE_VT_ACTIVE = 0x28; // bool()
+    // Key handlers of the results screens. Each presses NEXT, but only while it is active.
+    constexpr uintptr_t RESULTS_KEY_RVA         = 0xf268b0;
+    constexpr uintptr_t RESULTS_NEXT_STATE      = 0x328; // the state base itself
+    constexpr uintptr_t RESULTS_GENERIC_KEY_RVA = 0x2292ee0;
+    constexpr uintptr_t RESULTS_GENERIC_NEXT    = 0x318;
+    constexpr uintptr_t RESULTS_REWARDS_KEY_RVA = 0x22a7ad0; // the credits multiplier's screen
+    constexpr uintptr_t RESULTS_REWARDS_NEXT    = 0x4a0;
+    constexpr uintptr_t MAP_SCREEN_VTABLE_RVA   = 0x62e6898;
+    constexpr uintptr_t MAP_PLAY_BUTTON         = 0x2d0;
+    constexpr uintptr_t MAP_ITEMS_BEGIN         = 0x370;
+    constexpr uintptr_t MAP_ITEMS_END           = 0x378;
+    constexpr uintptr_t MAP_ITEMS_STRIDE        = 0x30; // starts with the item
+    constexpr uintptr_t MAP_SELECTED            = 0x388;
+    // The map's own search for the next event (sub_140bea140) skips events that are locked
+    // or have every flag, and takes one this service says yes to only when nothing else is left.
+    constexpr uintptr_t MAP_EVENT_SERVICE       = 0x338;
+    constexpr uintptr_t EVENT_SERVICE_VT_LATER  = 0x88;    // bool(service, const int32_t* event id)
+    constexpr uintptr_t EVENT_VT_LOCKED         = 0x70;    // bool(event)
+    constexpr uintptr_t EVENT_VT_ALL_FLAGS      = 0x78;    // bool(event)
+    constexpr uintptr_t MAP_SELECT_RVA          = 0xbed500; // void(map, item*)
+    constexpr uintptr_t MAP_ITEM_EVENT          = 0x228;
+    // void(map): the play button's handler. Opens the car list and waits for it.
+    constexpr uintptr_t MAP_PLAY_CLICK_RVA      = 0xbeac40;
+    // "You have all the flags for this event", between the map and the car list.
+    constexpr uintptr_t REPLAY_POPUP_VTABLE_RVA = 0x6477a18;
+    // void(popup): "button_play_anyway". Its sibling goes to the next event instead.
+    constexpr uintptr_t REPLAY_ANYWAY_CLICK_RVA = 0x2472bf0;
+    constexpr uintptr_t CAR_LIST_VTABLE_RVA     = 0x64772f0;
+    constexpr uintptr_t CAR_LIST_CARS_BEGIN     = 0x788; // pointers to the cars shown
+    constexpr uintptr_t CAR_LIST_CARS_END       = 0x790;
+    constexpr uintptr_t LISTED_CAR_VT_ID        = 0x18;  // int32_t*(car, out)
+    constexpr uintptr_t LISTED_CAR_VT_OWNED     = 0x40;  // bool(car)
+    constexpr uintptr_t LISTED_CAR_VT_STATS     = 0xb0;  // void**(car, out)
+    constexpr uintptr_t CAR_STATS_VT_RANK       = 0xa8;  // uint16_t*(stats, out)
+    // void(list + CAR_LIST_CLICKS, const int32_t* car id): a click on a car. Opens the
+    // screen with the START button and waits for it.
+    constexpr uintptr_t CAR_LIST_CLICK_RVA      = 0x2581080;
+    constexpr uintptr_t CAR_LIST_CLICKS         = 0x2c0;
+    constexpr uintptr_t CAR_SELECTION_VTABLE_RVA = 0x64d2070;
+    // "button_play". An empty tank swaps it for "button_skip_maintenance", which costs
+    // tokens: only look at that one, never press it.
+    constexpr uintptr_t CAR_SELECTION_START     = 0x6b0;
+    constexpr uintptr_t CAR_SELECTION_SKIP      = 0x6b8;
+    constexpr uintptr_t CAR_SELECTION_CAR       = 0x4b8;
+    // void(screen): the START button's handler, with every check the game makes.
+    constexpr uintptr_t CAR_SELECTION_START_CLICK_RVA = 0x24ff3f0;
+
     // ---- Race camera ----
     // void(view, const pose*): hands a view the camera pose of the frame: position,
     // rotation, FOV axis, FOV in radians. Every view class shares it.

@@ -188,6 +188,14 @@ events: the walk goes career, seasons, events, and `ClaimSatelliteReward` takes 
 id. The career service's later slots are cheat requests, never call them. The Triumph
 reward screen needs no request: its CLAIM button only closes it, so `features/triumph.cpp`
 skips it at `SHOW_TRIUMPH_REWARD_RVA`, one of four handlers `sub_14281dce0` picks from.
+The career farm (`features/farm.cpp`) presses the game's own buttons: every screen passes
+`SCREEN_OPENED_RVA`, and each click calls the handler behind the button. Opening a screen runs
+a nested main loop that returns when the screen closes, so clicks are made while the game
+dispatches a message (`LOOP_DEPTH_RVA`), never from a frame hook. The window's own messages
+arrive on another thread. The map opens a car list first, and START is on the screen after
+it. The value behind `LISTED_CAR_VT_STATS` slot `0xa8` is the car's rank, not its id. The
+car selection swaps START for a "skip maintenance" button when the tank is empty; that one
+costs tokens.
 Career fuel ("maintenance" in the game's names) is booked by the server when a race starts: telling the client that the season pass gives unlimited fuel was tested, and
 the fuel still drained. To name slots after an update, find a `::scripting::Racer::*`
 string: in the registration code the handler is loaded just *before* its name, and it ends

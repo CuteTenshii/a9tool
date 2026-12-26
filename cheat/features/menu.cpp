@@ -199,6 +199,44 @@ static void render_rewards_tab(bool& changed) {
         ImGui::TextDisabled("Career map rewards: not available on this game build");
 }
 
+static void render_farm(bool& changed) {
+    using namespace features::farm;
+    ImGui::BeginDisabled(!available());
+    bool on = enabled();
+    if (ImGui::Checkbox("Auto-farm career race", &on)) set_enabled(on);
+    ImGui::SetItemTooltip("Start a career race with the car you want: the auto-pilot drives\n"
+                          "it, then the next one starts by itself. Unknown popups are left\n"
+                          "to you. Never spends tokens.");
+    ImGui::EndDisabled();
+    if (!available()) {
+        ImGui::TextDisabled("Career farm: not available on this game build");
+        return;
+    }
+    if (!on) return;
+
+    ImGui::Indent();
+    if (ImGui::RadioButton("Next event", next_event)) next_event = changed = true;
+    ImGui::SetItemTooltip("Plays each unlocked event on the map that still has flags to win.\n"
+                          "Takes another car of yours when the first one is out of fuel.");
+    ImGui::SameLine();
+    if (ImGui::RadioButton("Same event", !next_event)) {
+        next_event = false;
+        changed    = true;
+    }
+    ImGui::SetItemTooltip("Repeats the race you start until the car is out of fuel.\n"
+                          "Only a few credits once you have its flags.");
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
+    ImGui::InputInt("Races (0 = no limit)", &race_limit);
+    if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+    if (race_limit < 0) race_limit = 0;
+    const Status now = status();
+    if (now.phase == Phase::WaitingForRace)
+        ImGui::TextDisabled("Start a career race to begin");
+    else
+        ImGui::TextDisabled("Event %d, races finished: %d", now.event_id, now.races);
+    ImGui::Unindent();
+}
+
 void features::menu::render() {
     if (GetAsyncKeyState(VK_INSERT) & 1) {
         visible = !visible;
@@ -286,6 +324,8 @@ void features::menu::render() {
             ImGui::EndDisabled();
             if (!features::goals::available())
                 ImGui::TextDisabled("Race goals: not available on this game build");
+            ImGui::Separator();
+            render_farm(changed);
             if (!game::g_hooks_live) {
                 ImGui::Separator();
                 ImGui::TextColored(ImVec4(1.f, 0.5f, 0.4f, 1.f),

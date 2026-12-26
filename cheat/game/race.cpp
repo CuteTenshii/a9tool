@@ -201,6 +201,7 @@ void game::install_hooks() {
     features::map_rewards::init(s_base);
     features::claims::install_hook(s_base);
     features::multiplier::install_hook(s_base);
+    features::farm::install_hook(s_base);
     features::triumph::install_hook(s_base);
     features::screen_log::install_hook(s_base);
 

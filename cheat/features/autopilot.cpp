@@ -70,7 +70,7 @@ void switch_mode(uintptr_t controller, int32_t from, int32_t to) {
 void features::autopilot::init(uintptr_t base) { s_base = base; }
 
 void features::autopilot::tick(uintptr_t player) {
-    const bool wanted = enabled && !s_releasing.load();
+    const bool wanted = (enabled || features::farm::driving()) && !s_releasing.load();
     if (!wanted && !s_engaged.load()) return;
 
     const uintptr_t controller = controller_of(player);

@@ -211,7 +211,43 @@ namespace multiplier {
 
     void install_hook(uintptr_t base);
 
+    // A claim was sent and the server has not answered yet.
+    bool claiming();
+
     // False when the offer could not be hooked on this build.
+    bool available();
+}
+
+namespace farm {
+    // Drives career races one after another, beginning with the first one started after it is
+    // turned on.
+    enum class Phase { WaitingForRace, Racing, Results, CarSelection, Starting };
+
+    struct Status {
+        Phase   phase;
+        int32_t event_id;
+        int32_t races;
+    };
+
+    // Moves on to the next event with flags left to win, or repeats the first one.
+    extern bool next_event;
+
+    // Races to finish before stopping, 0 for no limit.
+    extern int32_t race_limit;
+
+    void install_hook(uintptr_t base);
+    void set_enabled(bool on);
+    bool enabled();
+    Status status();
+
+    // The current race belongs to the farm, so the auto-pilot should drive it.
+    bool driving();
+
+    // Reported by the career requests. Game thread only.
+    void race_started(int32_t event_id, int32_t car_id);
+    void race_finished();
+
+    // False when the screens could not be hooked on this build.
     bool available();
 }
 

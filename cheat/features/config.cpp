@@ -43,6 +43,8 @@ const Entry kEntries[] = {
     { "multiplier_enabled",   Kind::Bool,  &features::multiplier::enabled    },
     { "goals_enabled",        Kind::Bool,  &features::goals::enabled         },
     { "ignore_underpowered",  Kind::Bool,  &features::underpowered::ignore_enabled },
+    { "farm_next_event",      Kind::Bool,  &features::farm::next_event       },
+    { "farm_race_limit",      Kind::Int,   &features::farm::race_limit       },
     { "esp_enabled",          Kind::Bool,  &features::esp::enabled           },
     { "esp_world_enabled",    Kind::Bool,  &features::esp::world_enabled     },
     { "esp_show_distance",    Kind::Bool,  &features::esp::show_distance     },
@@ -112,6 +114,7 @@ void features::config::load() {
         features::speedhack::multiplier = features::speedhack::MIN_MULTIPLIER;
     if (features::speedhack::multiplier > features::speedhack::MAX_MULTIPLIER)
         features::speedhack::multiplier = features::speedhack::MAX_MULTIPLIER;
+    if (features::farm::race_limit < 0) features::farm::race_limit = 0;
     features::wallet::clamp_amounts();
     features::garage::clamp_level();
 }

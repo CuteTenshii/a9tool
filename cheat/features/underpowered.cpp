@@ -1,14 +1,8 @@
 #include "features.h"
 #include "../offsets.h"
+#include "../utils/caller.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
-
-#ifdef _MSC_VER
-#include <intrin.h>
-#define CALLER_ADDRESS() _ReturnAddress()
-#else
-#define CALLER_ADDRESS() __builtin_return_address(0)
-#endif
 
 bool features::underpowered::ignore_enabled = false;
 
@@ -29,7 +23,8 @@ bool hk_warning_active(void* config) {
     const auto caller = reinterpret_cast<uintptr_t>(CALLER_ADDRESS());
     hookguard::Scope guard;
     // Another reader scales a value with this setting, so only the START button is answered.
-    if (!features::underpowered::ignore_enabled || !from_start_race(caller))
+    if (!(features::underpowered::ignore_enabled || features::farm::enabled()) ||
+        !from_start_race(caller))
         return o_warning_active(config);
 
     logger::write("[underpowered] warning skipped, starting the race\n");

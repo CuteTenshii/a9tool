@@ -26,6 +26,7 @@ add_library(cheat SHARED
     features/triumph.cpp
     features/screen_log.cpp
     features/multiplier.cpp
+    features/farm.cpp
     features/menu.cpp
     features/notify.cpp
     features/config.cpp

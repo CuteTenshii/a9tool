@@ -191,6 +191,7 @@ int64_t hk_career_start(void* service, const int32_t* event_id, const int32_t* c
     hookguard::Scope guard;
     s_event_id = *event_id;
     logger::write("[goals] career event %d started\n", *event_id);
+    features::farm::race_started(*event_id, *car_id);
     return o_career_start(service, event_id, car_id, option, callback);
 }
 
@@ -225,6 +226,7 @@ int64_t hk_career_finish(void* service, const int32_t* attempt_id, uint8_t* stat
     const int64_t result = o_career_finish(service, attempt_id, stats, opponents, token, callback);
     memcpy(stats, real_stats, sizeof(real_stats));
     if (won) *won = real_won;
+    features::farm::race_finished();
     return result;
 }
 

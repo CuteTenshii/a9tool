@@ -88,4 +88,6 @@ void features::multiplier::install_hook(uintptr_t base) {
                  hk_claim_result, &o_claim_result);
 }
 
+bool features::multiplier::claiming() { return s_claiming; }
+
 bool features::multiplier::available() { return s_hooked; }

@@ -1,0 +1,497 @@
+#include "features.h"
+#include "notify.h"
+#include "../game/race.h"
+#include "../offsets.h"
+#include "../utils/caller.h"
+#include "../utils/hook.h"
+#include "../utils/hookguard.h"
+#include <algorithm>
+#include <atomic>
+#include <cstdio>
+#include <vector>
+
+bool    features::farm::next_event = true;
+int32_t features::farm::race_limit = 0;
+
+namespace {
+
+using features::farm::Phase;
+
+using ScreenOpened_t  = void(*)(void* screen, const void* options);
+using ScreenClosing_t = void(*)(void* screen);
+using ScreenState_t   = void(*)(void* screen, int32_t state);
+using LoopDepth_t     = size_t(*)(void* loop);
+using IsClickable_t   = bool(*)(void* screen);
+using Click_t         = void(*)(void* screen);
+using SelectEvent_t   = void(*)(void* map, void* const* item);
+using ClickCar_t      = void(*)(void* clicks, const int32_t* car_id);
+
+struct Screen {
+    void*     object;
+    uintptr_t vtable;
+    ULONGLONG shown_at;
+};
+
+constexpr ULONGLONG kTickMs           = 500;
+constexpr ULONGLONG kSettleMs         = 2000;
+constexpr ULONGLONG kMultiplierWaitMs = 6000;
+constexpr ULONGLONG kStepTimeoutMs    = 60000;
+constexpr ULONGLONG kStartWaitMs      = 6000;
+
+ScreenOpened_t  o_screen_opened  = nullptr;
+ScreenClosing_t o_screen_closing = nullptr;
+ScreenState_t   o_screen_state   = nullptr;
+LoopDepth_t     o_loop_depth     = nullptr;
+LoopDepth_t     s_open_depth     = nullptr;
+IsClickable_t   s_is_clickable   = nullptr;
+Click_t         s_click_play     = nullptr;
+Click_t         s_click_start    = nullptr;
+Click_t         s_click_anyway   = nullptr;
+SelectEvent_t   s_select_event   = nullptr;
+ClickCar_t      s_click_car      = nullptr;
+uintptr_t       s_base           = 0;
+bool            s_hooked         = false;
+
+// Game thread only.
+std::vector<Screen>  s_screens;
+ULONGLONG            s_next_tick  = 0;
+int32_t              s_picked_car = 0;
+std::vector<int32_t> s_played_events;
+std::vector<int32_t> s_empty_cars;
+std::vector<int32_t> s_refused_cars;   // by the current event only
+
+std::atomic<bool>      s_enabled{false};
+std::atomic<bool>      s_fresh_run{false};
+std::atomic<Phase>     s_phase{Phase::WaitingForRace};
+std::atomic<ULONGLONG> s_phase_since{0};
+std::atomic<int32_t>   s_event_id{0};
+std::atomic<int32_t>   s_car_id{0};
+std::atomic<int32_t>   s_races{0};
+std::atomic<DWORD>     s_game_thread{0};
+
+uintptr_t address(const void* object) { return reinterpret_cast<uintptr_t>(object); }
+
+bool contains(const std::vector<int32_t>& ids, int32_t id) {
+    return std::find(ids.begin(), ids.end(), id) != ids.end();
+}
+
+void enter(Phase phase) {
+    s_phase_since = GetTickCount64();
+    s_phase       = phase;
+}
+
+void stop(const char* reason) {
+    if (!s_enabled.exchange(false)) return;
+    logger::write("[farm] stopped after %d race(s): %s\n", s_races.load(), reason);
+    features::notify::push(features::notify::Kind::Warning, "Career farm stopped", reason);
+}
+
+void forget(const void* screen) {
+    std::erase_if(s_screens, [&](const Screen& s) {
+        return s.object == screen || !mem::has_vtable(s.object, s.vtable);
+    });
+}
+
+bool is_clickable(const Screen& screen) {
+    const uintptr_t window = mem::read<uintptr_t>(address(screen.object) + offsets::SCREEN_WINDOW);
+    uintptr_t       content = 0;
+    return mem::safe_read(window + offsets::WINDOW_CONTENT, &content, sizeof(content)) &&
+           content && s_is_clickable(screen.object);
+}
+
+void remember(void* screen, const char* what, int32_t state) {
+    s_game_thread = GetCurrentThreadId();
+    forget(screen);
+    s_screens.push_back({ screen, mem::read<uintptr_t>(address(screen)), GetTickCount64() });
+    if (s_enabled)
+        logger::write("[farm] screen %s: vt=+0x%llx state=%d\n", what,
+                      static_cast<unsigned long long>(s_screens.back().vtable - s_base), state);
+}
+
+void hk_screen_opened(void* screen, const void* options) {
+    hookguard::Scope guard;
+    remember(screen, "opened", 0);
+    o_screen_opened(screen, options);
+}
+
+void hk_screen_state(void* screen, int32_t state) {
+    hookguard::Scope guard;
+    remember(screen, "changed", state);
+    o_screen_state(screen, state);
+}
+
+void hk_screen_closing(void* screen) {
+    hookguard::Scope guard;
+    forget(screen);
+    o_screen_closing(screen);
+}
+
+void* button_state(const void* screen, uintptr_t offset) {
+    const uintptr_t button = mem::read<uintptr_t>(address(screen) + offset);
+    if (!button) return nullptr;
+    const uintptr_t bases = mem::read<uintptr_t>(button + offsets::BUTTON_BASES);
+    return reinterpret_cast<void*>(button + offsets::BUTTON_BASES +
+                                   mem::read<int32_t>(bases + offsets::BUTTON_BASES_STATE));
+}
+
+bool button_active(const void* screen, uintptr_t offset) {
+    void* state = button_state(screen, offset);
+    return state && mem::vcall<bool>(state, offsets::BUTTON_STATE_VT_ACTIVE);
+}
+
+// An empty tank hides START, so being active is not enough for it.
+bool button_shown(const void* screen, uintptr_t offset) {
+    void* state = button_state(screen, offset);
+    return state && mem::vcall<bool>(state, offsets::BUTTON_STATE_VT_SHOWN) &&
+           mem::vcall<bool>(state, offsets::BUTTON_STATE_VT_ACTIVE);
+}
+
+// The results screens differ in where they keep NEXT, which their key handler tells apart.
+bool is_results(const Screen& screen, bool& next_active) {
+    const uintptr_t handler =
+        mem::read<uintptr_t>(screen.vtable + offsets::SCREEN_VT_KEY) - s_base;
+    if (handler == offsets::RESULTS_KEY_RVA) {
+        void* state = mem::read<void*>(address(screen.object) + offsets::RESULTS_NEXT_STATE);
+        next_active = state && mem::vcall<bool>(state, offsets::BUTTON_STATE_VT_ACTIVE);
+        return true;
+    }
+    if (handler == offsets::RESULTS_GENERIC_KEY_RVA) {
+        next_active = button_active(screen.object, offsets::RESULTS_GENERIC_NEXT);
+        return true;
+    }
+    if (handler == offsets::RESULTS_REWARDS_KEY_RVA) {
+        const bool multiplier = features::multiplier::enabled && features::multiplier::available();
+        next_active = button_active(screen.object, offsets::RESULTS_REWARDS_NEXT) &&
+                      !features::multiplier::claiming() &&
+                      (!multiplier || GetTickCount64() - screen.shown_at >= kMultiplierWaitMs);
+        return true;
+    }
+    return false;
+}
+
+bool is_map(const Screen& screen) { return screen.vtable == s_base + offsets::MAP_SCREEN_VTABLE_RVA; }
+
+void press_next(const Screen& screen) {
+    bool active = false;
+    if (!is_results(screen, active) || !active) return;
+    logger::write("[farm] pressing NEXT on vt=+0x%llx\n",
+                  static_cast<unsigned long long>(screen.vtable - s_base));
+    enter(Phase::Results);
+    mem::vcall<void>(screen.object, offsets::SCREEN_VT_KEY);
+}
+
+// Null for anything that is not a career event.
+void* event_of(uintptr_t item) {
+    void* event = nullptr;
+    if (!item || !mem::safe_read(item + offsets::MAP_ITEM_EVENT, &event, sizeof(event)) ||
+        !mem::has_vtable(event, s_base + offsets::CAREER_EVENT_VTABLE_RVA))
+        return nullptr;
+    return event;
+}
+
+int32_t event_id_of(uintptr_t item) {
+    void*   event = event_of(item);
+    int32_t id    = 0;
+    if (event) mem::vcall<void*>(event, offsets::EVENT_VT_ID, &id);
+    return id;
+}
+
+uintptr_t selected_item(const Screen& map) {
+    return mem::read<uintptr_t>(address(map.object) + offsets::MAP_SELECTED);
+}
+
+std::vector<uintptr_t> items_of(const Screen& map) {
+    std::vector<uintptr_t> items;
+    const uintptr_t end = mem::read<uintptr_t>(address(map.object) + offsets::MAP_ITEMS_END);
+    for (uintptr_t entry = mem::read<uintptr_t>(address(map.object) + offsets::MAP_ITEMS_BEGIN);
+         entry < end; entry += offsets::MAP_ITEMS_STRIDE)
+        items.push_back(mem::read<uintptr_t>(entry));
+    return items;
+}
+
+// 0 when nothing is left. An event with a goal this car cannot meet keeps a grey flag, so
+// events played in this run are skipped even when they are not complete.
+int32_t find_next_event(const Screen& map) {
+    std::vector<uintptr_t> items = items_of(map);
+    const auto selected = std::find(items.begin(), items.end(), selected_item(map));
+    if (selected != items.end()) std::rotate(items.begin(), selected, items.end());
+
+    void* service = mem::read<void*>(address(map.object) + offsets::MAP_EVENT_SERVICE);
+    int32_t later = 0;
+    for (const uintptr_t item : items) {
+        void*         event = event_of(item);
+        const int32_t id    = event_id_of(item);
+        if (!event || contains(s_played_events, id) ||
+            mem::vcall<bool>(event, offsets::EVENT_VT_LOCKED) ||
+            mem::vcall<bool>(event, offsets::EVENT_VT_ALL_FLAGS))
+            continue;
+        if (!service || !mem::vcall<bool>(service, offsets::EVENT_SERVICE_VT_LATER, &id)) return id;
+        if (!later) later = id;
+    }
+    return later;
+}
+
+// The map can come back with another event selected than the one the farm wants.
+void select_event(const Screen& map) {
+    for (const uintptr_t entry : items_of(map)) {
+        if (event_id_of(entry) != s_event_id) continue;
+        logger::write("[farm] selecting event %d on the map\n", s_event_id.load());
+        void* item = reinterpret_cast<void*>(entry);
+        s_select_event(map.object, &item);
+        return;
+    }
+    stop("The event is not on the map that opened");
+}
+
+void open_event(const Screen& map) {
+    if (features::farm::next_event && contains(s_played_events, s_event_id)) {
+        const int32_t id = find_next_event(map);
+        if (!id) {
+            stop("No event is left on this map that your cars can play");
+            return;
+        }
+        logger::write("[farm] next event: %d\n", id);
+        s_event_id = id;
+        s_refused_cars.clear();
+    }
+    if (event_id_of(selected_item(map)) != s_event_id) {
+        select_event(map);
+        return;
+    }
+    if (!button_shown(map.object, offsets::MAP_PLAY_BUTTON)) return;
+    logger::write("[farm] opening event %d\n", s_event_id.load());
+    enter(Phase::CarSelection);
+    s_click_play(map.object);   // returns once the car list has closed
+}
+
+void play_anyway(const Screen& popup) {
+    logger::write("[farm] every flag is won already, playing anyway\n");
+    enter(Phase::CarSelection);
+    s_click_anyway(popup.object);
+}
+
+int32_t id_of_car(void* car) {
+    int32_t out = 0;
+    return *mem::vcall<int32_t*>(car, offsets::LISTED_CAR_VT_ID, &out);
+}
+
+int32_t rank_of_car(void* car) {
+    void*  stats_out = nullptr;
+    void** stats     = mem::vcall<void**>(car, offsets::LISTED_CAR_VT_STATS, &stats_out);
+    if (!stats || !*stats) return 0;
+    uint16_t rank_out = 0;
+    return *mem::vcall<uint16_t*>(*stats, offsets::CAR_STATS_VT_RANK, &rank_out);
+}
+
+// The car the run was started with, then the strongest one. 0 when none is left.
+int32_t choose_car(const Screen& list) {
+    int32_t best = 0, best_rank = -1;
+    const uintptr_t end = mem::read<uintptr_t>(address(list.object) + offsets::CAR_LIST_CARS_END);
+    for (uintptr_t entry = mem::read<uintptr_t>(address(list.object) + offsets::CAR_LIST_CARS_BEGIN);
+         entry < end; entry += sizeof(void*)) {
+        void* car = mem::read<void*>(entry);
+        if (!mem::vcall<bool>(car, offsets::LISTED_CAR_VT_OWNED)) continue;
+        const int32_t id = id_of_car(car);
+        if (contains(s_empty_cars, id) || contains(s_refused_cars, id)) continue;
+        if (id == s_car_id) return id;
+        const int32_t rank = rank_of_car(car);
+        if (features::farm::next_event && rank > best_rank) {
+            best      = id;
+            best_rank = rank;
+        }
+    }
+    return best;
+}
+
+void pick_car(const Screen& list) {
+    const int32_t car_id = choose_car(list);
+    if (!car_id && !features::farm::next_event) {
+        stop("The car is out of fuel or not allowed in this event");
+        return;
+    }
+    if (!car_id) {
+        logger::write("[farm] no car for event %d, going back to the map\n", s_event_id.load());
+        s_played_events.push_back(s_event_id);
+        enter(Phase::Results);
+        mem::vcall<void>(list.object, offsets::SCREEN_VT_KEY);
+        return;
+    }
+    logger::write("[farm] picking car %d\n", car_id);
+    s_picked_car = car_id;
+    enter(Phase::CarSelection);
+    s_click_car(static_cast<uint8_t*>(list.object) + offsets::CAR_LIST_CLICKS, &car_id);
+}
+
+void leave_car(const Screen& cars, std::vector<int32_t>& excluded, const char* why) {
+    logger::write("[farm] car %d %s, going back to the list\n", s_picked_car, why);
+    excluded.push_back(s_picked_car);
+    enter(Phase::CarSelection);
+    mem::vcall<void>(cars.object, offsets::SCREEN_VT_KEY);
+}
+
+void start_race(const Screen& cars) {
+    if (cars.vtable != s_base + offsets::CAR_SELECTION_VTABLE_RVA) return;
+    void* selected = mem::read<void*>(address(cars.object) + offsets::CAR_SELECTION_CAR);
+    if (!selected) return;
+    const int32_t car_id = id_of_car(selected);
+    if (car_id != s_picked_car) {
+        logger::write("[farm] car %d is selected, expected %d\n", car_id, s_picked_car);
+        stop("The game selected a different car");
+        return;
+    }
+    if (button_shown(cars.object, offsets::CAR_SELECTION_SKIP)) {
+        leave_car(cars, s_empty_cars, "is out of fuel");
+        return;
+    }
+    if (!button_shown(cars.object, offsets::CAR_SELECTION_START)) {
+        if (GetTickCount64() - cars.shown_at >= kStartWaitMs)
+            leave_car(cars, s_refused_cars, "cannot start");
+        return;
+    }
+    logger::write("[farm] pressing START with car %d\n", car_id);
+    enter(Phase::Starting);
+    s_click_start(cars.object);
+}
+
+const char* timeout_reason(Phase phase) {
+    switch (phase) {
+        case Phase::Results:      return "The career map did not open after the race";
+        case Phase::CarSelection: return "A popup the farm does not know is open";
+        case Phase::Starting:     return "The race did not start";
+        default:                  return "The race was left";
+    }
+}
+
+// Opening an event only returns after the next screen has closed, and the ticks for that
+// screen arrive in the meantime. So nothing here may rely on state from before a click.
+void tick() {
+    const ULONGLONG now = GetTickCount64();
+    if (!s_enabled || s_phase == Phase::WaitingForRace || now < s_next_tick) return;
+    s_next_tick = now + kTickMs;
+
+    const Phase phase = s_phase;
+    if (phase == Phase::Racing && game::race_running()) {
+        s_phase_since = GetTickCount64();
+        return;
+    }
+    if (GetTickCount64() - s_phase_since > kStepTimeoutMs) {
+        if (!s_screens.empty())
+            logger::write("[farm] top screen: vt=+0x%llx\n",
+                          static_cast<unsigned long long>(s_screens.back().vtable - s_base));
+        stop(timeout_reason(phase));
+        return;
+    }
+
+    forget(nullptr);
+    // A screen under a popup takes no input, so the last one that does is the one in front.
+    const auto front = std::find_if(s_screens.rbegin(), s_screens.rend(), is_clickable);
+    if (front == s_screens.rend() || now - front->shown_at < kSettleMs) return;
+    const Screen top = *front;
+
+    if (phase == Phase::Results) {
+        if (is_map(top)) open_event(top);
+        else press_next(top);
+    } else if (phase == Phase::CarSelection) {
+        if (top.vtable == s_base + offsets::REPLAY_POPUP_VTABLE_RVA) play_anyway(top);
+        else if (top.vtable == s_base + offsets::CAR_LIST_VTABLE_RVA) pick_car(top);
+        else start_race(top);
+    }
+}
+
+size_t hk_loop_depth(void* loop) {
+    hookguard::Scope guard;
+    const uintptr_t caller = address(CALLER_ADDRESS());
+    const size_t    depth  = o_loop_depth(loop);
+    // A loop on its way out must not be entered again.
+    if (caller == s_base + offsets::LOOP_FRAME_RETURN_RVA &&
+        GetCurrentThreadId() == s_game_thread && s_open_depth(loop) == depth)
+        tick();
+    return depth;
+}
+
+} // namespace
+
+void features::farm::install_hook(uintptr_t base) {
+    s_base = base;
+    for (const uintptr_t rva : { offsets::SCREEN_CLICKABLE_RVA, offsets::MAP_PLAY_CLICK_RVA,
+                                 offsets::MAP_SELECT_RVA, offsets::CAR_LIST_CLICK_RVA,
+                                 offsets::REPLAY_ANYWAY_CLICK_RVA,
+                                 offsets::CAR_SELECTION_START_CLICK_RVA,
+                                 offsets::LOOP_DEPTH_OPEN_RVA })
+        if (!mem::is_executable_address(base, base + rva)) {
+            logger::write("[farm] no usable screen functions on this build\n");
+            return;
+        }
+    s_is_clickable = reinterpret_cast<IsClickable_t>(base + offsets::SCREEN_CLICKABLE_RVA);
+    s_click_play   = reinterpret_cast<Click_t>(base + offsets::MAP_PLAY_CLICK_RVA);
+    s_click_start  = reinterpret_cast<Click_t>(base + offsets::CAR_SELECTION_START_CLICK_RVA);
+    s_click_anyway = reinterpret_cast<Click_t>(base + offsets::REPLAY_ANYWAY_CLICK_RVA);
+    s_select_event = reinterpret_cast<SelectEvent_t>(base + offsets::MAP_SELECT_RVA);
+    s_click_car    = reinterpret_cast<ClickCar_t>(base + offsets::CAR_LIST_CLICK_RVA);
+    s_open_depth   = reinterpret_cast<LoopDepth_t>(base + offsets::LOOP_DEPTH_OPEN_RVA);
+
+    // Without the closing hook a closed screen could still be clicked, so it comes first.
+    s_hooked = hook::create("screen_closing", base, offsets::SCREEN_CLOSING_RVA,
+                            hk_screen_closing, &o_screen_closing) &&
+               hook::create("screen_opened", base, offsets::SCREEN_OPENED_RVA,
+                            hk_screen_opened, &o_screen_opened) &&
+               hook::create("screen_state", base, offsets::SCREEN_STATE_RVA,
+                            hk_screen_state, &o_screen_state) &&
+               hook::create("loop_depth", base, offsets::LOOP_DEPTH_RVA,
+                            hk_loop_depth, &o_loop_depth);
+}
+
+bool features::farm::available() { return s_hooked && features::goals::available(); }
+
+bool features::farm::enabled() { return s_enabled; }
+
+void features::farm::set_enabled(bool on) {
+    if (on) {
+        s_races     = 0;
+        s_fresh_run = true;
+        enter(Phase::WaitingForRace);
+    }
+    s_enabled = on;
+    logger::write("[farm] turned %s\n", on ? "on, waiting for a career race" : "off");
+}
+
+features::farm::Status features::farm::status() {
+    return { s_phase.load(), s_event_id.load(), s_races.load() };
+}
+
+bool features::farm::driving() { return s_enabled && s_phase == Phase::Racing; }
+
+void features::farm::race_started(int32_t event_id, int32_t car_id) {
+    if (!s_enabled) return;
+    if (s_fresh_run.exchange(false)) {
+        s_played_events.clear();
+        s_empty_cars.clear();
+        s_refused_cars.clear();
+    }
+    if (s_phase == Phase::WaitingForRace) {
+        s_event_id = event_id;
+        s_car_id   = car_id;
+        logger::write("[farm] starting from event %d with car %d\n", event_id, car_id);
+    } else if (event_id != s_event_id) {
+        logger::write("[farm] event %d started with car %d\n", event_id, car_id);
+        stop("A different event was started");
+        return;
+    }
+    if (!contains(s_played_events, event_id)) s_played_events.push_back(event_id);
+    logger::write("[farm] event %d is running with car %d\n", event_id, car_id);
+    enter(Phase::Racing);
+}
+
+void features::farm::race_finished() {
+    if (!driving()) return;
+    const int32_t races = ++s_races;
+    logger::write("[farm] race %d finished\n", races);
+    enter(Phase::Results);
+    if (race_limit > 0 && races >= race_limit) {
+        s_enabled = false;
+        logger::write("[farm] race limit reached\n");
+        char detail[48];
+        snprintf(detail, sizeof(detail), "%d race%s completed", races, races == 1 ? "" : "s");
+        features::notify::push(features::notify::Kind::Info, "Career farm finished", detail);
+    }
+}
