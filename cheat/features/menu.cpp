@@ -154,6 +154,14 @@ void features::menu::render() {
             ImGui::EndDisabled();
             if (!features::goals::available())
                 ImGui::TextDisabled("Race goals: not available on this game build");
+            ImGui::BeginDisabled(!features::claims::available());
+            changed |= ImGui::Checkbox("Auto-claim daily goals and challenges",
+                                       &features::claims::enabled);
+            ImGui::SetItemTooltip("Claims the rewards you have earned when the main menu\n"
+                                  "opens or refreshes. The reward screen is skipped.");
+            ImGui::EndDisabled();
+            if (!features::claims::available())
+                ImGui::TextDisabled("Auto-claim: not available on this game build");
             ImGui::Separator();
             changed |= ImGui::Checkbox("Unlimited tokens", &features::tokens::enabled);
             if (features::tokens::enabled) {

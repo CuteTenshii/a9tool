@@ -15,6 +15,7 @@ Proton.
 | Infinite nitro | Refills your nitro whenever it drops below 90% |
 | Invulnerability | Stops collisions from wrecking your car |
 | Race goals | Reports the finishing position or stats a career race asks for |
+| Auto-claim | Claims finished daily goals and challenges in the main menu |
 | Token override | Writes a chosen token balance |
 | Garage level spoof | Makes the client read a garage level you choose |
 | Value scanner | Finds, inspects and freezes values in memory |

@@ -78,4 +78,17 @@ namespace goals {
     bool available();
 }
 
+namespace claims {
+    // Claims finished daily goals and challenges whenever the main menu refreshes.
+    extern bool enabled;
+
+    void install_hook(uintptr_t base);
+
+    // Call once the hooks are off: a claim still in flight then starts no other.
+    void stop();
+
+    // False when the menu could not be hooked on this build.
+    bool available();
+}
+
 } // namespace features

@@ -165,7 +165,10 @@ race step `0x5682d0`. Race goals override the end-of-race check
 look for the 0x22-case switch that returns one race stat per case. Career races use neither:
 they send a RaceStats through `CAREER_FINISH_RACE_RVA` (it holds the string
 `CareerFinishRace`), and the flag shows the profile's answer. The hook there raises only the
-stats the race's conditions need, which `GOAL_SHOW_FLAG_RVA` collects per race id. To name slots after an update, find a
+stats the race's conditions need, which `GOAL_SHOW_FLAG_RVA` collects per race id. Auto-claim runs from
+`UPDATE_REWARD_BADGE_RVA`, which already walks every claimable reward on the main thread, and
+calls the claim services directly; they hold the strings `ClaimDailyTasks` and
+`ClaimAllMissionReward`. To name slots after an update, find a
 `::scripting::Racer::*` string: in the registration code the handler is loaded
 just *before* its name, and it ends in the vtable slot.
 

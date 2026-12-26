@@ -160,6 +160,33 @@ namespace offsets {
     constexpr uint8_t RACE_STAT_FIRST_TIME = 0x0d;
     constexpr uint8_t RACE_STAT_LAST_TIME  = 0x0f;
 
+    // ---- Reward claims ----
+    // int64_t(service, vector<uint8_t>* ids, bool withCombo, callback)
+    constexpr uintptr_t CLAIM_DAILY_TASKS_RVA = 0x1ecabe0;
+    // int64_t(service, callback)
+    constexpr uintptr_t CLAIM_ALL_MISSIONS_RVA = 0x1ec9fe0;
+    // void(menu): decides whether the main menu's "!" is shown, from the claimable daily
+    // goals and challenges.
+    constexpr uintptr_t UPDATE_REWARD_BADGE_RVA = 0x22d5bb0;
+    constexpr uintptr_t MENU_PROVIDER           = 0x318;
+    constexpr uintptr_t PROVIDER_VTABLE_RVA     = 0x63c8fa8;
+    // void(provider): destructor of the object that owns the models below.
+    constexpr uintptr_t DESTROY_PROVIDER_RVA  = 0x167e870;
+    constexpr uintptr_t PROVIDER_ROOT         = 0x100;
+    constexpr uintptr_t PROVIDER_VT_MISSIONS  = 0xc8;  // void(provider, out)
+    constexpr uintptr_t PROVIDER_VT_DAILY     = 0x108; // void(provider, out)
+    constexpr uintptr_t ROOT_VT_SERVICES      = 0x48;  // void(root, out)
+    constexpr uintptr_t SERVICES_VT_DAILY     = 0x18;  // void(services, out)
+    constexpr uintptr_t SERVICES_VT_MISSIONS  = 0x30;  // void(services, out)
+    constexpr uintptr_t DAILY_TASKS            = 0x120; // vector of task pointers
+    constexpr uintptr_t DAILY_VT_COMBO_STATE   = 0x20;  // int(): 1 claimable, 2 claimed
+    constexpr uintptr_t DAILY_VT_CAN_CLAIM_ALL = 0x80;  // bool()
+    constexpr uintptr_t DAILY_TASK_VT_ID       = 0x18;  // uint8_t()
+    constexpr uintptr_t DAILY_TASK_VT_STATE    = 0x30;  // int(): 2 claimable
+    constexpr uintptr_t MISSIONS_VT_SLOT       = 0x78;  // void(missions, out, int8_t slot)
+    constexpr uintptr_t MISSION_VT_STATE       = 0x40;  // int(): 1 claimable
+    constexpr uintptr_t CLAIM_RESULT_ACCEPTED  = 0x38;  // bool in the callback's argument
+
     // ---- RacerState serialiser ----
     // Not called by the DLL, recorded because it is the source of truth for the
     // RS_* layout and the fastest way to re-derive it after a patch.

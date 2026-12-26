@@ -4,6 +4,7 @@
 #include "features/camera.h"
 #include "features/scanner.h"
 #include "features/config.h"
+#include "features/features.h"
 #include "features/notify.h"
 #include "game/race.h"
 #include "game/racer_state.h"
@@ -62,6 +63,7 @@ static DWORD WINAPI main_thread(LPVOID param) {
     game::racer_state::cancel_deep_search();
 
     bool drained = hook::d3d12::shutdown();
+    features::claims::stop();
     if (!drained) {
         // A hook body is still running our code; freeing anything it can reach
         // (crash handler, log, the image itself) would crash under it. Hooks are
