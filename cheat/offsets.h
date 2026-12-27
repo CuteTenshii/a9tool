@@ -541,6 +541,11 @@ namespace offsets {
     constexpr uintptr_t REFILL_CLAIM_WIDGET     = 0x3b0; // takes the CLAIM_BUTTON_* offsets
     // void**(widget, void** out): the button inside "ads_replacement_button_container".
     constexpr uintptr_t CLAIM_WIDGET_BUTTON_RVA = 0x26a2c70;
+    // The fuel the car's card shows (sub_1425fea20): a red timer while refilling, else "5/6".
+    constexpr uintptr_t LISTED_CAR_VT_FUEL      = 0xf8;  // void**(car, out)
+    constexpr uintptr_t FUEL_VT_REFILLING       = 0x18;  // bool(fuel)
+    constexpr uintptr_t FUEL_VT_CURRENT         = 0x38;  // uint16_t*(fuel, out)
+    constexpr uintptr_t FUEL_VT_TOTAL           = 0x40;  // uint16_t*(fuel, out)
 
     // ---- Daily events ----
     // Slots 0x08 and 0x18 of the service behind these hold the requests. The ones between and

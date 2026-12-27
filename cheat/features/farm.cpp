@@ -362,10 +362,24 @@ int32_t rank_of_car(void* car) {
     return *mem::vcall<uint16_t*>(*stats, offsets::CAR_STATS_VT_RANK, &rank_out);
 }
 
+bool out_of_fuel(void* car) {
+    void*  fuel_out = nullptr;
+    void** fuel     = mem::vcall<void**>(car, offsets::LISTED_CAR_VT_FUEL, &fuel_out);
+    if (!fuel || !*fuel) return false;
+    uint16_t current_out = 0, total_out = 0;
+    const uint16_t current   = *mem::vcall<uint16_t*>(*fuel, offsets::FUEL_VT_CURRENT, &current_out);
+    const uint16_t total     = *mem::vcall<uint16_t*>(*fuel, offsets::FUEL_VT_TOTAL, &total_out);
+    const bool     refilling = mem::vcall<bool>(*fuel, offsets::FUEL_VT_REFILLING);
+    if (!refilling && (current > 0 || total == 0)) return false;
+    logger::write("[farm] car %d has no fuel (%u/%u, refilling=%d)\n", id_of_car(car), current,
+                  total, refilling);
+    return true;
+}
+
 bool may_switch_cars() { return s_mode == Mode::DailyEvent || features::farm::next_event; }
 
 // The car the run was started with, then the strongest one. 0 when none is left.
-int32_t choose_car(const Screen& list) {
+int32_t choose_car(const Screen& list, bool skip_empty) {
     int32_t best = 0, best_rank = -1;
     const uintptr_t end = mem::read<uintptr_t>(address(list.object) + offsets::CAR_LIST_CARS_END);
     for (uintptr_t entry = mem::read<uintptr_t>(address(list.object) + offsets::CAR_LIST_CARS_BEGIN);
@@ -374,9 +388,11 @@ int32_t choose_car(const Screen& list) {
         if (!mem::vcall<bool>(car, offsets::LISTED_CAR_VT_OWNED)) continue;
         const int32_t id = id_of_car(car);
         if (contains(s_empty_cars, id) || contains(s_refused_cars, id)) continue;
+        if (id != s_car_id && !may_switch_cars()) continue;
+        if (skip_empty && out_of_fuel(car)) continue;
         if (id == s_car_id) return id;
         const int32_t rank = rank_of_car(car);
-        if (may_switch_cars() && rank > best_rank) {
+        if (rank > best_rank) {
             best      = id;
             best_rank = rank;
         }
@@ -384,8 +400,29 @@ int32_t choose_car(const Screen& list) {
     return best;
 }
 
+// The free claims that replace ads. Works on any screen, they all keep the same context.
+bool free_refill_left(const Screen& screen) {
+    const uintptr_t context = mem::read<uintptr_t>(address(screen.object) + offsets::SCREEN_CONTEXT);
+    void* ads      = mem::read<void*>(context + offsets::CONTEXT_ADS);
+    void* provider = mem::read<void*>(context + offsets::CONTEXT_PROVIDER);
+    if (!ads || !provider) return false;
+    void* allowance = nullptr;
+    mem::vcall<void*>(provider, offsets::PROVIDER_VT_ALLOWANCE, &allowance);
+    if (!allowance) return false;
+    const bool    ads_offered = mem::vcall<bool>(ads, offsets::ADS_VT_AVAILABLE);
+    const bool    active      = mem::vcall<bool>(allowance, offsets::ALLOWANCE_VT_ACTIVE);
+    const bool    needs_popup = mem::vcall<bool>(allowance, offsets::ALLOWANCE_VT_NEEDS_POPUP);
+    const int32_t left        = mem::vcall<int32_t>(allowance, offsets::ALLOWANCE_VT_LEFT,
+                                                    offsets::ALLOWANCE_FUEL_REFILL);
+    logger::write("[farm] fuel refill: ad offered=%d, free claims on=%d, needs popup=%d, left=%d\n",
+                  ads_offered, active, needs_popup, left);
+    return !ads_offered && active && !needs_popup && left > 0;
+}
+
 void pick_car(const Screen& list) {
-    const int32_t car_id = choose_car(list);
+    // An empty car is only worth opening for its refill popup.
+    const bool    can_refill = features::farm::claim_refills && free_refill_left(list);
+    const int32_t car_id     = choose_car(list, !can_refill);
     if (!car_id && s_mode == Mode::DailyEvent) {
         stop("No car this event allows has fuel left");
         return;
@@ -412,25 +449,6 @@ void leave_car(const Screen& cars, std::vector<int32_t>& excluded, const char* w
     excluded.push_back(s_picked_car);
     enter(Phase::CarSelection);
     mem::vcall<void>(cars.object, offsets::SCREEN_VT_KEY);
-}
-
-// The free claims that replace ads. Works on any screen, they all keep the same context.
-bool free_refill_left(const Screen& screen) {
-    const uintptr_t context = mem::read<uintptr_t>(address(screen.object) + offsets::SCREEN_CONTEXT);
-    void* ads      = mem::read<void*>(context + offsets::CONTEXT_ADS);
-    void* provider = mem::read<void*>(context + offsets::CONTEXT_PROVIDER);
-    if (!ads || !provider) return false;
-    void* allowance = nullptr;
-    mem::vcall<void*>(provider, offsets::PROVIDER_VT_ALLOWANCE, &allowance);
-    if (!allowance) return false;
-    const bool    ads_offered = mem::vcall<bool>(ads, offsets::ADS_VT_AVAILABLE);
-    const bool    active      = mem::vcall<bool>(allowance, offsets::ALLOWANCE_VT_ACTIVE);
-    const bool    needs_popup = mem::vcall<bool>(allowance, offsets::ALLOWANCE_VT_NEEDS_POPUP);
-    const int32_t left        = mem::vcall<int32_t>(allowance, offsets::ALLOWANCE_VT_LEFT,
-                                                    offsets::ALLOWANCE_FUEL_REFILL);
-    logger::write("[farm] fuel refill: ad offered=%d, free claims on=%d, needs popup=%d, left=%d\n",
-                  ads_offered, active, needs_popup, left);
-    return !ads_offered && active && !needs_popup && left > 0;
 }
 
 bool may_refill(const Screen& cars) {
