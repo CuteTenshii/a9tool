@@ -416,7 +416,6 @@ void features::menu::render() {
                                   "Drifts only where the road turns.\n"
                                   "Also used by the farm.");
             ImGui::EndDisabled();
-            ImGui::Unindent();
             ImGui::BeginDisabled(!features::route::available() ||
                                  (!features::autopilot::enabled && !features::farm::enabled()));
             changed |= ImGui::Checkbox("Take straighter roads", &features::route::fastest_enabled);
@@ -425,6 +424,7 @@ void features::menu::render() {
                                   "Roads where the car was wrecked count as slower.\n"
                                   "Also used by the farm.");
             ImGui::EndDisabled();
+            ImGui::Unindent();
             ImGui::BeginDisabled(!features::rivals::available());
             changed |= ImGui::Checkbox("Dumb rivals", &features::rivals::dumb_enabled);
             ImGui::SetItemTooltip("AI cars weave across the road and never use nitro. Those close\n"
