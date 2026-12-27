@@ -6,6 +6,7 @@
 #include "../game/daily_event.h"
 #include "../game/race.h"
 #include "../offsets.h"
+#include "../utils/binfile.h"
 #include "../utils/log.h"
 #include "../utils/memory.h"
 #include <windows.h>
@@ -24,8 +25,8 @@ int32_t features::best_time::max_restarts    = 10;
 
 namespace {
 
-constexpr char      kFileName[]    = "a9tool_best_times.ini";
-constexpr char      kTypedMark[]   = "typed";
+constexpr char      kFileName[]    = "a9tool_best_times.bin";
+constexpr uint32_t  kFileFormat    = 0x31544241;   // "ABT1"
 constexpr float     kMovingSpeed   = 2.0f;     // m/s: skips the countdown
 // The clock starts once the car moves. The official time was 0.14 to 0.21 s ahead in five races.
 constexpr int64_t   kStartLagUs    = 100'000;
@@ -62,19 +63,14 @@ bool      s_reported    = false;
 
 void save_times() {
     char path[MAX_PATH];
-    if (!features::config::file_path(kFileName, path, sizeof(path))) {
-        logger::write("[best] save: LOCALAPPDATA is unusable\n");
-        return;
+    binfile::Writer file;
+    for (const auto& [event, target] : s_targets) {
+        file.put(event);
+        file.put(target.time_ms);
+        file.put(target.typed);
     }
-    FILE* f = fopen(path, "w");
-    if (!f) {
-        logger::write("[best] save: fopen failed (errno %d)\n", errno);
-        return;
-    }
-    for (const auto& [event, target] : s_targets)
-        fprintf(f, "%s=%d%s%s\n", event.c_str(), target.time_ms, target.typed ? " " : "",
-                target.typed ? kTypedMark : "");
-    fclose(f);
+    if (!features::config::file_path(kFileName, path, sizeof(path)) || !file.save(path, kFileFormat))
+        logger::write("[best] the times could not be saved\n");
 }
 
 // Empty when the name cannot be read.
@@ -188,22 +184,15 @@ void confirm_restart(void* pause_screen) {
 
 void features::best_time::load() {
     char path[MAX_PATH];
-    if (!config::file_path(kFileName, path, sizeof(path))) return;
-    FILE* f = fopen(path, "r");
-    if (!f) return;
+    binfile::Reader file;
+    if (!config::file_path(kFileName, path, sizeof(path)) || !file.load(path, kFileFormat)) return;
 
     std::lock_guard<std::mutex> lock(s_mutex);
-    char line[256];
-    while (fgets(line, sizeof(line), f)) {
-        char* eq = strrchr(line, '=');
-        if (!eq) continue;
-        *eq = '\0';
-        char*      end     = nullptr;
-        const long time_ms = strtol(eq + 1, &end, 10);
-        if (time_ms > 0 && time_ms < kMaxTimeMs)
-            s_targets[line] = { static_cast<int32_t>(time_ms), strstr(end, kTypedMark) != nullptr };
-    }
-    fclose(f);
+    std::string event;
+    int32_t     time_ms = 0;
+    uint8_t     typed   = 0;
+    while (file.get(event) && file.get(time_ms) && file.get(typed))
+        if (time_ms > 0 && time_ms < kMaxTimeMs) s_targets[event] = { time_ms, typed != 0 };
     logger::write("[best] loaded %d time(s)\n", static_cast<int>(s_targets.size()));
 }
 
