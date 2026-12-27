@@ -211,6 +211,14 @@ static void render_rewards_tab(bool& changed) {
     ImGui::EndDisabled();
     if (!features::season::available())
         ImGui::TextDisabled("Legend Season: not available on this game build");
+    ImGui::BeginDisabled(!features::collector::available());
+    changed |= ImGui::Checkbox("Auto-claim collector rewards", &features::collector::enabled);
+    ImGui::SetItemTooltip("Claims the rewards special events give for completed\n"
+                          "conditions, like the CLAIM REWARDS button, when the main\n"
+                          "menu or the event's page opens.");
+    ImGui::EndDisabled();
+    if (!features::collector::available())
+        ImGui::TextDisabled("Collector rewards: not available on this game build");
     ImGui::BeginDisabled(!features::map_rewards::available());
     changed |= ImGui::Checkbox("Auto-claim career map rewards",
                                &features::map_rewards::enabled);

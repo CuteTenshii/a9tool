@@ -279,6 +279,7 @@ void game::install_hooks() {
     features::packs::init(s_base);
     features::season::init(s_base);
     features::map_rewards::init(s_base);
+    features::collector::init(s_base);
     features::claims::install_hook(s_base);
     features::multiplier::install_hook(s_base);
     features::ads_block::install_hook(s_base);

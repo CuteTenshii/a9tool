@@ -29,6 +29,7 @@ add_library(cheat SHARED
     features/packs.cpp
     features/season.cpp
     features/map_rewards.cpp
+    features/collector.cpp
     features/triumph.cpp
     features/screen_log.cpp
     features/multiplier.cpp

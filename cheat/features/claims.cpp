@@ -1,5 +1,6 @@
 #include "features.h"
 #include "claim_request.h"
+#include "../game/daily_event.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
@@ -37,6 +38,7 @@ bool               s_hooked             = false;
 uintptr_t          s_base               = 0;
 
 std::atomic<void*> s_provider{nullptr};
+std::atomic<void*> s_game_modes{nullptr};
 bool               s_ads_offered = true;
 
 using namespace claim_request;
@@ -115,7 +117,7 @@ bool is_provider(const void* object) {
     static bool s_logged = false;
     if (!s_logged) {
         s_logged = true;
-        logger::write("[claims] main menu provider %p %s\n", object, known ? "found" : "not recognised");
+        logger::write("[claims] data provider %p %s\n", object, known ? "found" : "not recognised");
     }
     return known;
 }
@@ -153,6 +155,7 @@ int64_t hk_update_badge(uint8_t* menu) {
         s_ads_offered = ads_offered(menu, provider);
         void* game_modes = context_member(menu, provider, offsets::CONTEXT_GAME_MODES);
         features::goals::set_game_modes(game_modes);
+        s_game_modes = game_modes;
         if (game_modes) features::map_rewards::collect(game_modes);
     }
     features::claims::claim_ready();
@@ -162,8 +165,10 @@ int64_t hk_update_badge(uint8_t* menu) {
 void hk_destroy_provider(void* provider) {
     hookguard::Scope guard;
     void* expected = provider;
-    if (s_provider.compare_exchange_strong(expected, nullptr))
+    if (s_provider.compare_exchange_strong(expected, nullptr)) {
         features::goals::set_game_modes(nullptr);
+        s_game_modes = nullptr;
+    }
     o_destroy_provider(provider);
 }
 
@@ -196,6 +201,26 @@ void features::claims::claim_ready() {
     features::packs::claim_ready(provider, s_ads_offered);
     features::season::claim_ready(provider);
     features::map_rewards::claim_ready(provider);
+    features::collector::claim_ready(provider, s_game_modes.load());
+}
+
+void features::claims::screen_shown(void* screen) {
+    if (!s_hooked || !game::daily_event::is_activation_page(screen)) return;
+
+    const uintptr_t context =
+        mem::read<uintptr_t>(reinterpret_cast<uintptr_t>(screen) + offsets::SCREEN_CONTEXT);
+    void* provider   = nullptr;
+    void* game_modes = nullptr;
+    if (!mem::safe_read(context + offsets::CONTEXT_PROVIDER, &provider, sizeof(provider)) ||
+        !mem::safe_read(context + offsets::CONTEXT_GAME_MODES, &game_modes, sizeof(game_modes)) ||
+        !is_provider(provider))
+        return;
+
+    // Kept for the next claim, which starts once the server has answered this one.
+    s_provider   = provider;
+    s_game_modes = game_modes;
+    features::season::claim_ready(provider);
+    features::collector::claim_ready(provider, game_modes);
 }
 
 void features::claims::stop() { s_provider = nullptr; }

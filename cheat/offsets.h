@@ -486,6 +486,7 @@ namespace offsets {
     // ---- Career farm ----
     // void(screen, options*): every screen calls it just before it takes over the input.
     constexpr uintptr_t SCREEN_OPENED_RVA    = 0x9e3970;
+    constexpr int32_t   SCREEN_STATE_SHOWN   = 2;  // 1 appearing, 3 leaving, 4 hidden
     // void(screen, state): runs when a screen is covered or shown again, without the above.
     constexpr uintptr_t SCREEN_STATE_RVA     = 0x9e3ec0;
     // void(screen): every screen's result ends up here when it closes.
@@ -602,6 +603,8 @@ namespace offsets {
     constexpr uintptr_t ACTIVATION_HUB_VTABLE_RVA = 0x63766a0;
     constexpr uintptr_t ACTIVATION_HUB_EVENT      = 0x428;
     constexpr uintptr_t ACTIVATION_HUB_CARDS      = 0x4a0;
+    // "A24_ACTIVATION_HUB_SCREEN": the page with the stages, in two variants.
+    constexpr uintptr_t ACTIVATION_STAGES_VTABLE_RVAS[] = { 0x632a908, 0x632ad40 };
     // "next_button" of the solo and the club panel. They share one handler.
     constexpr uintptr_t ACTIVATION_HUB_NEXT_BUTTONS[] = { 0x480, 0x4d8 };
     // void(hub): that handler. Opens the car list and waits for it.
@@ -633,6 +636,22 @@ namespace offsets {
     constexpr uintptr_t DAILY_EVENTS_VTABLE_RVA = 0x62a4fc0;
     // Read by the "Not enough TLE Tickets to start TLE race" check (sub_14079df90).
     constexpr uintptr_t DAILY_EVENTS_TICKETS_BACK = 0xf8;
+    // vector of special event pointers: events made of several races, "Activation" in the
+    // game's names. Slot 0xa0 returns a filtered copy.
+    constexpr uintptr_t DAILY_EVENTS_SPECIAL_BACK = 0x210;
+    constexpr uintptr_t SPECIAL_EVENT_VTABLE_RVA  = 0x63d1958;
+    constexpr uintptr_t SPECIAL_EVENT_VT_ID       = 0x18;  // void(event, string* out), counted
+    constexpr uintptr_t SPECIAL_EVENT_VT_RUNNING  = 0x188; // bool()
+    // vector of goal pointers, the "Collector Rewards". A claim names them by their index.
+    constexpr uintptr_t SPECIAL_EVENT_GOALS       = 0x2a0;
+    constexpr uintptr_t COLLECTOR_GOAL_VTABLE_RVA = 0x63f8e50;
+    // bool(): reached and not claimed yet. Slot 0x18 tells whether it was claimed.
+    constexpr uintptr_t COLLECTOR_GOAL_VT_CLAIMABLE = 0x20;
+    constexpr uintptr_t SERVICES_VT_DAILY_EVENTS  = 0x58;  // void(services, out)
+    // int64_t(service, string* event_id, vector<uint8_t>* goals, callback): releases the id and
+    // copies the vector. Holds the string TimeLimitedSpecialEventClaimProgressionGoalReward.
+    constexpr uintptr_t CLAIM_COLLECTOR_REWARDS_RVA = 0x1f484e0;
+    constexpr uintptr_t DAILY_EVENTS_SERVICE_VT_CLAIM_GOALS = 0x60;
     // Same classes as in the career, so the CAR_LIST_* and CAR_SELECTION_* offsets hold.
     constexpr uintptr_t EVENT_CAR_LIST_VTABLE_RVA      = 0x6480668;
     constexpr uintptr_t EVENT_CAR_SELECTION_VTABLE_RVA = 0x63a5a28;

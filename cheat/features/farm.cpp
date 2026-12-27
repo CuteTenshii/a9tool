@@ -156,6 +156,7 @@ void hk_screen_state(void* screen, int32_t state) {
     hookguard::Scope guard;
     remember(screen, "changed", state);
     o_screen_state(screen, state);
+    if (state == offsets::SCREEN_STATE_SHOWN) features::claims::screen_shown(screen);
 }
 
 void hk_screen_closing(void* screen) {
