@@ -42,7 +42,7 @@ constexpr int64_t kSpinMeasuredUs = 2'000'000;
 // How far the road ahead turns away from the car's course. A drift cuts the nitro off and costs
 // a quarter of the speed, and the AI keeps it up long after the corner.
 constexpr float kDriftStartAngle = 30.0f;
-constexpr float kDriftEndAngle   = 20.0f;
+constexpr float kDriftEndAngle   = 28.0f;
 constexpr float kDegrees         = 57.29578f;
 
 struct Burn {
