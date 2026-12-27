@@ -16,6 +16,7 @@
 
 bool    features::farm::next_event = true;
 bool    features::farm::claim_refills = false;
+bool    features::farm::claim_tickets = false;
 int32_t features::farm::race_limit = 0;
 
 namespace {
@@ -41,6 +42,13 @@ struct Screen {
 
 // Which screens the farm goes through. An Activation event is made of several races.
 enum class Place { Career, DailyEvent, SpecialEvent, Activation };
+
+struct TicketClaim {
+    bool      asked;   // the farm opened the ticket popup since the last race
+    bool      pressed;
+    uint32_t  owned_before;
+    ULONGLONG since;
+};
 
 constexpr ULONGLONG kTickMs           = 500;
 constexpr ULONGLONG kSettleMs         = 2000;
@@ -79,6 +87,7 @@ std::vector<int32_t> s_refused_cars;   // by the current event only
 int32_t              s_refill_car    = 0;   // its refill popup was opened since the last START
 ULONGLONG            s_refill_since  = 0;
 bool                 s_refill_claimed = false;
+TicketClaim          s_ticket_claim{};
 int32_t              s_wins_before    = -1;   // of the special event, when its last race started
 
 std::atomic<bool>      s_enabled{false};
@@ -330,14 +339,110 @@ const char* mode_name(Mode mode) {
     }
 }
 
-// False when it is known that there are too few. Logs what the race costs otherwise.
-bool can_pay(bool known, const game::solo_rewards::Tickets& tickets) {
-    if (!known) {
+// The free claims that replace ads. Works on any screen, they all keep the same context.
+bool free_refill_left(const Screen& screen, uint8_t kind) {
+    const uintptr_t context = mem::read<uintptr_t>(address(screen.object) + offsets::SCREEN_CONTEXT);
+    void* ads      = mem::read<void*>(context + offsets::CONTEXT_ADS);
+    void* provider = mem::read<void*>(context + offsets::CONTEXT_PROVIDER);
+    if (!ads || !provider) return false;
+    void* allowance = nullptr;
+    mem::vcall<void*>(provider, offsets::PROVIDER_VT_ALLOWANCE, &allowance);
+    if (!allowance) return false;
+    const bool    ads_offered = mem::vcall<bool>(ads, offsets::ADS_VT_AVAILABLE);
+    const bool    active      = mem::vcall<bool>(allowance, offsets::ALLOWANCE_VT_ACTIVE);
+    const bool    needs_popup = mem::vcall<bool>(allowance, offsets::ALLOWANCE_VT_NEEDS_POPUP);
+    const int32_t left        = mem::vcall<int32_t>(allowance, offsets::ALLOWANCE_VT_LEFT, kind);
+    logger::write("[farm] free refill %d: ad offered=%d, free claims on=%d, needs popup=%d, "
+                  "left=%d\n", kind, ads_offered, active, needs_popup, left);
+    return !ads_offered && active && !needs_popup && left > 0;
+}
+
+bool claim_ready(const Screen& popup, void* widget, uint8_t kind) {
+    void* button = nullptr;
+    s_widget_button(widget, &button);
+    void* connection = mem::read<void*>(address(widget) + offsets::CLAIM_BUTTON_CONNECTION);
+    return shown_and_active(state_of_button(address(button))) && connection &&
+           mem::vcall<int32_t>(connection, offsets::CONNECTION_VT_STATE) !=
+               offsets::CONNECTION_OFFLINE &&
+           free_refill_left(popup, kind);
+}
+
+struct TicketPopup {
+    uintptr_t vtable;
+    uintptr_t claim_widget;
+    uint8_t   allowance;
+};
+
+TicketPopup ticket_popup() {
+    if (s_place != Place::SpecialEvent)
+        return { offsets::EVENT_TICKET_POPUP_VTABLE_RVA, offsets::EVENT_TICKET_POPUP_CLAIM,
+                 offsets::ALLOWANCE_DAILY_EVENT_TICKETS };
+    return { offsets::VAULT_TICKET_POPUP_VTABLE_RVA, offsets::VAULT_TICKET_POPUP_CLAIM,
+             offsets::ALLOWANCE_SPECIAL_EVENT_TICKETS };
+}
+
+bool read_tickets(const void* hub, game::solo_rewards::Tickets& out) {
+    return s_place == Place::SpecialEvent ? game::special_event::tickets(hub, out)
+                                          : game::daily_event::tickets(hub, out);
+}
+
+void open_ticket_popup(const Screen& hub, uint32_t owned) {
+    logger::write("[farm] opening the ticket popup\n");
+    s_ticket_claim = { true, false, owned, GetTickCount64() };
+    enter(Phase::Results);
+    mem::vcall<void>(hub.object, offsets::HUB_VT_REFILL_TICKETS);   // returns once it has closed
+}
+
+void claim_tickets(const Screen& popup) {
+    // You may have opened this popup yourself, then it is yours to answer.
+    if (!features::farm::claim_tickets || !s_ticket_claim.asked) return;
+    const TicketPopup kind   = ticket_popup();
+    void* const       widget = mem::read<void*>(address(popup.object) + kind.claim_widget);
+    if (!s_ticket_claim.pressed && widget && claim_ready(popup, widget, kind.allowance)) {
+        logger::write("[farm] claiming the free tickets\n");
+        s_ticket_claim.pressed = true;
+        s_ticket_claim.since   = GetTickCount64();
+        s_click_claim(widget);
+        return;
+    }
+    game::solo_rewards::Tickets tickets{};
+    const bool arrived = read_tickets(s_place == Place::SpecialEvent
+                                          ? features::farm::special_event_hub()
+                                          : features::farm::event_hub(), tickets) &&
+                         tickets.owned > s_ticket_claim.owned_before;
+    if (!arrived && GetTickCount64() - s_ticket_claim.since < kRefillWaitMs) return;
+    logger::write("[farm] closing the ticket popup: claim pressed=%d, %u ticket(s), %u before\n",
+                  s_ticket_claim.pressed, tickets.owned, s_ticket_claim.owned_before);
+    if (arrived && s_ticket_claim.pressed)
+        features::notify::push(features::notify::Kind::Info, "Free tickets claimed", nullptr);
+    enter(Phase::Results);
+    mem::vcall<void>(popup.object, offsets::SCREEN_VT_KEY);
+}
+
+bool short_of_tickets(const Screen& hub) {
+    game::solo_rewards::Tickets tickets{};
+    return read_tickets(hub.object, tickets) && tickets.owned < tickets.cost;
+}
+
+// When there are too few tickets, this claims free ones or stops the farm.
+bool can_pay(const Screen& hub) {
+    game::solo_rewards::Tickets tickets{};
+    if (!read_tickets(hub.object, tickets)) {
         logger::write("[farm] entering a race, tickets could not be read\n");
         return true;
     }
     logger::write("[farm] %u ticket(s) left, a race costs %u\n", tickets.owned, tickets.cost);
-    return tickets.owned >= tickets.cost;
+    if (tickets.owned >= tickets.cost) {
+        s_ticket_claim = {};
+        return true;
+    }
+    const bool in_vain = s_ticket_claim.asked && tickets.owned <= s_ticket_claim.owned_before;
+    if (features::farm::claim_tickets && !in_vain &&
+        free_refill_left(hub, ticket_popup().allowance))
+        open_ticket_popup(hub, tickets.owned);
+    else
+        stop("Not enough tickets for another race");
+    return false;
 }
 
 void enter_daily_event(const Screen& hub) {
@@ -349,16 +454,13 @@ void enter_daily_event(const Screen& hub) {
         finish("Every solo reward of this event is won");
         return;
     }
-    if (std::none_of(std::begin(offsets::EVENT_HUB_RACE_BUTTONS),
+    // The button may stay inactive without tickets, so it only counts when there are enough.
+    if (!short_of_tickets(hub) &&
+        std::none_of(std::begin(offsets::EVENT_HUB_RACE_BUTTONS),
                      std::end(offsets::EVENT_HUB_RACE_BUTTONS),
                      [&](uintptr_t button) { return button_shown(hub.object, button); }))
         return;
-    game::daily_event::Tickets tickets{};
-    const bool known = game::daily_event::tickets(hub.object, tickets);
-    if (!can_pay(known, tickets)) {
-        stop("Not enough tickets for another race");
-        return;
-    }
+    if (!can_pay(hub)) return;
     s_picked_car = 0;
     enter(Phase::CarSelection);
     s_click_race(hub.object);   // returns once the car list has closed
@@ -386,7 +488,8 @@ bool last_race_won_nothing(const std::vector<void*>& goals, int32_t wins) {
 }
 
 void enter_activation_race(const Screen& hub) {
-    if (std::none_of(std::begin(offsets::ACTIVATION_HUB_NEXT_BUTTONS),
+    if (!short_of_tickets(hub) &&
+        std::none_of(std::begin(offsets::ACTIVATION_HUB_NEXT_BUTTONS),
                      std::end(offsets::ACTIVATION_HUB_NEXT_BUTTONS),
                      [&](uintptr_t button) { return button_shown(hub.object, button); }))
         return;
@@ -402,12 +505,7 @@ void enter_activation_race(const Screen& hub) {
         stop("The last race won nothing, the rewards left may need another car");
         return;
     }
-    game::daily_event::Tickets tickets{};
-    const bool known = game::daily_event::tickets(hub.object, tickets);
-    if (!can_pay(known, tickets)) {
-        stop("Not enough tickets for another race");
-        return;
-    }
+    if (!can_pay(hub)) return;
     s_wins_before = rewards.wins;
     s_picked_car  = 0;
     enter(Phase::CarSelection);
@@ -428,7 +526,8 @@ void enter_special_event(const Screen& hub) {
         stop("An autoplay result is waiting to be claimed");
         return;
     }
-    if (!button_shown(hub.object, offsets::VAULT_HUB_NEXT_BUTTON)) return;
+    if (!short_of_tickets(hub) && !button_shown(hub.object, offsets::VAULT_HUB_NEXT_BUTTON))
+        return;
 
     const std::vector<void*> goals = game::special_event::goals(hub.object);
     const Rewards rewards = count_rewards(goals, game::special_event::progress);
@@ -442,12 +541,7 @@ void enter_special_event(const Screen& hub) {
         stop("The last race won nothing, the rewards left may need another car");
         return;
     }
-    game::special_event::Tickets tickets{};
-    const bool known = game::special_event::tickets(hub.object, tickets);
-    if (!can_pay(known, tickets)) {
-        stop("Not enough tickets for another race");
-        return;
-    }
+    if (!can_pay(hub)) return;
     s_wins_before = rewards.wins;
     s_picked_car  = 0;
     enter(Phase::CarSelection);
@@ -511,28 +605,10 @@ int32_t choose_car(const Screen& list, bool skip_empty) {
     return best;
 }
 
-// The free claims that replace ads. Works on any screen, they all keep the same context.
-bool free_refill_left(const Screen& screen) {
-    const uintptr_t context = mem::read<uintptr_t>(address(screen.object) + offsets::SCREEN_CONTEXT);
-    void* ads      = mem::read<void*>(context + offsets::CONTEXT_ADS);
-    void* provider = mem::read<void*>(context + offsets::CONTEXT_PROVIDER);
-    if (!ads || !provider) return false;
-    void* allowance = nullptr;
-    mem::vcall<void*>(provider, offsets::PROVIDER_VT_ALLOWANCE, &allowance);
-    if (!allowance) return false;
-    const bool    ads_offered = mem::vcall<bool>(ads, offsets::ADS_VT_AVAILABLE);
-    const bool    active      = mem::vcall<bool>(allowance, offsets::ALLOWANCE_VT_ACTIVE);
-    const bool    needs_popup = mem::vcall<bool>(allowance, offsets::ALLOWANCE_VT_NEEDS_POPUP);
-    const int32_t left        = mem::vcall<int32_t>(allowance, offsets::ALLOWANCE_VT_LEFT,
-                                                    offsets::ALLOWANCE_FUEL_REFILL);
-    logger::write("[farm] fuel refill: ad offered=%d, free claims on=%d, needs popup=%d, left=%d\n",
-                  ads_offered, active, needs_popup, left);
-    return !ads_offered && active && !needs_popup && left > 0;
-}
-
 void pick_car(const Screen& list) {
     // An empty car is only worth opening for its refill popup.
-    const bool    can_refill = features::farm::claim_refills && free_refill_left(list);
+    const bool    can_refill = features::farm::claim_refills &&
+                               free_refill_left(list, offsets::ALLOWANCE_FUEL_REFILL);
     const int32_t car_id     = choose_car(list, !can_refill);
     if (!car_id && s_mode != Mode::Career) {
         stop("No car this event allows has fuel left");
@@ -569,7 +645,7 @@ bool may_refill(const Screen& cars) {
         logger::write("[farm] this car uses a refill popup the farm does not know\n");
         return false;
     }
-    return free_refill_left(cars);
+    return free_refill_left(cars, offsets::ALLOWANCE_FUEL_REFILL);
 }
 
 void open_refill(const Screen& cars) {
@@ -581,22 +657,13 @@ void open_refill(const Screen& cars) {
     s_click_skip(cars.object);   // returns once the popup has closed
 }
 
-bool claim_ready(const Screen& popup, void* widget) {
-    void* button = nullptr;
-    s_widget_button(widget, &button);
-    void* connection = mem::read<void*>(address(widget) + offsets::CLAIM_BUTTON_CONNECTION);
-    return shown_and_active(state_of_button(address(button))) && connection &&
-           mem::vcall<int32_t>(connection, offsets::CONNECTION_VT_STATE) !=
-               offsets::CONNECTION_OFFLINE &&
-           free_refill_left(popup);
-}
-
 // The popup closes by itself once the tank is no longer empty.
 void claim_refill(const Screen& popup) {
     // You may have opened this popup yourself, then it is yours to answer.
     if (!features::farm::claim_refills || !s_refill_car || s_refill_car != s_picked_car) return;
     void* widget = mem::read<void*>(address(popup.object) + offsets::REFILL_CLAIM_WIDGET);
-    if (!s_refill_claimed && widget && claim_ready(popup, widget)) {
+    if (!s_refill_claimed && widget &&
+        claim_ready(popup, widget, offsets::ALLOWANCE_FUEL_REFILL)) {
         logger::write("[farm] claiming the free refill for car %d\n", s_refill_car);
         s_refill_claimed = true;
         s_refill_since   = GetTickCount64();
@@ -725,6 +792,8 @@ void tick() {
             enter_activation_race(top);
         else if (place == Place::SpecialEvent && game::special_event::is_hub(top.object))
             enter_special_event(top);
+        else if (!career && top.vtable - s_base == ticket_popup().vtable)
+            claim_tickets(top);
         else press_next(top);
     } else if (phase == Phase::CarSelection) {
         const uintptr_t    kind    = top.vtable - s_base;
@@ -911,6 +980,7 @@ void features::farm::race_started(Mode mode, int32_t event_id, int32_t car_id) {
         s_refused_cars.clear();
         s_refill_car     = 0;
         s_refill_claimed = false;
+        s_ticket_claim   = {};
         s_wins_before    = -1;
     }
     if (s_phase == Phase::WaitingForRace) {

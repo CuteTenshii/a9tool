@@ -358,6 +358,8 @@ namespace farm {
 
     // Refills an empty tank with the popup's free CLAIM button, never with tokens.
     extern bool claim_refills;
+    // The same for the tickets of daily and special events, once too few are left for a race.
+    extern bool claim_tickets;
 
     // Races to finish before stopping, 0 for no limit.
     extern int32_t race_limit;

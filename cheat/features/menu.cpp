@@ -320,6 +320,12 @@ static void render_farm(bool& changed) {
     ImGui::SetItemTooltip("Refills an empty tank with the free \"Claim\" button while the game\n"
                           "still offers one, then races on with the same car.\n"
                           "Never pays tokens for fuel.");
+    if (!enabled(Mode::Career)) {
+        changed |= ImGui::Checkbox("Claim free ticket refills", &claim_tickets);
+        ImGui::SetItemTooltip("Refills tickets with the free \"Claim\" button once too few are left\n"
+                              "for a race, while the game still offers one.\n"
+                              "Never pays tokens for tickets.");
+    }
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
     ImGui::InputInt("Races (0 = no limit)", &race_limit);
     if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;

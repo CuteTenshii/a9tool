@@ -414,6 +414,8 @@ namespace offsets {
     constexpr uintptr_t ALLOWANCE_STATE           = 0xe4;
     constexpr int32_t   ALLOWANCE_BLOCKED         = 0;  // claiming opens the popup
     constexpr int32_t   ALLOWANCE_BLOCKED_HIDDEN  = 1;  // the offers are not shown
+    constexpr uint8_t   ALLOWANCE_DAILY_EVENT_TICKETS   = 0;
+    constexpr uint8_t   ALLOWANCE_SPECIAL_EVENT_TICKETS = 1;
     constexpr uint8_t   ALLOWANCE_FUEL_REFILL   = 3;
     constexpr uint8_t   ALLOWANCE_BONUS_PACK    = 4;
     constexpr uintptr_t MENU_CONTEXT            = 0x1b0;
@@ -601,6 +603,12 @@ namespace offsets {
     constexpr uintptr_t EVENT_HUB_RACE_BUTTONS[] = { 0x418, 0x520, 0x5d0 };
     // void(hub): the RACE button's handler. Opens the car list and waits for it.
     constexpr uintptr_t EVENT_HUB_RACE_CLICK_RVA = 0xd1ad90;
+    // void(hub), in the hubs of daily and special events: opens the ticket popup and waits for
+    // it. What the popup answers is ignored.
+    constexpr uintptr_t HUB_VT_REFILL_TICKETS   = 0x198;
+    // "A24_TLE_ENERGY_REFILL_POPUP_v7". Has the fuel popup's free claim widget.
+    constexpr uintptr_t EVENT_TICKET_POPUP_VTABLE_RVA  = 0x6454288;
+    constexpr uintptr_t EVENT_TICKET_POPUP_CLAIM       = 0x3b8;
     constexpr uintptr_t EVENT_CARD_GOAL         = 0x250;
     constexpr uintptr_t EVENT_GOAL_VT_CONDITIONS = 0x20; // vector of conditions*(goal)
     constexpr uintptr_t EVENT_GOAL_VT_LIMIT     = 0x28;  // optional<int>*(goal, out), flag at +4
@@ -637,6 +645,9 @@ namespace offsets {
     constexpr uintptr_t VAULT_HUB_CARDS       = 0x3e0; // vector of reward cards
     // void(hub): the NEXT button's handler. Opens the car list and waits for it.
     constexpr uintptr_t VAULT_HUB_NEXT_CLICK_RVA = 0x112ace0;
+    // "A24_THE_VAULT_ENERGY_REFILL_POPUP_v6"
+    constexpr uintptr_t VAULT_TICKET_POPUP_VTABLE_RVA = 0x6489108;
+    constexpr uintptr_t VAULT_TICKET_POPUP_CLAIM      = 0x380;
     // These four write to an out pointer: int32_t*(stage, out).
     constexpr uintptr_t VAULT_STAGE_VT_ID         = 0x10;
     constexpr uintptr_t VAULT_STAGE_VT_COST       = 0x18;

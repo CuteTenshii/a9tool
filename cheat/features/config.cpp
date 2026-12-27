@@ -58,6 +58,7 @@ const Entry kEntries[] = {
     { "ignore_underpowered",  Kind::Bool,  &features::underpowered::ignore_enabled },
     { "farm_next_event",      Kind::Bool,  &features::farm::next_event       },
     { "farm_claim_refills",   Kind::Bool,  &features::farm::claim_refills    },
+    { "farm_claim_tickets",   Kind::Bool,  &features::farm::claim_tickets    },
     { "farm_race_limit",      Kind::Int,   &features::farm::race_limit       },
     { "esp_enabled",          Kind::Bool,  &features::esp::enabled           },
     { "esp_world_enabled",    Kind::Bool,  &features::esp::world_enabled     },
