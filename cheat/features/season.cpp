@@ -5,13 +5,21 @@
 #include "../utils/hookguard.h"
 #include "../utils/log.h"
 #include "../utils/memory.h"
+#include <map>
+#include <vector>
 
-bool features::season::enabled = false;
+bool features::season::enabled              = false;
+bool features::season::event_passes_enabled = false;
 
 namespace {
 
 using namespace claim_request;
 using mem::vcall;
+
+constexpr ULONGLONG kRetryAfterMs = 60 * 1000;
+
+// Far above any real count; stops a walk over a vector that is not one.
+constexpr ptrdiff_t kMaxSeasons = 64;
 
 using ClaimPending_t = int64_t(*)(void* service, void** season_id, bool, void* callback);
 using ShowTierPopup_t = void*(*)(void* task, void* result);
@@ -22,6 +30,10 @@ uintptr_t s_base = 0;
 
 Request  s_request("Legend Season rewards", features::claims::claim_ready);
 Callback s_callback(&s_request);
+Request  s_pass_request("Event pass rewards", features::claims::claim_ready);
+Callback s_pass_callback(&s_pass_request);
+
+std::map<int32_t, ULONGLONG> s_pass_retry_at;
 
 uintptr_t vtable_of(void* object) {
     return mem::read<uintptr_t>(reinterpret_cast<uintptr_t>(object));
@@ -59,18 +71,107 @@ void log_state(bool running, bool claimable) {
     logger::write("[season] season running=%d, rewards to claim=%d\n", running, claimable);
 }
 
-// Special event passes share the popup, but their rewards are not claimed here.
-bool is_legend_season(void* season) {
-    struct { int32_t id; bool present; } event{};
+struct PassEvent { int32_t id; bool present; };
+
+// The event a pass belongs to. Not present for the Legend Season.
+PassEvent event_of(void* season) {
+    PassEvent event{};
     vcall<void*>(season, offsets::SEASON_VT_EVENT, static_cast<void*>(&event));
-    return !event.present;
+    return event;
+}
+
+struct Pass { void* season; int32_t event; };
+
+bool read_event_passes(void* provider, std::vector<Pass>& passes) {
+    void* seasons = get_object(provider, offsets::PROVIDER_VT_SEASONS);
+    if (!mem::has_vtable(seasons, s_base + offsets::SEASONS_VTABLE_RVA)) return false;
+
+    void** range[2] = {};
+    if (!mem::safe_read(reinterpret_cast<uintptr_t>(seasons) + offsets::SEASONS_LIST, range,
+                        sizeof(range)) ||
+        range[1] < range[0] || range[1] - range[0] > kMaxSeasons)
+        return false;
+    for (void** item = range[0]; item != range[1]; ++item) {
+        if (!mem::has_vtable(*item, s_base + offsets::SEASON_VTABLE_RVA)) return false;
+        const PassEvent event = event_of(*item);
+        if (event.present && vcall<bool>(*item, offsets::SEASON_VT_RUNNING))
+            passes.push_back({ *item, event.id });
+    }
+    return true;
+}
+
+void log_passes(int running, int claimable) {
+    static int s_last_running   = -1;
+    static int s_last_claimable = -1;
+    if (running == s_last_running && claimable == s_last_claimable) return;
+    s_last_running   = running;
+    s_last_claimable = claimable;
+    logger::write("[season] event passes running: %d, with rewards to claim: %d\n", running,
+                  claimable);
+}
+
+void send_claim(void* service, void* season, Callback& answer) {
+    // The getter hands over a counted reference and the request releases it.
+    void* season_id = get_object(season, offsets::SEASON_VT_ID);
+    CallbackRef callback{ &answer, {} };
+    // The same flag the CLAIM NOW button sends.
+    reinterpret_cast<ClaimPending_t>(s_base + offsets::CLAIM_SEASON_REWARDS_RVA)(
+        service, &season_id, false, &callback);
+}
+
+void claim_legend_season(void* provider) {
+    void*      season    = current_season(provider);
+    const bool claimable = season && vcall<bool>(season, offsets::SEASON_VT_CLAIMABLE);
+    log_state(season != nullptr, claimable);
+    if (!claimable) return;
+
+    void* service = season_service(provider);
+    if (!service || !s_request.begin(0)) return;
+
+    logger::write("[season] claiming the pending rewards\n");
+    send_claim(service, season, s_callback);
+}
+
+void claim_event_passes(void* provider) {
+    std::vector<Pass> passes;
+    if (!read_event_passes(provider, passes)) {
+        static bool s_logged = false;
+        if (!s_logged) logger::write("[season] pass list not recognised, event passes skipped\n");
+        s_logged = true;
+        return;
+    }
+
+    const ULONGLONG now       = GetTickCount64();
+    const Pass*     next      = nullptr;
+    int             claimable = 0;
+    for (const Pass& pass : passes) {
+        if (!vcall<bool>(pass.season, offsets::SEASON_VT_CLAIMABLE)) continue;
+        ++claimable;
+        if (!next && now >= s_pass_retry_at[pass.event]) next = &pass;
+    }
+    log_passes(static_cast<int>(passes.size()), claimable);
+    if (!next) return;
+
+    void* service = season_service(provider);
+    if (!service || !s_pass_request.begin(static_cast<uint32_t>(next->event))) return;
+
+    s_pass_retry_at[next->event] = now + kRetryAfterMs;
+    logger::write("[season] claiming the pass rewards of event %d\n", next->event);
+    send_claim(service, next->season, s_pass_callback);
+}
+
+// The farm would stop at the popup. Its rewards stay claimable when it is skipped.
+bool skips_popup(void* season) {
+    if (features::farm::enabled()) return true;
+    return event_of(season).present ? features::season::event_passes_enabled
+                                    : features::season::enabled;
 }
 
 void* hk_show_tier_popup(void* task, void* result) {
     hookguard::Scope guard;
     void* season = mem::read<void*>(reinterpret_cast<uintptr_t>(task) +
                                     offsets::TIER_POPUP_TASK_SEASON);
-    if (!features::season::enabled || !season || !is_legend_season(season))
+    if (!season || !skips_popup(season))
         return o_show_tier_popup(task, result);
 
     logger::write("[season] skipped the tier popup\n");
@@ -92,23 +193,9 @@ void features::season::init(uintptr_t base) {
 }
 
 void features::season::claim_ready(void* provider) {
-    if (!s_base || !enabled) return;
-
-    void*      season    = current_season(provider);
-    const bool claimable = season && vcall<bool>(season, offsets::SEASON_VT_CLAIMABLE);
-    log_state(season != nullptr, claimable);
-    if (!claimable) return;
-
-    void* service = season_service(provider);
-    if (!service || !s_request.begin(0)) return;
-
-    logger::write("[season] claiming the pending rewards\n");
-    // The getter hands over a counted reference and the request releases it.
-    void* season_id = get_object(season, offsets::SEASON_VT_ID);
-    CallbackRef callback{ &s_callback, {} };
-    // The same flag the CLAIM NOW button sends.
-    reinterpret_cast<ClaimPending_t>(s_base + offsets::CLAIM_SEASON_REWARDS_RVA)(
-        service, &season_id, false, &callback);
+    if (!s_base) return;
+    if (enabled) claim_legend_season(provider);
+    if (event_passes_enabled) claim_event_passes(provider);
 }
 
 bool features::season::available() { return s_base != 0 && features::claims::available(); }

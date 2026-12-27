@@ -426,8 +426,13 @@ namespace offsets {
     // ---- Legend Season ----
     constexpr uintptr_t PROVIDER_VT_SEASONS      = 0x128; // void(provider, out)
     constexpr uintptr_t SEASONS_VT_CURRENT       = 0x18;  // void(seasons, out): null when none runs
+    constexpr uintptr_t SEASONS_VTABLE_RVA       = 0x63f5110;
+    // vector of season pointers: the Legend Season and every event pass. It sits before the
+    // interface the provider hands out.
+    constexpr ptrdiff_t SEASONS_LIST             = -0x1b8;
     constexpr uintptr_t SEASON_VTABLE_RVA        = 0x6422c68;
     constexpr uintptr_t SEASON_VT_ID             = 0x18;  // void(season, string* out), counted
+    constexpr uintptr_t SEASON_VT_RUNNING        = 0x60;  // bool()
     // bool(): some tier's reward can be claimed; shows the CLAIM NOW button.
     constexpr uintptr_t SEASON_VT_CLAIMABLE      = 0x1d0;
     constexpr uintptr_t SERVICES_VT_SEASON       = 0x68;  // void(services, out)

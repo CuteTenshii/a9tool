@@ -208,9 +208,14 @@ static void render_rewards_tab(bool& changed) {
                           "opens or refreshes, like the CLAIM NOW button, and skips\n"
                           "the \"tier unlocked\" popup. Never buys tiers. Mission\n"
                           "rewards are not included.");
+    changed |= ImGui::Checkbox("Auto-claim event passes",
+                               &features::season::event_passes_enabled);
+    ImGui::SetItemTooltip("The same for the passes of special events. Claims when the\n"
+                          "main menu or an event's page opens. Never buys a pass or\n"
+                          "tiers.");
     ImGui::EndDisabled();
     if (!features::season::available())
-        ImGui::TextDisabled("Legend Season: not available on this game build");
+        ImGui::TextDisabled("Legend Season and event passes: not available on this game build");
     ImGui::BeginDisabled(!features::collector::available());
     changed |= ImGui::Checkbox("Auto-claim collector rewards", &features::collector::enabled);
     ImGui::SetItemTooltip("Claims the rewards special events give for completed\n"

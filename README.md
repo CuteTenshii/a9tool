@@ -38,6 +38,7 @@ Proton.
 | Auto-claim VIP pack | Claims the free daily pack of your VIP level once its timer has run out |
 | Ignore linked ads platform | Skips the "Free Bonus Credits unavailable" block on accounts once linked to a platform that has ads, so the free claims can be sent. The server can still refuse them |
 | Auto-claim Legend Season | Claims the season tiers you have reached, like the CLAIM NOW button. Skips the "tier unlocked" popup, never buys tiers, and leaves mission rewards alone |
+| Auto-claim event passes | The same for the passes of special events, such as "Jingle all the way". Claims when the main menu or an event's page opens, and never buys a pass. While a farm runs, the "tier unlocked" popups are skipped even with this off, because the farm would stop at them. Confirmed in game |
 | Auto-claim collector rewards | Claims the "Collector Rewards" of special events such as "Jingle all the way", given for completed conditions, when the main menu or the event's page opens. Not for Showroom events. Confirmed in game |
 | Auto-claim career map rewards | Claims the unlocked rewards between career events, such as "10 Tokens" |
 | Skip Triumph reward screen | Shows a short message instead of the "Triumph reward unlocked" screen, whose CLAIM button only closes it. Not confirmed in game yet |

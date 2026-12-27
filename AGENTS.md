@@ -211,11 +211,12 @@ after it), because the popups' handlers block until the server answers. Beware t
 look-alikes in those popups: the model's slots `0x30` and `0x38` only finish the pack
 tutorials. Legend Season rewards (`features/season.cpp`) use that menu refresh too: the
 provider's season system hands out the current season, and one request claims every pending
-tier. Its service also holds the request that buys tiers, one slot earlier. The "Collector
-Rewards" of special events (`features/collector.cpp`) are goals of the special event, listed by
-the daily events object (`DAILY_EVENTS_SPECIAL_BACK`). `A24_COLLECTOR_REWARDS_SCREEN` is
-unrelated: it shows the results of a Collector mode race. Seasons and collector rewards are also
-claimed from the event's own pages, see `claims::screen_shown`. Career map
+tier. Its service also holds the request that buys tiers, one slot earlier. Event passes are
+the same class, told apart by `SEASON_VT_EVENT`; the season system keeps them all in
+`SEASONS_LIST`. The "Collector Rewards" of special events (`features/collector.cpp`) are goals
+of the special event, listed by the daily events object (`DAILY_EVENTS_SPECIAL_BACK`).
+`A24_COLLECTOR_REWARDS_SCREEN` is unrelated: it shows the results of a Collector mode race.
+Both also start from the event's own pages, see `claims::screen_shown`. Career map
 rewards (`features/map_rewards.cpp`, "satellites" in the game's names) belong to career
 events: the walk goes career, seasons, events, and `ClaimSatelliteReward` takes the event's
 id. The career service's later slots are cheat requests, never call them. The Triumph

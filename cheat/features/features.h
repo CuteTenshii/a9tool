@@ -270,6 +270,9 @@ namespace season {
     // Claims the Legend Season tier rewards that are ready, and skips their popup.
     extern bool enabled;
 
+    // The same for the passes of special events.
+    extern bool event_passes_enabled;
+
     void init(uintptr_t base);
 
     // Takes the main menu's data provider. Game thread only.
