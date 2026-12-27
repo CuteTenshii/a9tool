@@ -231,7 +231,9 @@ vtables, with a hub screen in place of the map. Each solo reward card on it hold
 which knows its conditions, its limit and how often it was won (`game/daily_event.cpp`). Special
 events (the Showroom, "Vault" in the game's names) use the same classes again, with one hub per
 stage (`game/special_event.cpp`) and their own start and finish requests. The buttons next to
-NEXT there cost tokens or start an autoplay. To
+NEXT there cost tokens or start an autoplay. Events made of several races ("Activation") send
+the daily events' requests from their own hub (`ACTIVATION_HUB_VTABLE_RVA`), with their own
+car list but the daily events' START screen. To
 find a screen's NEXT button, read its key handler in vtable slot `0xa8`.
 Career fuel ("maintenance" in the game's names) is booked by the server when a race starts: telling the client that the season pass gives unlimited fuel was tested, and
 the fuel still drained. The daily limit on

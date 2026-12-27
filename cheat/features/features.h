@@ -343,6 +343,7 @@ namespace restart {
 namespace farm {
     // Drives races of one kind one after another, beginning with the first one started after it
     // is turned on.
+    // SpecialEvent also covers events made of several races, which use the daily events' requests.
     enum class Mode { Career, DailyEvent, SpecialEvent };
     enum class Phase { WaitingForRace, Racing, Results, CarSelection, Starting };
 

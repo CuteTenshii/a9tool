@@ -591,6 +591,12 @@ namespace offsets {
     constexpr uintptr_t ACTIVATION_HUB_VTABLE_RVA = 0x63766a0;
     constexpr uintptr_t ACTIVATION_HUB_EVENT      = 0x428;
     constexpr uintptr_t ACTIVATION_HUB_CARDS      = 0x4a0;
+    // "next_button" of the solo and the club panel. They share one handler.
+    constexpr uintptr_t ACTIVATION_HUB_NEXT_BUTTONS[] = { 0x480, 0x4d8 };
+    // void(hub): that handler. Opens the car list and waits for it.
+    constexpr uintptr_t ACTIVATION_HUB_NEXT_CLICK_RVA = 0xcfc320;
+    // The START screen after it is the daily events' own.
+    constexpr uintptr_t ACTIVATION_CAR_LIST_VTABLE_RVA = 0x6375588;
     // "next_button" of the three panels. They share one handler.
     constexpr uintptr_t EVENT_HUB_RACE_BUTTONS[] = { 0x418, 0x520, 0x5d0 };
     // void(hub): the RACE button's handler. Opens the car list and waits for it.

@@ -39,6 +39,9 @@ struct Screen {
     ULONGLONG shown_at;
 };
 
+// Which screens the farm goes through. An Activation event is made of several races.
+enum class Place { Career, DailyEvent, SpecialEvent, Activation };
+
 constexpr ULONGLONG kTickMs           = 500;
 constexpr ULONGLONG kSettleMs         = 2000;
 constexpr ULONGLONG kMultiplierWaitMs = 6000;
@@ -57,6 +60,7 @@ Click_t         s_click_start    = nullptr;
 Click_t         s_click_anyway   = nullptr;
 Click_t         s_click_race     = nullptr;
 Click_t         s_click_next     = nullptr;
+Click_t         s_click_activation = nullptr;
 SelectEvent_t   s_select_event   = nullptr;
 ClickCar_t      s_click_car      = nullptr;
 Click_t         s_click_skip     = nullptr;
@@ -80,6 +84,7 @@ int32_t              s_wins_before    = -1;   // of the special event, when its 
 std::atomic<bool>      s_enabled{false};
 std::atomic<bool>      s_fresh_run{false};
 std::atomic<Mode>      s_mode{Mode::Career};
+std::atomic<Place>     s_place{Place::Career};
 std::atomic<Phase>     s_phase{Phase::WaitingForRace};
 std::atomic<ULONGLONG> s_phase_since{0};
 std::atomic<int32_t>   s_event_id{0};
@@ -359,6 +364,56 @@ void enter_daily_event(const Screen& hub) {
     s_click_race(hub.object);   // returns once the car list has closed
 }
 
+struct Rewards {
+    int32_t wins;
+    bool    all_won;
+};
+
+Rewards count_rewards(const std::vector<void*>& goals,
+                      game::solo_rewards::Progress (*progress_of)(void* goal)) {
+    Rewards rewards{ 0, !goals.empty() };
+    for (void* goal : goals) {
+        const game::solo_rewards::Progress progress = progress_of(goal);
+        rewards.wins    += progress.claimed;
+        rewards.all_won &= progress.finished();
+    }
+    return rewards;
+}
+
+// Rewards for a certain car stay open, and racing on for them would only cost tickets.
+bool last_race_won_nothing(const std::vector<void*>& goals, int32_t wins) {
+    return features::goals::enabled && !goals.empty() && wins <= s_wins_before;
+}
+
+void enter_activation_race(const Screen& hub) {
+    if (std::none_of(std::begin(offsets::ACTIVATION_HUB_NEXT_BUTTONS),
+                     std::end(offsets::ACTIVATION_HUB_NEXT_BUTTONS),
+                     [&](uintptr_t button) { return button_shown(hub.object, button); }))
+        return;
+
+    const std::vector<void*> goals = game::daily_event::goals(hub.object);
+    const Rewards rewards = count_rewards(goals, game::daily_event::progress);
+    logger::write("[farm] rewards of this race won %d time(s)\n", rewards.wins);
+    if (rewards.all_won) {
+        finish("Every reward of this race is won");
+        return;
+    }
+    if (last_race_won_nothing(goals, rewards.wins)) {
+        stop("The last race won nothing, the rewards left may need another car");
+        return;
+    }
+    game::daily_event::Tickets tickets{};
+    const bool known = game::daily_event::tickets(hub.object, tickets);
+    if (!can_pay(known, tickets)) {
+        stop("Not enough tickets for another race");
+        return;
+    }
+    s_wins_before = rewards.wins;
+    s_picked_car  = 0;
+    enter(Phase::CarSelection);
+    s_click_activation(hub.object);   // returns once the car list has closed
+}
+
 void enter_special_event(const Screen& hub) {
     game::special_event::Stage stage{};
     if (!game::special_event::stage(hub.object, stage)) {
@@ -376,21 +431,14 @@ void enter_special_event(const Screen& hub) {
     if (!button_shown(hub.object, offsets::VAULT_HUB_NEXT_BUTTON)) return;
 
     const std::vector<void*> goals = game::special_event::goals(hub.object);
-    int32_t wins    = 0;
-    bool    all_won = !goals.empty();
-    for (void* goal : goals) {
-        const game::special_event::Progress progress = game::special_event::progress(goal);
-        wins    += progress.claimed;
-        all_won &= progress.finished();
-    }
+    const Rewards rewards = count_rewards(goals, game::special_event::progress);
     logger::write("[farm] stage %d: %d of %d condition(s), completed=%d, rewards won %d time(s)\n",
-                  stage.id, stage.conditions_met, stage.conditions, stage.completed, wins);
-    if (stage.completed || all_won) {
+                  stage.id, stage.conditions_met, stage.conditions, stage.completed, rewards.wins);
+    if (stage.completed || rewards.all_won) {
         finish("Every reward of this stage is won");
         return;
     }
-    // Rewards for a certain car stay open, and racing on for them would only cost tickets.
-    if (features::goals::enabled && !goals.empty() && wins <= s_wins_before) {
+    if (last_race_won_nothing(goals, rewards.wins)) {
         stop("The last race won nothing, the rewards left may need another car");
         return;
     }
@@ -400,7 +448,7 @@ void enter_special_event(const Screen& hub) {
         stop("Not enough tickets for another race");
         return;
     }
-    s_wins_before = wins;
+    s_wins_before = rewards.wins;
     s_picked_car  = 0;
     enter(Phase::CarSelection);
     s_click_next(hub.object);   // returns once the car list has closed
@@ -622,17 +670,20 @@ const char* timeout_reason(Phase phase) {
     }
 }
 
-struct ModeScreens {
+struct PlaceScreens {
     uintptr_t car_list;
     uintptr_t car_selection;
 };
 
-ModeScreens screens_of(Mode mode) {
-    switch (mode) {
-        case Mode::Career:
+PlaceScreens screens_of(Place place) {
+    switch (place) {
+        case Place::Career:
             return { offsets::CAR_LIST_VTABLE_RVA, offsets::CAR_SELECTION_VTABLE_RVA };
-        case Mode::DailyEvent:
+        case Place::DailyEvent:
             return { offsets::EVENT_CAR_LIST_VTABLE_RVA, offsets::EVENT_CAR_SELECTION_VTABLE_RVA };
+        case Place::Activation:
+            return { offsets::ACTIVATION_CAR_LIST_VTABLE_RVA,
+                     offsets::EVENT_CAR_SELECTION_VTABLE_RVA };
         default:
             return { offsets::VAULT_CAR_LIST_VTABLE_RVA, offsets::VAULT_CAR_SELECTION_VTABLE_RVA };
     }
@@ -664,18 +715,20 @@ void tick() {
     if (front == s_screens.rend() || now - front->shown_at < kSettleMs) return;
     const Screen top = *front;
 
-    const Mode mode   = s_mode;
-    const bool career = mode == Mode::Career;
+    const Place place  = s_place;
+    const bool  career = place == Place::Career;
     if (phase == Phase::Results) {
         if (career && is_map(top)) open_event(top);
-        else if (mode == Mode::DailyEvent && game::daily_event::is_hub(top.object))
+        else if (place == Place::DailyEvent && game::daily_event::is_hub(top.object))
             enter_daily_event(top);
-        else if (mode == Mode::SpecialEvent && game::special_event::is_hub(top.object))
+        else if (place == Place::Activation && game::daily_event::is_activation_hub(top.object))
+            enter_activation_race(top);
+        else if (place == Place::SpecialEvent && game::special_event::is_hub(top.object))
             enter_special_event(top);
         else press_next(top);
     } else if (phase == Phase::CarSelection) {
-        const uintptr_t   kind    = top.vtable - s_base;
-        const ModeScreens screens = screens_of(mode);
+        const uintptr_t    kind    = top.vtable - s_base;
+        const PlaceScreens screens = screens_of(place);
         if (career && is_map(top))
             skip_event();
         else if (career && kind == offsets::REPLAY_POPUP_VTABLE_RVA)
@@ -694,6 +747,16 @@ void* topmost(bool (*matches)(const void* screen)) {
     const auto screen = std::find_if(s_screens.rbegin(), s_screens.rend(),
                                      [&](const Screen& s) { return matches(s.object); });
     return screen == s_screens.rend() ? nullptr : screen->object;
+}
+
+Place place_of_race(Mode mode) {
+    switch (mode) {
+        case Mode::Career:       return Place::Career;
+        case Mode::SpecialEvent: return Place::SpecialEvent;
+        default:
+            return topmost(game::daily_event::is_activation_hub) ? Place::Activation
+                                                                 : Place::DailyEvent;
+    }
 }
 
 struct LoopCalls {
@@ -735,6 +798,7 @@ void features::farm::install_hook(uintptr_t base) {
                                  offsets::REPLAY_ANYWAY_CLICK_RVA,
                                  offsets::EVENT_HUB_RACE_CLICK_RVA,
                                  offsets::VAULT_HUB_NEXT_CLICK_RVA,
+                                 offsets::ACTIVATION_HUB_NEXT_CLICK_RVA,
                                  offsets::CAR_SELECTION_START_CLICK_RVA,
                                  offsets::CAR_SELECTION_SKIP_CLICK_RVA,
                                  offsets::CLAIM_BUTTON_CLICK_RVA,
@@ -750,6 +814,7 @@ void features::farm::install_hook(uintptr_t base) {
     s_click_anyway = reinterpret_cast<Click_t>(base + offsets::REPLAY_ANYWAY_CLICK_RVA);
     s_click_race   = reinterpret_cast<Click_t>(base + offsets::EVENT_HUB_RACE_CLICK_RVA);
     s_click_next   = reinterpret_cast<Click_t>(base + offsets::VAULT_HUB_NEXT_CLICK_RVA);
+    s_click_activation = reinterpret_cast<Click_t>(base + offsets::ACTIVATION_HUB_NEXT_CLICK_RVA);
     s_select_event = reinterpret_cast<SelectEvent_t>(base + offsets::MAP_SELECT_RVA);
     s_click_car    = reinterpret_cast<ClickCar_t>(base + offsets::CAR_LIST_CLICK_RVA);
     s_click_skip   = reinterpret_cast<Click_t>(base + offsets::CAR_SELECTION_SKIP_CLICK_RVA);
@@ -834,6 +899,8 @@ bool features::farm::driving() { return s_enabled && s_phase == Phase::Racing; }
 
 void features::farm::race_started(Mode mode, int32_t event_id, int32_t car_id) {
     if (!s_enabled) return;
+    const Place place = place_of_race(mode);
+    if (place == Place::Activation) mode = Mode::SpecialEvent;
     if (mode != s_mode) {
         if (s_phase != Phase::WaitingForRace) stop("A race of another kind was started");
         return;
@@ -847,10 +914,11 @@ void features::farm::race_started(Mode mode, int32_t event_id, int32_t car_id) {
         s_wins_before    = -1;
     }
     if (s_phase == Phase::WaitingForRace) {
+        s_place    = place;
         s_event_id = event_id;
         s_car_id   = car_id;
         logger::write("[farm] starting from event %d with car %d\n", event_id, car_id);
-    } else if (event_id != s_event_id) {
+    } else if (place != s_place || event_id != s_event_id) {
         logger::write("[farm] event %d started with car %d\n", event_id, car_id);
         stop("A different event was started");
         return;

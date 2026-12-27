@@ -302,8 +302,9 @@ static void render_farm(bool& changed) {
     bool special = enabled(Mode::SpecialEvent);
     if (ImGui::Checkbox("Auto-farm special event", &special))
         set_enabled(Mode::SpecialEvent, special);
-    ImGui::SetItemTooltip("Start a race in a stage of a Showroom event: that stage is repeated\n"
-                          "until its rewards are won, or tickets or fuel run out. Turn on\n"
+    ImGui::SetItemTooltip("Start a race in a Showroom event, or in an event made of several\n"
+                          "races: that stage or race is repeated until its rewards are\n"
+                          "won, or tickets or fuel run out. Turn on\n"
                           "\"Complete all race goals\" to win them all. Never spends tokens.");
     ImGui::EndDisabled();
     ImGui::EndDisabled();
