@@ -228,7 +228,10 @@ car selection swaps START for a "skip maintenance" button when the tank is empty
 refill popup, which pays tokens only when it answers 0 (its token button). The free claim is a
 separate widget in it (`REFILL_CLAIM_WIDGET`), the same class as the credits multiplier's. Daily events ("TLE") use the same car list and START classes under other
 vtables, with a hub screen in place of the map. Each solo reward card on it holds its goal,
-which knows its conditions, its limit and how often it was won (`game/daily_event.cpp`). To
+which knows its conditions, its limit and how often it was won (`game/daily_event.cpp`). Special
+events (the Showroom, "Vault" in the game's names) use the same classes again, with one hub per
+stage (`game/special_event.cpp`) and their own start and finish requests. The buttons next to
+NEXT there cost tokens or start an autoplay. To
 find a screen's NEXT button, read its key handler in vtable slot `0xa8`.
 Career fuel ("maintenance" in the game's names) is booked by the server when a race starts: telling the client that the season pass gives unlimited fuel was tested, and
 the fuel still drained. The daily limit on

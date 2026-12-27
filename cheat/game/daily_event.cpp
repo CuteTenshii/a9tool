@@ -1,13 +1,15 @@
 #include "daily_event.h"
 #include "../offsets.h"
-#include "../utils/log.h"
 #include "../utils/memory.h"
 
 namespace {
 
-struct OptionalInt {
-    int32_t value;
-    bool    present;
+constexpr game::solo_rewards::Layout kLayout {
+    offsets::EVENT_HUB_CARDS,
+    offsets::EVENT_CARD_GOAL,
+    offsets::EVENT_GOAL_VT_LIMIT,
+    offsets::EVENT_GOAL_VT_CLAIMED,
+    offsets::EVENT_GOAL_VT_CONDITIONS,
 };
 
 uintptr_t s_base = 0;
@@ -16,19 +18,6 @@ uintptr_t s_base = 0;
 uintptr_t adjusted(const void* object) {
     const uintptr_t base = reinterpret_cast<uintptr_t>(object);
     return base - mem::read<int32_t>(base - sizeof(int32_t));
-}
-
-bool has_goal_getters(uintptr_t goal) {
-    uintptr_t vtable = 0;
-    if (!goal || !mem::safe_read(goal, &vtable, sizeof(vtable))) return false;
-    for (const uintptr_t slot : { offsets::EVENT_GOAL_VT_CONDITIONS, offsets::EVENT_GOAL_VT_LIMIT,
-                                  offsets::EVENT_GOAL_VT_CLAIMED }) {
-        uintptr_t getter = 0;
-        if (!mem::safe_read(vtable + slot, &getter, sizeof(getter)) ||
-            !mem::is_executable_address(s_base, getter))
-            return false;
-    }
-    return true;
 }
 
 // Null when it could not be read.
@@ -51,33 +40,11 @@ bool game::daily_event::is_hub(const void* screen) {
 }
 
 std::vector<void*> game::daily_event::goals(const void* hub) {
-    constexpr uintptr_t kMaxCards = 32;
-    if (!is_hub(hub)) return {};
-    uintptr_t range[2] = {};
-    if (!mem::safe_read(reinterpret_cast<uintptr_t>(hub) + offsets::EVENT_HUB_CARDS, range,
-                        sizeof(range)) ||
-        range[1] < range[0] || range[1] - range[0] > kMaxCards * sizeof(void*))
-        return {};
-
-    std::vector<void*> goals;
-    for (uintptr_t entry = range[0]; entry < range[1]; entry += sizeof(void*)) {
-        uintptr_t card = 0, goal = 0;
-        if (!mem::safe_read(entry, &card, sizeof(card)) ||
-            !mem::safe_read(card + offsets::EVENT_CARD_GOAL, &goal, sizeof(goal)) ||
-            !has_goal_getters(goal)) {
-            logger::write("[event] a solo reward card has no readable goal\n");
-            return {};
-        }
-        goals.push_back(reinterpret_cast<void*>(goal));
-    }
-    return goals;
+    return is_hub(hub) ? solo_rewards::goals(s_base, hub, kLayout) : std::vector<void*>{};
 }
 
 game::daily_event::Progress game::daily_event::progress(void* goal) {
-    OptionalInt limit{};
-    mem::vcall<void*>(goal, offsets::EVENT_GOAL_VT_LIMIT, &limit);
-    return { mem::vcall<int32_t>(goal, offsets::EVENT_GOAL_VT_CLAIMED),
-             limit.present ? limit.value : 0 };
+    return solo_rewards::progress(goal, kLayout);
 }
 
 const void* game::daily_event::conditions(void* goal) {

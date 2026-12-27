@@ -3,6 +3,7 @@
 #include "notify.h"
 #include "../game/daily_event.h"
 #include "../game/race.h"
+#include "../game/special_event.h"
 #include "../offsets.h"
 #include "../utils/caller.h"
 #include "../utils/hook.h"
@@ -55,6 +56,7 @@ Click_t         s_click_play     = nullptr;
 Click_t         s_click_start    = nullptr;
 Click_t         s_click_anyway   = nullptr;
 Click_t         s_click_race     = nullptr;
+Click_t         s_click_next     = nullptr;
 SelectEvent_t   s_select_event   = nullptr;
 ClickCar_t      s_click_car      = nullptr;
 Click_t         s_click_skip     = nullptr;
@@ -73,6 +75,7 @@ std::vector<int32_t> s_refused_cars;   // by the current event only
 int32_t              s_refill_car    = 0;   // its refill popup was opened since the last START
 ULONGLONG            s_refill_since  = 0;
 bool                 s_refill_claimed = false;
+int32_t              s_wins_before    = -1;   // of the special event, when its last race started
 
 std::atomic<bool>      s_enabled{false};
 std::atomic<bool>      s_fresh_run{false};
@@ -314,6 +317,24 @@ void open_event(const Screen& map) {
     s_click_play(map.object);   // returns once the car list has closed
 }
 
+const char* mode_name(Mode mode) {
+    switch (mode) {
+        case Mode::Career:     return "career";
+        case Mode::DailyEvent: return "daily event";
+        default:               return "special event";
+    }
+}
+
+// False when it is known that there are too few. Logs what the race costs otherwise.
+bool can_pay(bool known, const game::solo_rewards::Tickets& tickets) {
+    if (!known) {
+        logger::write("[farm] entering a race, tickets could not be read\n");
+        return true;
+    }
+    logger::write("[farm] %u ticket(s) left, a race costs %u\n", tickets.owned, tickets.cost);
+    return tickets.owned >= tickets.cost;
+}
+
 void enter_daily_event(const Screen& hub) {
     const std::vector<void*> goals = game::daily_event::goals(hub.object);
     const bool all_won = !goals.empty() && std::all_of(goals.begin(), goals.end(), [](void* goal) {
@@ -323,24 +344,66 @@ void enter_daily_event(const Screen& hub) {
         finish("Every solo reward of this event is won");
         return;
     }
-    game::daily_event::Tickets tickets{};
-    const bool known = game::daily_event::tickets(hub.object, tickets);
-    if (known && tickets.owned < tickets.cost) {
-        logger::write("[farm] %u ticket(s) left, a race costs %u\n", tickets.owned, tickets.cost);
-        stop("Not enough tickets for another race");
-        return;
-    }
     if (std::none_of(std::begin(offsets::EVENT_HUB_RACE_BUTTONS),
                      std::end(offsets::EVENT_HUB_RACE_BUTTONS),
                      [&](uintptr_t button) { return button_shown(hub.object, button); }))
         return;
-    if (known)
-        logger::write("[farm] pressing RACE: %u ticket(s), costs %u\n", tickets.owned, tickets.cost);
-    else
-        logger::write("[farm] pressing RACE, tickets could not be read\n");
+    game::daily_event::Tickets tickets{};
+    const bool known = game::daily_event::tickets(hub.object, tickets);
+    if (!can_pay(known, tickets)) {
+        stop("Not enough tickets for another race");
+        return;
+    }
     s_picked_car = 0;
     enter(Phase::CarSelection);
     s_click_race(hub.object);   // returns once the car list has closed
+}
+
+void enter_special_event(const Screen& hub) {
+    game::special_event::Stage stage{};
+    if (!game::special_event::stage(hub.object, stage)) {
+        stop("The stage could not be read");
+        return;
+    }
+    if (stage.id != s_event_id) {
+        stop("Another stage was opened");
+        return;
+    }
+    if (game::special_event::next_claims_autoplay(hub.object)) {
+        stop("An autoplay result is waiting to be claimed");
+        return;
+    }
+    if (!button_shown(hub.object, offsets::VAULT_HUB_NEXT_BUTTON)) return;
+
+    const std::vector<void*> goals = game::special_event::goals(hub.object);
+    int32_t wins    = 0;
+    bool    all_won = !goals.empty();
+    for (void* goal : goals) {
+        const game::special_event::Progress progress = game::special_event::progress(goal);
+        wins    += progress.claimed;
+        all_won &= progress.finished();
+    }
+    logger::write("[farm] stage %d: %d of %d condition(s), completed=%d, rewards won %d time(s)\n",
+                  stage.id, stage.conditions_met, stage.conditions, stage.completed, wins);
+    if (stage.completed || all_won) {
+        finish("Every reward of this stage is won");
+        return;
+    }
+    // Rewards for a certain car stay open, and racing on for them would only cost tickets.
+    if (features::goals::enabled && !goals.empty() && wins <= s_wins_before) {
+        stop("The last race won nothing, the rewards left may need another car");
+        return;
+    }
+    game::special_event::Tickets tickets{};
+    const bool known = game::special_event::tickets(hub.object, tickets);
+    if (!can_pay(known, tickets)) {
+        stop("Not enough tickets for another race");
+        return;
+    }
+    s_wins_before = wins;
+    s_picked_car  = 0;
+    enter(Phase::CarSelection);
+    s_click_next(hub.object);   // returns once the car list has closed
 }
 
 void play_anyway(const Screen& popup) {
@@ -376,7 +439,7 @@ bool out_of_fuel(void* car) {
     return true;
 }
 
-bool may_switch_cars() { return s_mode == Mode::DailyEvent || features::farm::next_event; }
+bool may_switch_cars() { return s_mode != Mode::Career || features::farm::next_event; }
 
 // The car the run was started with, then the strongest one. 0 when none is left.
 int32_t choose_car(const Screen& list, bool skip_empty) {
@@ -423,7 +486,7 @@ void pick_car(const Screen& list) {
     // An empty car is only worth opening for its refill popup.
     const bool    can_refill = features::farm::claim_refills && free_refill_left(list);
     const int32_t car_id     = choose_car(list, !can_refill);
-    if (!car_id && s_mode == Mode::DailyEvent) {
+    if (!car_id && s_mode != Mode::Career) {
         stop("No car this event allows has fuel left");
         return;
     }
@@ -559,6 +622,22 @@ const char* timeout_reason(Phase phase) {
     }
 }
 
+struct ModeScreens {
+    uintptr_t car_list;
+    uintptr_t car_selection;
+};
+
+ModeScreens screens_of(Mode mode) {
+    switch (mode) {
+        case Mode::Career:
+            return { offsets::CAR_LIST_VTABLE_RVA, offsets::CAR_SELECTION_VTABLE_RVA };
+        case Mode::DailyEvent:
+            return { offsets::EVENT_CAR_LIST_VTABLE_RVA, offsets::EVENT_CAR_SELECTION_VTABLE_RVA };
+        default:
+            return { offsets::VAULT_CAR_LIST_VTABLE_RVA, offsets::VAULT_CAR_SELECTION_VTABLE_RVA };
+    }
+}
+
 // Opening an event only returns after the next screen has closed, and the ticks for that
 // screen arrive in the meantime. So nothing here may rely on state from before a click.
 void tick() {
@@ -585,26 +664,36 @@ void tick() {
     if (front == s_screens.rend() || now - front->shown_at < kSettleMs) return;
     const Screen top = *front;
 
-    const bool career = s_mode == Mode::Career;
+    const Mode mode   = s_mode;
+    const bool career = mode == Mode::Career;
     if (phase == Phase::Results) {
         if (career && is_map(top)) open_event(top);
-        else if (!career && game::daily_event::is_hub(top.object)) enter_daily_event(top);
+        else if (mode == Mode::DailyEvent && game::daily_event::is_hub(top.object))
+            enter_daily_event(top);
+        else if (mode == Mode::SpecialEvent && game::special_event::is_hub(top.object))
+            enter_special_event(top);
         else press_next(top);
     } else if (phase == Phase::CarSelection) {
-        const uintptr_t kind = top.vtable - s_base;
+        const uintptr_t   kind    = top.vtable - s_base;
+        const ModeScreens screens = screens_of(mode);
         if (career && is_map(top))
             skip_event();
         else if (career && kind == offsets::REPLAY_POPUP_VTABLE_RVA)
             play_anyway(top);
-        else if (kind == (career ? offsets::CAR_LIST_VTABLE_RVA
-                                 : offsets::EVENT_CAR_LIST_VTABLE_RVA))
+        else if (kind == screens.car_list)
             pick_car(top);
-        else if (kind == (career ? offsets::CAR_SELECTION_VTABLE_RVA
-                                 : offsets::EVENT_CAR_SELECTION_VTABLE_RVA))
+        else if (kind == screens.car_selection)
             start_race(top);
         else if (kind == offsets::REFILL_POPUP_VTABLE_RVA)
             claim_refill(top);
     }
+}
+
+void* topmost(bool (*matches)(const void* screen)) {
+    forget(nullptr);
+    const auto screen = std::find_if(s_screens.rbegin(), s_screens.rend(),
+                                     [&](const Screen& s) { return matches(s.object); });
+    return screen == s_screens.rend() ? nullptr : screen->object;
 }
 
 struct LoopCalls {
@@ -640,10 +729,12 @@ size_t hk_loop_depth(void* loop) {
 void features::farm::install_hook(uintptr_t base) {
     s_base = base;
     game::daily_event::init(base);
+    game::special_event::init(base);
     for (const uintptr_t rva : { offsets::SCREEN_CLICKABLE_RVA, offsets::MAP_PLAY_CLICK_RVA,
                                  offsets::MAP_SELECT_RVA, offsets::CAR_LIST_CLICK_RVA,
                                  offsets::REPLAY_ANYWAY_CLICK_RVA,
                                  offsets::EVENT_HUB_RACE_CLICK_RVA,
+                                 offsets::VAULT_HUB_NEXT_CLICK_RVA,
                                  offsets::CAR_SELECTION_START_CLICK_RVA,
                                  offsets::CAR_SELECTION_SKIP_CLICK_RVA,
                                  offsets::CLAIM_BUTTON_CLICK_RVA,
@@ -658,6 +749,7 @@ void features::farm::install_hook(uintptr_t base) {
     s_click_start  = reinterpret_cast<Click_t>(base + offsets::CAR_SELECTION_START_CLICK_RVA);
     s_click_anyway = reinterpret_cast<Click_t>(base + offsets::REPLAY_ANYWAY_CLICK_RVA);
     s_click_race   = reinterpret_cast<Click_t>(base + offsets::EVENT_HUB_RACE_CLICK_RVA);
+    s_click_next   = reinterpret_cast<Click_t>(base + offsets::VAULT_HUB_NEXT_CLICK_RVA);
     s_select_event = reinterpret_cast<SelectEvent_t>(base + offsets::MAP_SELECT_RVA);
     s_click_car    = reinterpret_cast<ClickCar_t>(base + offsets::CAR_LIST_CLICK_RVA);
     s_click_skip   = reinterpret_cast<Click_t>(base + offsets::CAR_SELECTION_SKIP_CLICK_RVA);
@@ -694,17 +786,12 @@ void features::farm::set_enabled(Mode mode, bool on) {
     s_fresh_run = true;
     enter(Phase::WaitingForRace);
     s_enabled = true;
-    logger::write("[farm] turned on, waiting for a %s race\n",
-                  mode == Mode::Career ? "career" : "daily event");
+    logger::write("[farm] turned on, waiting for a %s race\n", mode_name(mode));
 }
 
-void* features::farm::event_hub() {
-    forget(nullptr);
-    const auto hub = std::find_if(s_screens.rbegin(), s_screens.rend(), [](const Screen& s) {
-        return game::daily_event::is_hub(s.object);
-    });
-    return hub == s_screens.rend() ? nullptr : hub->object;
-}
+void* features::farm::event_hub() { return topmost(game::daily_event::is_hub); }
+
+void* features::farm::special_event_hub() { return topmost(game::special_event::is_hub); }
 
 void* features::farm::clickable_screen(uintptr_t slot, uintptr_t function_rva, uint64_t shown_ms) {
     forget(nullptr);
@@ -753,6 +840,7 @@ void features::farm::race_started(Mode mode, int32_t event_id, int32_t car_id) {
         s_refused_cars.clear();
         s_refill_car     = 0;
         s_refill_claimed = false;
+        s_wins_before    = -1;
     }
     if (s_phase == Phase::WaitingForRace) {
         s_event_id = event_id;

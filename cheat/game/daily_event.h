@@ -1,21 +1,13 @@
 #pragma once
+#include "solo_rewards.h"
 #include <cstdint>
 #include <vector>
 
 // The hub screen of a daily event, "TLE" (time limited event) in the game's names.
 namespace game::daily_event {
 
-struct Progress {
-    int32_t claimed;
-    int32_t limit;   // 0 when the reward can be won without end
-
-    bool finished() const { return limit > 0 && claimed >= limit; }
-};
-
-struct Tickets {
-    uint32_t owned;
-    uint32_t cost;
-};
+using solo_rewards::Progress;
+using solo_rewards::Tickets;
 
 void init(uintptr_t base);
 

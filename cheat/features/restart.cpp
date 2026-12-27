@@ -392,6 +392,12 @@ bool features::restart::daily_event_starting(const void* event_id, int32_t car_i
     return hold_start({ &kDailyEvent, name, car_id, option }, callback);
 }
 
+void features::restart::other_race_starting() {
+    s_restarting      = false;
+    s_awaiting_answer = false;
+    if (s_delivery == Delivery::None) drop_answer();
+}
+
 void features::restart::race_finishing(int32_t attempt_id) {
     if (s_has_answer)
         logger::write("[restart] attempt %d finished, attempt %d was saved\n", attempt_id,

@@ -298,6 +298,14 @@ static void render_farm(bool& changed) {
     ImGui::SetItemTooltip("Start a race in a daily event: that event is repeated until its\n"
                           "solo rewards are won, or tickets or fuel run out. Turn on\n"
                           "\"Complete all race goals\" to win them all. Never buys tickets.");
+    ImGui::BeginDisabled(!features::goals::special_events_available());
+    bool special = enabled(Mode::SpecialEvent);
+    if (ImGui::Checkbox("Auto-farm special event", &special))
+        set_enabled(Mode::SpecialEvent, special);
+    ImGui::SetItemTooltip("Start a race in a stage of a Showroom event: that stage is repeated\n"
+                          "until its rewards are won, or tickets or fuel run out. Turn on\n"
+                          "\"Complete all race goals\" to win them all. Never spends tokens.");
+    ImGui::EndDisabled();
     ImGui::EndDisabled();
     if (!available()) {
         ImGui::TextDisabled("Auto-farm: not available on this game build");
@@ -317,8 +325,9 @@ static void render_farm(bool& changed) {
     if (race_limit < 0) race_limit = 0;
     const Status now = status();
     if (now.phase == Phase::WaitingForRace)
-        ImGui::TextDisabled(enabled(Mode::Career) ? "Start a career race to begin"
-                                                  : "Start a daily event race to begin");
+        ImGui::TextDisabled(enabled(Mode::Career)       ? "Start a career race to begin"
+                            : enabled(Mode::DailyEvent) ? "Start a daily event race to begin"
+                                                        : "Start a special event race to begin");
     else if (enabled(Mode::Career))
         ImGui::TextDisabled("Event %d, races finished: %d", now.event_id, now.races);
     else

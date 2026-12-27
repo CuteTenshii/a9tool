@@ -2,6 +2,7 @@
 #include "best_time.h"
 #include "../game/career.h"
 #include "../game/daily_event.h"
+#include "../game/special_event.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
@@ -55,6 +56,8 @@ using CareerStart_t  = int64_t(*)(void* service, const int32_t* event_id, const 
                                   int32_t option, void* callback);
 using EventStart_t   = int64_t(*)(void* service, const void* event_id, const int32_t* car_id,
                                   int32_t option, void* callback);
+using VaultStart_t   = int64_t(*)(void* service, const int32_t* event_id, const int32_t* stage_id,
+                                  const int32_t* car_id, int32_t option, void* callback);
 using FinishRace_t   = int64_t(*)(void* service, const int32_t* attempt_id, uint8_t* stats,
                                   void* opponents, void* token, void* callback);
 
@@ -64,14 +67,17 @@ CareerStart_t  o_career_start  = nullptr;
 FinishRace_t   o_career_finish = nullptr;
 EventStart_t   o_event_start   = nullptr;
 FinishRace_t   o_event_finish  = nullptr;
+VaultStart_t   o_vault_start   = nullptr;
+FinishRace_t   o_vault_finish  = nullptr;
 bool           s_hooked        = false;
+bool           s_vault_hooked  = false;
 
 constexpr int32_t kNoEvent = -1;
 
 std::atomic<void*>   s_game_modes{nullptr};
 std::atomic<int32_t> s_event_id{kNoEvent};
 
-// Of the solo rewards still to be won in the daily event being raced. Game thread only.
+// Of the solo rewards still to be won in the daily or special event being raced. Game thread only.
 std::vector<Condition> s_event_conditions;
 
 bool hk_goal_met(void* race_result, const void* goal) {
@@ -138,17 +144,19 @@ std::vector<Condition> conditions_of(void* event) {
     return all;
 }
 
-std::vector<Condition> conditions_of_daily_event(void* hub) {
+template<typename ProgressOf, typename ConditionsOf>
+std::vector<Condition> conditions_of_rewards(const std::vector<void*>& goals, ProgressOf progress_of,
+                                             ConditionsOf conditions_of_goal) {
     std::vector<Condition> all;
     int32_t number = 0;
-    for (void* goal : game::daily_event::goals(hub)) {
+    for (void* goal : goals) {
         ++number;
-        const game::daily_event::Progress progress = game::daily_event::progress(goal);
+        const game::solo_rewards::Progress progress = progress_of(goal);
         logger::write("[goals] solo reward %d: won %d of %d\n", number, progress.claimed,
                       progress.limit);
         const Condition* range[2] = {};
         if (progress.finished() ||
-            !mem::safe_read(reinterpret_cast<uintptr_t>(game::daily_event::conditions(goal)), range,
+            !mem::safe_read(reinterpret_cast<uintptr_t>(conditions_of_goal(goal)), range,
                             sizeof(range)))
             continue;
         add_conditions(all, number, range[0], range[1]);
@@ -240,11 +248,28 @@ int64_t hk_event_start(void* service, const void* event_id, const int32_t* car_i
         features::farm::race_started(features::farm::Mode::DailyEvent, 0, *car_id);
         return 0;
     }
-    s_event_conditions = conditions_of_daily_event(features::farm::event_hub());
+    s_event_conditions = conditions_of_rewards(
+        game::daily_event::goals(features::farm::event_hub()), game::daily_event::progress,
+        game::daily_event::conditions);
     logger::write("[goals] daily event started with car %d, %d condition(s) left to meet\n", *car_id,
                   static_cast<int>(s_event_conditions.size()));
     features::farm::race_started(features::farm::Mode::DailyEvent, 0, *car_id);
     return o_event_start(service, event_id, car_id, option, callback);
+}
+
+int64_t hk_vault_start(void* service, const int32_t* event_id, const int32_t* stage_id,
+                       const int32_t* car_id, int32_t option, void* callback) {
+    hookguard::Scope guard;
+    features::restart::other_race_starting();
+    features::rivals::race_starting();
+    s_event_conditions = conditions_of_rewards(
+        game::special_event::goals(features::farm::special_event_hub()),
+        game::special_event::progress, game::special_event::conditions);
+    logger::write("[goals] special event %d stage %d started with car %d, %d condition(s) left to "
+                  "meet\n", *event_id, *stage_id, *car_id,
+                  static_cast<int>(s_event_conditions.size()));
+    features::farm::race_started(features::farm::Mode::SpecialEvent, *stage_id, *car_id);
+    return o_vault_start(service, event_id, stage_id, car_id, option, callback);
 }
 
 // The game goes on using the stats after the request, so they are put back.
@@ -280,7 +305,6 @@ void log_finish(const char* race, int32_t event_id, const uint8_t* stats, size_t
                   event_id, stats[offsets::RACE_STATS_POSITION], static_cast<int>(conditions),
                   features::goals::enabled ? "completing them" : "reporting real stats");
     features::drive_log::race_finished(stats);
-    features::best_time::race_finished(stats);
     features::rivals::race_over();
 }
 
@@ -291,6 +315,7 @@ int64_t hk_career_finish(void* service, const int32_t* attempt_id, uint8_t* stat
     const int32_t          event_id   = s_event_id.load();
     std::vector<Condition> conditions = conditions_of_event(event_id);
     log_finish("career", event_id, stats, conditions.size());
+    features::best_time::race_finished(stats);
     if (conditions.empty()) {
         Condition first{};
         first.subject = 1;
@@ -309,7 +334,18 @@ int64_t hk_event_finish(void* service, const int32_t* attempt_id, uint8_t* stats
     const std::vector<Condition> conditions = std::move(s_event_conditions);
     s_event_conditions.clear();
     log_finish("daily", 0, stats, conditions.size());
+    features::best_time::race_finished(stats);
     return send_completed(o_event_finish, conditions, service, attempt_id, stats, opponents, token,
+                          callback);
+}
+
+int64_t hk_vault_finish(void* service, const int32_t* attempt_id, uint8_t* stats,
+                        void* opponents, void* token, void* callback) {
+    hookguard::Scope guard;
+    const std::vector<Condition> conditions = std::move(s_event_conditions);
+    s_event_conditions.clear();
+    log_finish("special", 0, stats, conditions.size());
+    return send_completed(o_vault_finish, conditions, service, attempt_id, stats, opponents, token,
                           callback);
 }
 
@@ -327,8 +363,14 @@ void features::goals::install_hook(uintptr_t base) {
                  &o_event_start);
     hook::create("event_finish", base, offsets::EVENT_FINISH_RACE_RVA, hk_event_finish,
                  &o_event_finish);
+    s_vault_hooked = hook::create("vault_start", base, offsets::VAULT_START_RACE_RVA,
+                                  hk_vault_start, &o_vault_start) &&
+                     hook::create("vault_finish", base, offsets::VAULT_FINISH_RACE_RVA,
+                                  hk_vault_finish, &o_vault_finish);
 }
 
 void features::goals::set_game_modes(void* game_modes) { s_game_modes = game_modes; }
 
 bool features::goals::available() { return s_hooked; }
+
+bool features::goals::special_events_available() { return s_vault_hooked; }

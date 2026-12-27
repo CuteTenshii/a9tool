@@ -36,6 +36,8 @@ add_library(cheat SHARED
     features/restart.cpp
     features/best_time.cpp
     game/daily_event.cpp
+    game/solo_rewards.cpp
+    game/special_event.cpp
     features/menu.cpp
     features/notify.cpp
     features/config.cpp

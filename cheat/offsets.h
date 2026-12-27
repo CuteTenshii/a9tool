@@ -610,6 +610,42 @@ namespace offsets {
     constexpr uintptr_t EVENT_CAR_LIST_VTABLE_RVA      = 0x6480668;
     constexpr uintptr_t EVENT_CAR_SELECTION_VTABLE_RVA = 0x63a5a28;
 
+    // ---- Special events ----
+    // The Showroom, "Vault" in the game's names. The service's slots after these skip
+    // conditions, refill tickets, autoplay or cheat: never call those.
+    // int64_t(service, const int32_t* event id, const int32_t* stage id, const int32_t* car id,
+    // int, callback)
+    constexpr uintptr_t VAULT_START_RACE_RVA  = 0x1f561c0;
+    // Takes the same arguments as the career's.
+    constexpr uintptr_t VAULT_FINISH_RACE_RVA = 0x1f55a70;
+    // "A24_THE_VAULT_HUB_SCREEN_SOLO_v3", built by sub_141129490.
+    constexpr uintptr_t VAULT_HUB_VTABLE_RVA  = 0x6357bd0;
+    constexpr uintptr_t VAULT_HUB_STAGE       = 0x318;
+    constexpr uintptr_t VAULT_HUB_NEXT_BUTTON = 0x380;
+    constexpr uintptr_t VAULT_HUB_NEXT_ACTION = 0x388; // int32_t
+    constexpr int32_t   VAULT_NEXT_CLAIMS_AUTOPLAY = 1;
+    constexpr uintptr_t VAULT_HUB_CARDS       = 0x3e0; // vector of reward cards
+    // void(hub): the NEXT button's handler. Opens the car list and waits for it.
+    constexpr uintptr_t VAULT_HUB_NEXT_CLICK_RVA = 0x112ace0;
+    // These four write to an out pointer: int32_t*(stage, out).
+    constexpr uintptr_t VAULT_STAGE_VT_ID         = 0x10;
+    constexpr uintptr_t VAULT_STAGE_VT_COST       = 0x18;
+    constexpr uintptr_t VAULT_STAGE_VT_CONDITIONS = 0x98;
+    constexpr uintptr_t VAULT_STAGE_VT_MET        = 0xa0;
+    constexpr uintptr_t VAULT_STAGE_VT_COMPLETED  = 0x110; // bool(stage)
+    constexpr uintptr_t VAULT_CARD_GOAL           = 0x260;
+    constexpr uintptr_t VAULT_GOAL_VT_CLAIMED     = 0x10; // int(goal)
+    constexpr uintptr_t VAULT_GOAL_VT_LIMIT       = 0x28; // optional<int>*(goal, out), flag at +4
+    // optional<vector of conditions*>*(goal, out), flag at +8
+    constexpr uintptr_t VAULT_GOAL_VT_CONDITIONS  = 0x40;
+    constexpr uintptr_t MODES_VT_VAULT            = 0x60; // void(modes, out)
+    constexpr uintptr_t VAULT_VTABLE_RVA          = 0x62a8e08;
+    // int32_t*(vault, out): what "Not enough Vault Tickets to start Vault race" compares.
+    constexpr uintptr_t VAULT_VT_TICKETS          = 0x70;
+    // Same classes as in the career, so the CAR_LIST_* and CAR_SELECTION_* offsets hold.
+    constexpr uintptr_t VAULT_CAR_LIST_VTABLE_RVA      = 0x64a2838;
+    constexpr uintptr_t VAULT_CAR_SELECTION_VTABLE_RVA = 0x6741080;
+
     // ---- Race camera ----
     // void(view, const pose*): hands a view the camera pose of the frame: position,
     // rotation, FOV axis, FOV in radians. Every view class shares it.

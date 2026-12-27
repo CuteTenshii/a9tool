@@ -94,7 +94,7 @@ namespace rivals {
     void race_starting();
     void race_over();
 
-    // A career race or daily event was started and has not finished yet.
+    // A career race, daily event or special event was started and has not finished yet.
     bool solo_race();
 
     // Call once per race step with the player's car, or 0 when there is none. Game thread only.
@@ -194,6 +194,8 @@ namespace goals {
 
     // False when the career result could not be hooked on this build.
     bool available();
+    // The same for the races of special events.
+    bool special_events_available();
 }
 
 namespace underpowered {
@@ -314,6 +316,9 @@ namespace restart {
 
     void install_hook(uintptr_t base);
 
+    // A race of a kind that cannot be restarted for free. Game thread only.
+    void other_race_starting();
+
     // Reported by the race requests. True when the start request must not be sent: the callback
     // was taken over and gets its answer from tick(). Game thread only.
     bool career_starting(int32_t event_id, int32_t car_id, int32_t option, void* callback);
@@ -338,12 +343,12 @@ namespace restart {
 namespace farm {
     // Drives races of one kind one after another, beginning with the first one started after it
     // is turned on.
-    enum class Mode { Career, DailyEvent };
+    enum class Mode { Career, DailyEvent, SpecialEvent };
     enum class Phase { WaitingForRace, Racing, Results, CarSelection, Starting };
 
     struct Status {
         Phase   phase;
-        int32_t event_id;   // career only
+        int32_t event_id;   // the stage in a special event, 0 in a daily event
         int32_t races;
     };
 
@@ -357,7 +362,7 @@ namespace farm {
     extern int32_t race_limit;
 
     void install_hook(uintptr_t base);
-    // Turning one mode on turns the other one off.
+    // Turning one mode on turns the others off.
     void set_enabled(Mode mode, bool on);
     void disable();
     bool enabled(Mode mode);
@@ -366,6 +371,8 @@ namespace farm {
 
     // The open daily event hub, also while a race runs above it, or null. Game thread only.
     void* event_hub();
+    // The same for the hub of a special event's stage.
+    void* special_event_hub();
 
     // Writes the open screens to the log, front to back, with what decides if they are clickable.
     void log_screens(uintptr_t slot);
@@ -377,7 +384,8 @@ namespace farm {
     // The current race belongs to the farm, so the auto-pilot should drive it.
     bool driving();
 
-    // Reported by the race requests. Daily events have no number and pass 0. Game thread only.
+    // Reported by the race requests. Daily events have no number and pass 0,
+    // special events pass the stage. Game thread only.
     void race_started(Mode mode, int32_t event_id, int32_t car_id);
     void race_finished();
 
