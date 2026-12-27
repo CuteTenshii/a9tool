@@ -160,6 +160,17 @@ namespace offsets {
     constexpr uintptr_t AI_STEERING_DRIFT           = 0x00; // bool, from the path it picked
     constexpr uintptr_t AI_STEERING_VALUE           = 0x04; // float, -1 to 1
     constexpr uintptr_t AI_DRIVER_TARGET            = 0xa8; // float[3]: the road point it steers at
+    // int64_t*(driver, int64_t* out, track, road): the road to take at the end of another one.
+    // Switching an AI driver on (sub_144885650) hands this to its route.
+    constexpr uintptr_t AI_CHOOSE_ROAD_RVA          = 0x48852d0;
+    constexpr uintptr_t AI_DRIVER_ROUTE             = 0xa0;
+    constexpr uintptr_t ROUTE_CURRENT_ROAD          = 0x200; // int64_t id
+    constexpr uintptr_t TRACK_VT_ROAD               = 0x98; // road*(track, int64_t* id)
+    constexpr uintptr_t ROAD_ID                     = 0x00;
+    constexpr uintptr_t ROAD_POINTS                 = 0x10; // begin, end
+    constexpr uintptr_t ROAD_POINT_STRIDE           = 0x88;
+    constexpr uintptr_t ROAD_POINT_POSITION         = 0x08; // float[3], z is up
+    constexpr uintptr_t ROAD_SUCCESSORS             = 0xe8; // begin, end of int64_t ids
     // car interface = view + 8 + vbtable entry, with view = *(driver + AI_DRIVER_CAR).
     constexpr uintptr_t AI_DRIVER_CAR               = 0x18;
     constexpr uintptr_t AI_DRIVER_CAR_VBTABLE_ENTRY = 0x1c;
@@ -532,6 +543,11 @@ namespace offsets {
     constexpr uintptr_t CAR_SELECTION_START_CLICK_RVA = 0x24ff3f0;
     // void(screen): opens the refill popup and waits for it. Pays tokens only when the popup
     // answers 0, which its token button alone does.
+    // The fuel the car's card shows (sub_1425fea20): a red timer while refilling, else "5/6".
+    constexpr uintptr_t LISTED_CAR_VT_FUEL      = 0xf8;  // void**(car, out)
+    constexpr uintptr_t FUEL_VT_REFILLING       = 0x18;  // bool(fuel)
+    constexpr uintptr_t FUEL_VT_CURRENT         = 0x38;  // uint16_t*(fuel, out)
+    constexpr uintptr_t FUEL_VT_TOTAL           = 0x40;  // uint16_t*(fuel, out)
     constexpr uintptr_t CAR_SELECTION_SKIP_CLICK_RVA  = 0x24fe310;
     // The skip button gets another handler, with another popup, when this is true.
     constexpr uintptr_t CAR_SELECTION_SERVICE         = 0x4b0;
@@ -541,11 +557,6 @@ namespace offsets {
     constexpr uintptr_t REFILL_CLAIM_WIDGET     = 0x3b0; // takes the CLAIM_BUTTON_* offsets
     // void**(widget, void** out): the button inside "ads_replacement_button_container".
     constexpr uintptr_t CLAIM_WIDGET_BUTTON_RVA = 0x26a2c70;
-    // The fuel the car's card shows (sub_1425fea20): a red timer while refilling, else "5/6".
-    constexpr uintptr_t LISTED_CAR_VT_FUEL      = 0xf8;  // void**(car, out)
-    constexpr uintptr_t FUEL_VT_REFILLING       = 0x18;  // bool(fuel)
-    constexpr uintptr_t FUEL_VT_CURRENT         = 0x38;  // uint16_t*(fuel, out)
-    constexpr uintptr_t FUEL_VT_TOTAL           = 0x40;  // uint16_t*(fuel, out)
 
     // ---- Daily events ----
     // Slots 0x08 and 0x18 of the service behind these hold the requests. The ones between and

@@ -17,6 +17,7 @@ Proton.
 | Invulnerability | Stops collisions from wrecking your car |
 | Auto-pilot | Lets the game's own AI drive your car |
 | Speedrun driving | Option of the auto-pilot and the farm, off by default: fires a shockwave whenever the nitro bar is full and does 360s in jumps. It only drifts where the road really turns, and with Infinite nitro it fires as often as it can. In one career event it cut the average time from 99.3 s to 95.7 s, over 3 races each |
+| Take straighter roads | Option of the auto-pilot and the farm, off by default: wherever the road forks, picks the way that should be fastest, counting its length, its turns and how often the car was wrecked there. |
 | Dumb rivals | The AI cars in career races and daily events weave across the road and never use nitro. Those close ahead of you drive straight until you have passed them. Your own car is left alone, on auto-pilot too. Off by default, with a slider for how badly they steer |
 | Skip countdown | Starts career races and daily events without the 3-2-1. The camera fly-by before it still plays. Off by default. Confirmed in game |
 | Driving log | Debug option: writes your car's speed, nitro use and race time to the log |

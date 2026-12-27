@@ -172,6 +172,11 @@ start in the air. Plain nitro hardly adds speed. `features/rivals.cpp` spoils th
 result of the AI's steering (`AI_STEER_RVA`) for every car but the player's, which the same
 function steers on auto-pilot. The steering result also says whether to drift
 (`AI_STEERING_DRIFT`), which speedrun driving only allows where the road turns.
+`features/route.cpp` hooks the AI's choice at a fork (`AI_CHOOSE_ROAD_RVA`): unless told to pick
+at random, the AI takes the track's default road. The car's route calls it for every road it
+plans ahead, whenever the car enters a new one. It compares roads by length plus 0.5 m per degree
+of turning, a cost fitted to the `[drive]` lines of 43 logged runs. A wreck adds to the road that was chosen, not to
+the one the game has the car on, which can already be the neighbour (`a9tool_roads.bin`).
 `features/countdown.cpp` turns on the game's own skip flag (`COUNTDOWN_SKIP_FLAG_RVA`) while the
 countdown starts. Do not end it later: on tracks with a start scene the countdown's update slot is
 empty, the scene runs it, and the race's skip method (vtable slot 0x18) starts the cars while the
@@ -218,10 +223,10 @@ dispatches a message (`LOOP_DEPTH_RVA`), never from a frame hook. The window's o
 arrive on another thread. The map opens a car list first, and START is on the screen after
 it. The value behind `LISTED_CAR_VT_STATS` slot `0xa8` is the car's rank, not its id. The
 car selection swaps START for a "skip maintenance" button when the tank is empty. It opens the
+car also hands out its fuel (`LISTED_CAR_VT_FUEL`), so the farm skips empty cars in the list. The
 refill popup, which pays tokens only when it answers 0 (its token button). The free claim is a
 separate widget in it (`REFILL_CLAIM_WIDGET`), the same class as the credits multiplier's. Daily events ("TLE") use the same car list and START classes under other
 vtables, with a hub screen in place of the map. Each solo reward card on it holds its goal,
-car also hands out its fuel (`LISTED_CAR_VT_FUEL`), so the farm skips empty cars in the list. The
 which knows its conditions, its limit and how often it was won (`game/daily_event.cpp`). To
 find a screen's NEXT button, read its key handler in vtable slot `0xa8`.
 Career fuel ("maintenance" in the game's names) is booked by the server when a race starts: telling the client that the season pass gives unlimited fuel was tested, and

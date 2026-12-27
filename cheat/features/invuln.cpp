@@ -37,6 +37,7 @@ int64_t hk_set_wreck_state(uintptr_t physics, int32_t state, uint8_t flag) {
     if (local && s_logged.fetch_add(1, std::memory_order_relaxed) < 20)
         logger::write("[invuln] local car wreck state %d%s\n", state, block ? " blocked" : "");
 
+    if (local && !block && state >= kFirstWreck && state <= kLastWreck) features::route::wrecked();
     if (!block) return o_set_wreck_state(physics, state, flag);
     clear_impact(physics);
     return 0;

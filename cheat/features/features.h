@@ -58,6 +58,22 @@ namespace speedrun {
     bool available();
 }
 
+namespace route {
+    // The auto-pilot takes the road that should be fastest at every fork, turns and wrecks included.
+    extern bool fastest_enabled;
+
+    void install_hook(uintptr_t base);
+
+    // Call once per race step with the player's car, or 0 when there is none. Game thread only.
+    void tick(uintptr_t car, bool new_race);
+
+    // The player's car was wrecked; the road it was on gets a worse estimate from now on.
+    void wrecked();
+
+    // False when the AI's choice of roads could not be hooked on this build.
+    bool available();
+}
+
 namespace rivals {
     // The AI cars of career races and daily events steer badly and never use nitro.
     extern bool    dumb_enabled;

@@ -16,6 +16,7 @@ add_library(cheat SHARED
     features/autopilot.cpp
     features/drive_log.cpp
     features/speedrun.cpp
+    features/route.cpp
     features/rivals.cpp
     features/countdown.cpp
     features/wallet.cpp
@@ -42,6 +43,7 @@ add_library(cheat SHARED
     utils/unwind.cpp
     utils/memory.cpp
     utils/math.cpp
+    utils/binfile.cpp
     utils/crash.cpp
 )
 
