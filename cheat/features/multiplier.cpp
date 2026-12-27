@@ -12,11 +12,14 @@ using PanelShown_t  = void(*)(uint8_t* screen);
 using ClaimResult_t = void(*)(uint8_t* screen, bool claimed);
 using CanClaim_t    = bool(*)(uint8_t* screen);
 using Click_t       = void(*)(uint8_t* button);
+using EmitFloat_t   = void(*)(void* signal, const float* value);
 
 PanelShown_t  o_panel_shown  = nullptr;
 ClaimResult_t o_claim_result = nullptr;
 CanClaim_t    s_can_claim    = nullptr;
 Click_t       s_click        = nullptr;
+EmitFloat_t   s_emit_float   = nullptr;
+uintptr_t     s_base         = 0;
 bool          s_hooked       = false;
 bool          s_claiming     = false;   // so a claim you make yourself stays quiet
 
@@ -35,6 +38,52 @@ bool click_would_claim(const uint8_t* button) {
            !mem::vcall<bool>(allowance, offsets::ALLOWANCE_VT_NEEDS_POPUP);
 }
 
+bool has_vtable(const uint8_t* object, uintptr_t vtable_rva) {
+    return object && field<uintptr_t>(object, 0) == s_base + vtable_rva;
+}
+
+// The panel reads the multiplier from the needle's position when CLAIM is clicked.
+void aim_at_best_segment(const uint8_t* panel) {
+    if (!has_vtable(panel, offsets::GAUGE_PANEL_VTABLE_RVA)) {
+        logger::write("[multiplier] this offer has no needle (panel vt=+0x%llx)\n",
+                      static_cast<unsigned long long>(field<uintptr_t>(panel, 0) - s_base));
+        return;
+    }
+    uint8_t* gauge = field<uint8_t*>(panel, offsets::GAUGE_PANEL_GAUGE);
+    const uint8_t* config = has_vtable(gauge, offsets::GAUGE_VTABLE_RVA)
+                          ? field<uint8_t*>(gauge, offsets::GAUGE_CONFIG) : nullptr;
+    if (!s_emit_float || !config) {
+        logger::write("[multiplier] the needle was left alone: its gauge is not usable\n");
+        return;
+    }
+
+    mem::vcall<void>(gauge, offsets::GAUGE_VT_STOP);
+    const uintptr_t needle = reinterpret_cast<uintptr_t>(gauge) + offsets::GAUGE_NEEDLE;
+    const uintptr_t begin  = field<uintptr_t>(config, offsets::GAUGE_SEGMENTS);
+    const uintptr_t end    = field<uintptr_t>(config, offsets::GAUGE_SEGMENTS + sizeof(uintptr_t));
+
+    const float   stopped_at = mem::read<float>(needle);
+    const int32_t stopped_on = mem::vcall<int32_t>(gauge, offsets::GAUGE_VT_MULTIPLIER);
+    float   best_position = stopped_at;
+    int32_t best          = 0;
+    float   segment_start = 0.0f;
+    for (uintptr_t segment = begin; segment < end; segment += offsets::GAUGE_SEGMENT_STRIDE) {
+        const float size   = mem::read<float>(segment + offsets::GAUGE_SEGMENT_SIZE);
+        const float middle = segment_start + size * 0.5f;
+        segment_start += size;
+        mem::write<float>(needle, middle);
+        const int32_t multiplier = mem::vcall<int32_t>(gauge, offsets::GAUGE_VT_MULTIPLIER);
+        if (multiplier > best) {
+            best          = multiplier;
+            best_position = middle;
+        }
+    }
+    mem::write<float>(needle, best_position);
+    s_emit_float(gauge + offsets::GAUGE_MOVED, &best_position);
+    logger::write("[multiplier] needle moved from %.2f (x%d) to %.2f (x%d)\n",
+                  stopped_at, stopped_on, best_position, best);
+}
+
 void claim(uint8_t* screen) {
     const uint8_t* panel = field<uint8_t*>(screen, offsets::ENDRACE_OFFER_PANEL);
     if (!panel || !s_can_claim(screen)) {
@@ -48,6 +97,7 @@ void claim(uint8_t* screen) {
     }
     logger::write("[multiplier] claiming the multiplied credits\n");
     s_claiming = true;
+    aim_at_best_segment(panel);
     s_click(button);
 }
 
@@ -81,6 +131,9 @@ void features::multiplier::install_hook(uintptr_t base) {
     }
     s_can_claim = reinterpret_cast<CanClaim_t>(base + offsets::ENDRACE_CAN_CLAIM_RVA);
     s_click     = reinterpret_cast<Click_t>(base + offsets::CLAIM_BUTTON_CLICK_RVA);
+    s_base      = base;
+    if (offsets::EMIT_FLOAT_RVA && mem::is_executable_address(base, base + offsets::EMIT_FLOAT_RVA))
+        s_emit_float = reinterpret_cast<EmitFloat_t>(base + offsets::EMIT_FLOAT_RVA);
 
     s_hooked = hook::create("offer_panel_shown", base, offsets::ENDRACE_PANEL_SHOWN_RVA,
                             hk_panel_shown, &o_panel_shown);

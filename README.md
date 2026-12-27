@@ -29,7 +29,7 @@ Proton.
 | Race goals | Reports the finishing position or stats a career race or a daily event's solo reward asks for. A reward for a fast time also changes your best time in that event |
 | Ignore underpowered car warning | Starts a career race without the warning about your car's rank |
 | Auto-claim | Claims finished daily goals and challenges in the main menu |
-| Credits multiplier | Claims the "multiply your credits" offer after a race, while you have some left |
+| Credits multiplier | Claims the "multiply your credits" offer after a race, while you have some left, with the needle on the highest multiplier |
 | Auto-claim card packs | Claims the Premium Pack when it is free and the Bonus Packs you have left. Never spends tokens |
 | Auto-claim free pack | Claims the Classic Pack once its timer has run out |
 | Auto-claim VIP pack | Claims the free daily pack of your VIP level once its timer has run out |

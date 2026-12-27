@@ -204,7 +204,8 @@ time comes from the event itself (`DAILY_EVENT_VT_BEST_TIME`, in microseconds). 
 calls the claim services directly; they hold the strings `ClaimDailyTasks` and
 `ClaimAllMissionReward`. The credits multiplier hooks the end-race screen where its offer
 panel finishes appearing (`ENDRACE_PANEL_SHOWN_RVA`), and once the screen is in its
-claimable state calls the CLAIM button's own click handler. Card packs run from the same
+claimable state calls the CLAIM button's own click handler. The needle's position decides the
+multiplier, so the hook stops the gauge and moves the needle to the best segment first. Card packs run from the same
 menu refresh as auto-claim and send the requests themselves (`BUY_PACK_RVA` and the two
 after it), because the popups' handlers block until the server answers. Beware the
 look-alikes in those popups: the model's slots `0x30` and `0x38` only finish the pack

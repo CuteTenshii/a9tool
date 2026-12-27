@@ -161,7 +161,8 @@ static void render_rewards_tab(bool& changed) {
     ImGui::BeginDisabled(!features::multiplier::available());
     changed |= ImGui::Checkbox("Auto-claim credits multiplier",
                                &features::multiplier::enabled);
-    ImGui::SetItemTooltip("Claims the \"multiply your credits\" offer after each race.\n"
+    ImGui::SetItemTooltip("Claims the \"multiply your credits\" offer after each race,\n"
+                          "with the needle on the highest multiplier.\n"
                           "Every claim uses one of the offers you have left.");
     ImGui::EndDisabled();
     if (!features::multiplier::available())

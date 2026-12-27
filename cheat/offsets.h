@@ -346,6 +346,20 @@ namespace offsets {
     constexpr uintptr_t ALLOWANCE_VT_NEEDS_POPUP = 0x20; // bool()
     constexpr uintptr_t CONNECTION_VT_STATE      = 0x08; // int()
     constexpr int32_t   CONNECTION_OFFLINE       = 2;
+    // The offer panel with the moving needle; the screen has two other panels without one.
+    constexpr uintptr_t GAUGE_PANEL_VTABLE_RVA   = 0x64bfb68;
+    constexpr uintptr_t GAUGE_PANEL_GAUGE        = 0x318;
+    constexpr uintptr_t GAUGE_VTABLE_RVA         = 0x6744c58;
+    constexpr uintptr_t GAUGE_VT_STOP            = 0x20; // void()
+    constexpr uintptr_t GAUGE_VT_MULTIPLIER      = 0x30; // int(): of the segment under the needle
+    constexpr uintptr_t GAUGE_MOVED              = 0x08; // signal that draws the needle
+    constexpr uintptr_t GAUGE_CONFIG             = 0x38;
+    constexpr uintptr_t GAUGE_NEEDLE             = 0x54; // float, 0..1
+    constexpr uintptr_t GAUGE_SEGMENTS           = 0x08; // begin and end, in the config
+    constexpr uintptr_t GAUGE_SEGMENT_STRIDE     = 0x08;
+    constexpr uintptr_t GAUGE_SEGMENT_SIZE       = 0x04; // float, share of the gauge
+    // void(signal, float*)
+    constexpr uintptr_t EMIT_FLOAT_RVA           = 0x2e02d0;
 
     // ---- Card packs ----
     // The popups' own handlers wait for the server on the game thread, so these are the
@@ -529,6 +543,11 @@ namespace offsets {
     constexpr uintptr_t LISTED_CAR_VT_OWNED     = 0x40;  // bool(car)
     constexpr uintptr_t LISTED_CAR_VT_STATS     = 0xb0;  // void**(car, out)
     constexpr uintptr_t CAR_STATS_VT_RANK       = 0xa8;  // uint16_t*(stats, out)
+    // The fuel the car's card shows (sub_1425fea20): a red timer while refilling, else "5/6".
+    constexpr uintptr_t LISTED_CAR_VT_FUEL      = 0xf8;  // void**(car, out)
+    constexpr uintptr_t FUEL_VT_REFILLING       = 0x18;  // bool(fuel)
+    constexpr uintptr_t FUEL_VT_CURRENT         = 0x38;  // uint16_t*(fuel, out)
+    constexpr uintptr_t FUEL_VT_TOTAL           = 0x40;  // uint16_t*(fuel, out)
     // void(list + CAR_LIST_CLICKS, const int32_t* car id): a click on a car. Opens the
     // screen with the START button and waits for it.
     constexpr uintptr_t CAR_LIST_CLICK_RVA      = 0x2581080;
@@ -543,11 +562,6 @@ namespace offsets {
     constexpr uintptr_t CAR_SELECTION_START_CLICK_RVA = 0x24ff3f0;
     // void(screen): opens the refill popup and waits for it. Pays tokens only when the popup
     // answers 0, which its token button alone does.
-    // The fuel the car's card shows (sub_1425fea20): a red timer while refilling, else "5/6".
-    constexpr uintptr_t LISTED_CAR_VT_FUEL      = 0xf8;  // void**(car, out)
-    constexpr uintptr_t FUEL_VT_REFILLING       = 0x18;  // bool(fuel)
-    constexpr uintptr_t FUEL_VT_CURRENT         = 0x38;  // uint16_t*(fuel, out)
-    constexpr uintptr_t FUEL_VT_TOTAL           = 0x40;  // uint16_t*(fuel, out)
     constexpr uintptr_t CAR_SELECTION_SKIP_CLICK_RVA  = 0x24fe310;
     // The skip button gets another handler, with another popup, when this is true.
     constexpr uintptr_t CAR_SELECTION_SERVICE         = 0x4b0;
