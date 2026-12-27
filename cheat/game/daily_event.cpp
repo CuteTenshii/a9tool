@@ -4,13 +4,13 @@
 
 namespace {
 
-constexpr game::solo_rewards::Layout kLayout {
-    offsets::EVENT_HUB_CARDS,
-    offsets::EVENT_CARD_GOAL,
-    offsets::EVENT_GOAL_VT_LIMIT,
-    offsets::EVENT_GOAL_VT_CLAIMED,
-    offsets::EVENT_GOAL_VT_CONDITIONS,
-};
+constexpr game::solo_rewards::Layout layout_with(uintptr_t hub_cards) {
+    return { hub_cards, offsets::EVENT_CARD_GOAL, offsets::EVENT_GOAL_VT_LIMIT,
+             offsets::EVENT_GOAL_VT_CLAIMED, offsets::EVENT_GOAL_VT_CONDITIONS };
+}
+
+constexpr game::solo_rewards::Layout kLayout           = layout_with(offsets::EVENT_HUB_CARDS);
+constexpr game::solo_rewards::Layout kActivationLayout = layout_with(offsets::ACTIVATION_HUB_CARDS);
 
 uintptr_t s_base = 0;
 
@@ -22,10 +22,11 @@ uintptr_t adjusted(const void* object) {
 
 // Null when it could not be read.
 void* event_of(const void* hub) {
-    if (!game::daily_event::is_hub(hub)) return nullptr;
+    const bool activation = game::daily_event::is_activation_hub(hub);
+    if (!activation && !game::daily_event::is_hub(hub)) return nullptr;
+    const uintptr_t field = activation ? offsets::ACTIVATION_HUB_EVENT : offsets::EVENT_HUB_EVENT;
     void* event = nullptr;
-    if (!mem::safe_read(reinterpret_cast<uintptr_t>(hub) + offsets::EVENT_HUB_EVENT, &event,
-                        sizeof(event)) ||
+    if (!mem::safe_read(reinterpret_cast<uintptr_t>(hub) + field, &event, sizeof(event)) ||
         !mem::has_vtable(event, s_base + offsets::DAILY_EVENT_VTABLE_RVA))
         return nullptr;
     return event;
@@ -39,7 +40,12 @@ bool game::daily_event::is_hub(const void* screen) {
     return s_base && mem::has_vtable(screen, s_base + offsets::EVENT_HUB_VTABLE_RVA);
 }
 
+bool game::daily_event::is_activation_hub(const void* screen) {
+    return s_base && mem::has_vtable(screen, s_base + offsets::ACTIVATION_HUB_VTABLE_RVA);
+}
+
 std::vector<void*> game::daily_event::goals(const void* hub) {
+    if (is_activation_hub(hub)) return solo_rewards::goals(s_base, hub, kActivationLayout);
     return is_hub(hub) ? solo_rewards::goals(s_base, hub, kLayout) : std::vector<void*>{};
 }
 

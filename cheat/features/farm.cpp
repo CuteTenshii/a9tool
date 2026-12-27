@@ -789,7 +789,11 @@ void features::farm::set_enabled(Mode mode, bool on) {
     logger::write("[farm] turned on, waiting for a %s race\n", mode_name(mode));
 }
 
-void* features::farm::event_hub() { return topmost(game::daily_event::is_hub); }
+void* features::farm::event_hub() {
+    return topmost([](const void* screen) {
+        return game::daily_event::is_hub(screen) || game::daily_event::is_activation_hub(screen);
+    });
+}
 
 void* features::farm::special_event_hub() { return topmost(game::special_event::is_hub); }
 

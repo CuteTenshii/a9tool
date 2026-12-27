@@ -587,6 +587,10 @@ namespace offsets {
     constexpr uintptr_t SCREEN_CONTEXT          = 0x10;
     constexpr uintptr_t EVENT_HUB_EVENT         = 0x2c0;
     constexpr uintptr_t EVENT_HUB_CARDS         = 0x478; // vector of solo reward cards
+    // "A24_ACTIVATION_HUB_SCREEN_SOLO": one race of an event made of several, with the same cards.
+    constexpr uintptr_t ACTIVATION_HUB_VTABLE_RVA = 0x63766a0;
+    constexpr uintptr_t ACTIVATION_HUB_EVENT      = 0x428;
+    constexpr uintptr_t ACTIVATION_HUB_CARDS      = 0x4a0;
     // "next_button" of the three panels. They share one handler.
     constexpr uintptr_t EVENT_HUB_RACE_BUTTONS[] = { 0x418, 0x520, 0x5d0 };
     // void(hub): the RACE button's handler. Opens the car list and waits for it.

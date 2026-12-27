@@ -13,6 +13,9 @@ void init(uintptr_t base);
 
 bool is_hub(const void* screen);
 
+// The hub of one race in an event made of several. It has rewards too, but other buttons.
+bool is_activation_hub(const void* screen);
+
 // The goals behind the solo reward cards. Empty when they could not be read.
 std::vector<void*> goals(const void* hub);
 Progress progress(void* goal);
