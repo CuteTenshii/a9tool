@@ -110,6 +110,13 @@ static void render_visuals_tab(bool& changed) {
     ImGui::EndDisabled();
     if (!features::underpowered::available())
         ImGui::TextDisabled("Underpowered warning: not available on this game build");
+    ImGui::BeginDisabled(!features::hints::available());
+    changed |= ImGui::Checkbox("Skip race mode explanations", &features::hints::skip_enabled);
+    ImGui::SetItemTooltip("Starts the race right away instead of first explaining its mode,\n"
+                          "like Collector or Drift. The auto-farms always do this.");
+    ImGui::EndDisabled();
+    if (!features::hints::available())
+        ImGui::TextDisabled("Race mode explanations: not available on this game build");
     ImGui::BeginDisabled(!features::triumph::available());
     changed |= ImGui::Checkbox("Skip Triumph reward screen",
                                &features::triumph::skip_enabled);

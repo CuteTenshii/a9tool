@@ -466,6 +466,15 @@ namespace offsets {
     constexpr uintptr_t CLAIM_SATELLITE_REWARD_RVA        = 0x1ecc870;
     constexpr uintptr_t CAREER_SERVICE_VT_CLAIM_SATELLITE = 0x20;
 
+    // ---- Race mode explanations ----
+    // The "A24_HINT_*" screens. bool(car selection), vtable slot 0x3a8 of every car selection
+    // screen: shows the explanation of the race's mode if it is still wanted. False goes back.
+    constexpr uintptr_t HINT_MAY_START_RVA           = 0x24f80b0;
+    // bool(settings): hasToShowBreakThroughPopup and hasToShowMoneyRunPopup, the only two asked
+    // for outside of the function above.
+    constexpr uintptr_t HINT_BREAKTHROUGH_ACTIVE_RVA = 0x1664a10;
+    constexpr uintptr_t HINT_MONEY_RUN_ACTIVE_RVA    = 0x1664a90;
+
     // ---- Underpowered car warning ----
     // bool(config): the setting isUnderPoweredCarPopupActive.
     constexpr uintptr_t UNDERPOWERED_WARNING_ACTIVE_RVA = 0x1665eb0;

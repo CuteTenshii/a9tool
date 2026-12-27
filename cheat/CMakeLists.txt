@@ -23,6 +23,7 @@ add_library(cheat SHARED
     features/garage.cpp
     features/goals.cpp
     features/underpowered.cpp
+    features/hints.cpp
     features/claim_request.cpp
     features/claims.cpp
     features/packs.cpp

@@ -56,6 +56,7 @@ const Entry kEntries[] = {
     { "restart_if_slower",    Kind::Bool,  &features::best_time::restart_enabled },
     { "max_restarts",         Kind::Int,   &features::best_time::max_restarts },
     { "ignore_underpowered",  Kind::Bool,  &features::underpowered::ignore_enabled },
+    { "skip_hints",           Kind::Bool,  &features::hints::skip_enabled    },
     { "farm_next_event",      Kind::Bool,  &features::farm::next_event       },
     { "farm_claim_refills",   Kind::Bool,  &features::farm::claim_refills    },
     { "farm_claim_tickets",   Kind::Bool,  &features::farm::claim_tickets    },

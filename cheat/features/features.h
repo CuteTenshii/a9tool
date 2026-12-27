@@ -208,6 +208,16 @@ namespace underpowered {
     bool available();
 }
 
+namespace hints {
+    // Starts a race without the screen that explains its mode.
+    extern bool skip_enabled;
+
+    void install_hook(uintptr_t base);
+
+    // False when the explanations could not be hooked on this build.
+    bool available();
+}
+
 namespace claims {
     // Claims finished daily goals and challenges whenever the main menu refreshes.
     extern bool enabled;

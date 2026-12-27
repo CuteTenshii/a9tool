@@ -30,6 +30,7 @@ Proton.
 | Restart if slower than my best | Option of Free restart, off by default: once a career race or daily event takes longer than your best time there, it restarts before the finish line, up to a number of times you set. Daily events use the BEST TIME the game shows; career races use the best one raced with the tool on. You can also type in a time to beat. Pauses while an auto-farm is on. |
 | Race goals | Reports the finishing position or stats a career race or the solo reward of a daily or special event asks for. A reward for a fast time also changes your best time in that event |
 | Ignore underpowered car warning | Starts a career race without the warning about your car's rank |
+| Skip race mode explanations | Starts a race without the screen that explains its mode (Collector, Drift, Takedown and so on). Off by default, always on during an auto-farm. Confirmed in game |
 | Auto-claim | Claims finished daily goals and challenges in the main menu |
 | Credits multiplier | Claims the "multiply your credits" offer after a race, while you have some left, with the needle on the highest multiplier |
 | Auto-claim card packs | Claims the Premium Pack when it is free and the Bonus Packs you have left. Never spends tokens |
