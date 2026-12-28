@@ -240,7 +240,11 @@ NEXT there cost tokens or start an autoplay. Both hubs open their ticket popup i
 `HUB_VT_REFILL_TICKETS`. It has the fuel popup's free claim widget, but stays open after a
 claim. Events made of several races ("Activation") send
 the daily events' requests from their own hub (`ACTIVATION_HUB_VTABLE_RVA`), with their own
-car list but the daily events' START screen and ticket popup. To
+car list but the daily events' START screen and ticket popup. The
+token buttons (`farm.cpp`, `pay`) are the only thing in this tool that spends tokens. Their price
+is read first (`game/refill_popup.cpp`) and held against the user's limit and the real balance, not
+the spoofed one. Above a price set by the server the game asks "Please confirm" from inside the
+button's handler (`SPEND_POPUP_VTABLE_RVA`). To
 find a screen's NEXT button, read its key handler in vtable slot `0xa8`.
 Career fuel ("maintenance" in the game's names) is booked by the server when a race starts: telling the client that the season pass gives unlimited fuel was tested, and
 the fuel still drained. The daily limit on

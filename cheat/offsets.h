@@ -563,6 +563,7 @@ namespace offsets {
     // The fuel the car's card shows (sub_1425fea20): a red timer while refilling, else "5/6".
     constexpr uintptr_t LISTED_CAR_VT_FUEL      = 0xf8;  // void**(car, out)
     constexpr uintptr_t FUEL_VT_REFILLING       = 0x18;  // bool(fuel)
+    constexpr uintptr_t FUEL_VT_REFILL_PRICE    = 0x68;  // void(fuel, out): amount and currency
     constexpr uintptr_t FUEL_VT_CURRENT         = 0x38;  // uint16_t*(fuel, out)
     constexpr uintptr_t FUEL_VT_TOTAL           = 0x40;  // uint16_t*(fuel, out)
     // void(list + CAR_LIST_CLICKS, const int32_t* car id): a click on a car. Opens the
@@ -586,6 +587,15 @@ namespace offsets {
     // "A24_MAINTENANCE_POPUP_refill_v9". Its back key answers 3, which pays nothing.
     constexpr uintptr_t REFILL_POPUP_VTABLE_RVA = 0x64d7ac8;
     constexpr uintptr_t REFILL_CLAIM_WIDGET     = 0x3b0; // takes the CLAIM_BUTTON_* offsets
+    constexpr uintptr_t REFILL_POPUP_CAR        = 0x320;
+    // "button_tokens" in this popup and the two for tickets, and its handlers. All three open
+    // the token shop when the balance is too low. This one closes the popup with the answer 0.
+    constexpr uintptr_t REFILL_TOKENS_BUTTON    = 0x350;
+    constexpr uintptr_t REFILL_TOKENS_CLICK_RVA = 0x28ad4c0;
+    // "Please confirm", opened from inside those handlers above a price the server sets. The
+    // back key declines.
+    constexpr uintptr_t SPEND_POPUP_VTABLE_RVA    = 0x6494838;
+    constexpr uintptr_t SPEND_POPUP_YES_CLICK_RVA = 0x10bc020;
     // void**(widget, void** out): the button inside "ads_replacement_button_container".
     constexpr uintptr_t CLAIM_WIDGET_BUTTON_RVA = 0x26a2c70;
 
@@ -626,6 +636,16 @@ namespace offsets {
     // "A24_TLE_ENERGY_REFILL_POPUP_v7". Has the fuel popup's free claim widget.
     constexpr uintptr_t EVENT_TICKET_POPUP_VTABLE_RVA  = 0x6454288;
     constexpr uintptr_t EVENT_TICKET_POPUP_CLAIM       = 0x3b8;
+    // The token button refills every missing ticket at once.
+    constexpr uintptr_t EVENT_TICKET_POPUP_TOKENS      = 0x388;
+    constexpr uintptr_t EVENT_TICKET_TOKENS_CLICK_RVA  = 0x2309ea0;
+    constexpr uintptr_t TICKET_POPUP_OWNER             = 0x2c8; // daily events or vault object
+    constexpr uintptr_t EVENT_TICKET_POPUP_RULES       = 0x2d8;
+    constexpr uintptr_t TICKET_RULES_VT_CAPACITY       = 0x90;  // void(rules, optional<int>* out)
+    constexpr uintptr_t DAILY_EVENTS_VT_TICKET_SETTINGS = 0x30; // void(daily events, settings*** out)
+    constexpr uintptr_t DAILY_EVENTS_VT_TICKETS        = 0xb8;  // void(daily events, int* out)
+    constexpr uintptr_t TICKET_SETTINGS_VT_CAPACITY    = 0x20;  // void(settings, int* out)
+    constexpr uintptr_t TICKET_SETTINGS_VT_PRICE       = 0x30;  // price per ticket*(settings)
     constexpr uintptr_t EVENT_CARD_GOAL         = 0x250;
     constexpr uintptr_t EVENT_GOAL_VT_CONDITIONS = 0x20; // vector of conditions*(goal)
     constexpr uintptr_t EVENT_GOAL_VT_LIMIT     = 0x28;  // optional<int>*(goal, out), flag at +4
@@ -681,6 +701,8 @@ namespace offsets {
     // "A24_THE_VAULT_ENERGY_REFILL_POPUP_v6"
     constexpr uintptr_t VAULT_TICKET_POPUP_VTABLE_RVA = 0x6489108;
     constexpr uintptr_t VAULT_TICKET_POPUP_CLAIM      = 0x380;
+    constexpr uintptr_t VAULT_TICKET_POPUP_TOKENS     = 0x350;
+    constexpr uintptr_t VAULT_TICKET_TOKENS_CLICK_RVA = 0x2544c20;
     // These four write to an out pointer: int32_t*(stage, out).
     constexpr uintptr_t VAULT_STAGE_VT_ID         = 0x10;
     constexpr uintptr_t VAULT_STAGE_VT_COST       = 0x18;
@@ -695,6 +717,8 @@ namespace offsets {
     constexpr uintptr_t MODES_VT_VAULT            = 0x60; // void(modes, out)
     constexpr uintptr_t VAULT_VTABLE_RVA          = 0x62a8e08;
     // int32_t*(vault, out): what "Not enough Vault Tickets to start Vault race" compares.
+    constexpr uintptr_t VAULT_VT_TICKET_CAPACITY  = 0x08;  // void(vault, int* out)
+    constexpr uintptr_t VAULT_VT_TICKET_PRICE     = 0x98;  // void(vault, out): of one ticket
     constexpr uintptr_t VAULT_VT_TICKETS          = 0x70;
     // Same classes as in the career, so the CAR_LIST_* and CAR_SELECTION_* offsets hold.
     constexpr uintptr_t VAULT_CAR_LIST_VTABLE_RVA      = 0x64a2838;
@@ -733,6 +757,8 @@ namespace offsets {
     // Wallet: one per currency, held by the object from the provider's slot 0xb8. The main
     // menu reads its token counter through that object's slot 0x90, which asks for currency 1.
     constexpr uintptr_t WALLET_VTABLE_RVA      = 0x6427040;
+    constexpr uintptr_t PROVIDER_VT_WALLETS    = 0xb8;  // void**(provider, out)
+    constexpr uintptr_t WALLETS_VT_GET         = 0x80;  // void(wallets, out, const int32_t* currency)
     constexpr uintptr_t WALLET_VT_BALANCE      = 0x18;  // int32_t*(wallet, out)
     constexpr uintptr_t WALLET_GET_BALANCE_RVA = 0x684b10;
     constexpr uintptr_t WALLET_CURRENCY        = 0x38;  // int32_t: 0 credits, 1 tokens

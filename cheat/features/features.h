@@ -159,6 +159,13 @@ namespace wallet {
     // False when the wallet was not recognised on this build.
     bool available();
 
+    struct Balance {
+        int32_t real;
+        int32_t shown;   // what the game's own checks get to see
+    };
+    // Asks the wallet now. Takes the data provider. Game thread only.
+    bool read_tokens(void* provider, Balance& out);
+
     // Balances the game last read before spoofing, or -1 if it has not asked yet.
     int32_t real_credits();
     int32_t real_tokens();
@@ -381,15 +388,19 @@ namespace farm {
         Phase   phase;
         int32_t event_id;   // the stage in a special event, 0 in a daily event
         int32_t races;
+        int32_t tokens_spent;
     };
 
     // Career: moves on to the next event with flags left to win, or repeats the first one.
     extern bool next_event;
 
-    // Refills an empty tank with the popup's free CLAIM button, never with tokens.
+    // Refills an empty tank with the popup's free CLAIM button.
     extern bool claim_refills;
     // The same for the tickets of daily and special events, once too few are left for a race.
     extern bool claim_tickets;
+    // Once no free claim is left, lets the two above pay tokens, up to token_limit in one run.
+    extern bool    pay_tokens;
+    extern int32_t token_limit;
 
     // Races to finish before stopping, 0 for no limit.
     extern int32_t race_limit;

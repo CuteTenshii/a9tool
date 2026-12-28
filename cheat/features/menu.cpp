@@ -312,7 +312,7 @@ static void render_farm(bool& changed) {
     if (ImGui::Checkbox("Auto-farm career race", &career)) set_enabled(Mode::Career, career);
     ImGui::SetItemTooltip("Start a career race with the car you want: the auto-pilot drives\n"
                           "it, then the next one starts by itself. Unknown popups are left\n"
-                          "to you. Never spends tokens.");
+                          "to you. Only spends tokens if you allow it below.");
     bool daily = enabled(Mode::DailyEvent);
     if (ImGui::Checkbox("Auto-farm daily event", &daily)) set_enabled(Mode::DailyEvent, daily);
     ImGui::SetItemTooltip("Start a race in a daily event: that event is repeated until its\n"
@@ -325,7 +325,8 @@ static void render_farm(bool& changed) {
     ImGui::SetItemTooltip("Start a race in a Showroom event, or in an event made of several\n"
                           "races: that stage or race is repeated until its rewards are\n"
                           "won, or tickets or fuel run out. Turn on\n"
-                          "\"Complete all race goals\" to win them all. Never spends tokens.");
+                          "\"Complete all race goals\" to win them all. Only spends tokens\n"
+                          "if you allow it below.");
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     if (!available()) {
@@ -338,13 +339,26 @@ static void render_farm(bool& changed) {
     if (enabled(Mode::Career)) render_career_choice(changed);
     changed |= ImGui::Checkbox("Claim free fuel refills", &claim_refills);
     ImGui::SetItemTooltip("Refills an empty tank with the free \"Claim\" button while the game\n"
-                          "still offers one, then races on with the same car.\n"
-                          "Never pays tokens for fuel.");
+                          "still offers one, then races on with the same car.");
     if (!enabled(Mode::Career)) {
         changed |= ImGui::Checkbox("Claim free ticket refills", &claim_tickets);
         ImGui::SetItemTooltip("Refills tickets with the free \"Claim\" button once too few are left\n"
-                              "for a race, while the game still offers one.\n"
-                              "Never pays tokens for tickets.");
+                              "for a race, while the game still offers one.");
+    }
+    if (claim_refills || (claim_tickets && !enabled(Mode::Career))) {
+        ImGui::Indent();
+        changed |= ImGui::Checkbox("Then pay with tokens", &pay_tokens);
+        ImGui::SetItemTooltip("Spends your real tokens once no free claim is left. Fuel: only when\n"
+                              "no other car has any. Tickets: always a full refill, so you pay\n"
+                              "for every missing ticket.");
+        ImGui::BeginDisabled(!pay_tokens);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
+        ImGui::InputInt("Tokens to spend at most", &token_limit, 10, 100);
+        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+        if (token_limit < 0) token_limit = 0;
+        ImGui::SetItemTooltip("Per farm run. The farm stops before a refill that would go over it.");
+        ImGui::EndDisabled();
+        ImGui::Unindent();
     }
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
     ImGui::InputInt("Races (0 = no limit)", &race_limit);
@@ -359,6 +373,7 @@ static void render_farm(bool& changed) {
         ImGui::TextDisabled("Event %d, races finished: %d", now.event_id, now.races);
     else
         ImGui::TextDisabled("Races finished: %d", now.races);
+    if (now.tokens_spent > 0) ImGui::TextDisabled("Tokens spent: %d", now.tokens_spent);
     ImGui::Unindent();
 }
 

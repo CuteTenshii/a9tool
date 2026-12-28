@@ -40,6 +40,7 @@ add_library(cheat SHARED
     game/daily_event.cpp
     game/solo_rewards.cpp
     game/special_event.cpp
+    game/refill_popup.cpp
     features/menu.cpp
     features/notify.cpp
     features/config.cpp

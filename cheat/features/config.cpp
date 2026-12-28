@@ -62,6 +62,8 @@ const Entry kEntries[] = {
     { "farm_next_event",      Kind::Bool,  &features::farm::next_event       },
     { "farm_claim_refills",   Kind::Bool,  &features::farm::claim_refills    },
     { "farm_claim_tickets",   Kind::Bool,  &features::farm::claim_tickets    },
+    { "farm_pay_tokens",      Kind::Bool,  &features::farm::pay_tokens       },
+    { "farm_token_limit",     Kind::Int,   &features::farm::token_limit      },
     { "farm_race_limit",      Kind::Int,   &features::farm::race_limit       },
     { "esp_enabled",          Kind::Bool,  &features::esp::enabled           },
     { "esp_world_enabled",    Kind::Bool,  &features::esp::world_enabled     },
@@ -133,6 +135,7 @@ void features::config::load() {
     if (features::speedhack::multiplier > features::speedhack::MAX_MULTIPLIER)
         features::speedhack::multiplier = features::speedhack::MAX_MULTIPLIER;
     if (features::farm::race_limit < 0) features::farm::race_limit = 0;
+    if (features::farm::token_limit < 0) features::farm::token_limit = 0;
     features::best_time::max_restarts =
         std::clamp(features::best_time::max_restarts, features::best_time::MIN_RESTARTS,
                    features::best_time::MAX_RESTARTS);

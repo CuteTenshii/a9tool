@@ -3,6 +3,7 @@
 #include "notify.h"
 #include "../game/daily_event.h"
 #include "../game/race.h"
+#include "../game/refill_popup.h"
 #include "../game/special_event.h"
 #include "../offsets.h"
 #include "../utils/caller.h"
@@ -17,6 +18,8 @@
 bool    features::farm::next_event = true;
 bool    features::farm::claim_refills = false;
 bool    features::farm::claim_tickets = false;
+bool    features::farm::pay_tokens = false;
+int32_t features::farm::token_limit = 100;
 int32_t features::farm::race_limit = 0;
 
 namespace {
@@ -48,6 +51,12 @@ struct TicketClaim {
     bool      pressed;
     uint32_t  owned_before;
     ULONGLONG since;
+    int32_t   paid;    // tokens, 0 for a free claim
+};
+
+struct TokenButton {
+    uintptr_t offset;
+    Click_t   click;
 };
 
 constexpr ULONGLONG kTickMs           = 500;
@@ -73,6 +82,10 @@ SelectEvent_t   s_select_event   = nullptr;
 ClickCar_t      s_click_car      = nullptr;
 Click_t         s_click_skip     = nullptr;
 Click_t         s_click_claim    = nullptr;
+Click_t         s_click_pay_fuel = nullptr;
+Click_t         s_click_pay_event_tickets = nullptr;
+Click_t         s_click_pay_vault_tickets = nullptr;
+Click_t         s_click_spend_yes = nullptr;
 WidgetButton_t  s_widget_button  = nullptr;
 uintptr_t       s_base           = 0;
 bool            s_hooked         = false;
@@ -87,6 +100,9 @@ std::vector<int32_t> s_refused_cars;   // by the current event only
 int32_t              s_refill_car    = 0;   // its refill popup was opened since the last START
 ULONGLONG            s_refill_since  = 0;
 bool                 s_refill_claimed = false;
+int32_t              s_pay_car       = 0;   // its fuel may be paid for
+int32_t              s_refill_paid   = 0;   // tokens
+bool                 s_paying        = false;   // inside the handler of a token button
 TicketClaim          s_ticket_claim{};
 int32_t              s_wins_before    = -1;   // of the special event, when its last race started
 
@@ -99,6 +115,7 @@ std::atomic<ULONGLONG> s_phase_since{0};
 std::atomic<int32_t>   s_event_id{0};
 std::atomic<int32_t>   s_car_id{0};
 std::atomic<int32_t>   s_races{0};
+std::atomic<int32_t>   s_tokens_spent{0};
 std::atomic<DWORD>     s_game_thread{0};
 
 uintptr_t address(const void* object) { return reinterpret_cast<uintptr_t>(object); }
@@ -368,18 +385,75 @@ bool claim_ready(const Screen& popup, void* widget, uint8_t kind) {
            free_refill_left(popup, kind);
 }
 
+enum class Payment { NotReady, Refused, Sent };
+
+// Stops the farm when the price is unknown, over the limit or more than you have.
+Payment pay(const Screen& popup, const TokenButton& button, const char* what, int32_t& paid) {
+    if (!button_shown(popup.object, button.offset)) return Payment::NotReady;
+
+    char reason[112];
+    game::refill_popup::Price price{};
+    features::wallet::Balance balance{};
+    const uintptr_t context = mem::read<uintptr_t>(address(popup.object) + offsets::SCREEN_CONTEXT);
+    if (!game::refill_popup::price(popup.object, price) ||
+        price.currency != offsets::CURRENCY_TOKENS ||
+        !features::wallet::read_tokens(mem::read<void*>(context + offsets::CONTEXT_PROVIDER),
+                                       balance)) {
+        snprintf(reason, sizeof(reason), "The price of %s could not be read", what);
+        stop(reason);
+        return Payment::Refused;
+    }
+    const int32_t left = features::farm::token_limit - s_tokens_spent;
+    logger::write("[farm] %s costs %d token(s), %d left of the limit, balance %d (shown as %d)\n",
+                  what, price.amount, left, balance.real, balance.shown);
+    if (price.amount > left) {
+        snprintf(reason, sizeof(reason), "%s costs %d tokens, your limit has %d left", what,
+                 price.amount, std::max(left, 0));
+        stop(reason);
+        return Payment::Refused;
+    }
+    if (price.amount > balance.real) {
+        snprintf(reason, sizeof(reason), "%s costs %d tokens, you have %d", what, price.amount,
+                 balance.real);
+        stop(reason);
+        return Payment::Refused;
+    }
+    // The game checks the spoofed balance, and would open its token shop.
+    if (price.amount > balance.shown) {
+        stop("The token spoof shows less than the refill costs");
+        return Payment::Refused;
+    }
+
+    // Counted even if the server refuses, so the limit always holds.
+    paid = price.amount;
+    s_tokens_spent += price.amount;
+    s_paying = true;
+    button.click(popup.object);   // returns once the server has answered or the popup has closed
+    s_paying = false;
+    return Payment::Sent;
+}
+
+void notify_paid(const char* title, int32_t tokens) {
+    char detail[32];
+    snprintf(detail, sizeof(detail), "Paid %d tokens", tokens);
+    features::notify::push(features::notify::Kind::Info, title, detail);
+}
+
 struct TicketPopup {
-    uintptr_t vtable;
-    uintptr_t claim_widget;
-    uint8_t   allowance;
+    uintptr_t   vtable;
+    uintptr_t   claim_widget;
+    uint8_t     allowance;
+    TokenButton tokens;
 };
 
 TicketPopup ticket_popup() {
     if (s_place != Place::SpecialEvent)
         return { offsets::EVENT_TICKET_POPUP_VTABLE_RVA, offsets::EVENT_TICKET_POPUP_CLAIM,
-                 offsets::ALLOWANCE_DAILY_EVENT_TICKETS };
+                 offsets::ALLOWANCE_DAILY_EVENT_TICKETS,
+                 { offsets::EVENT_TICKET_POPUP_TOKENS, s_click_pay_event_tickets } };
     return { offsets::VAULT_TICKET_POPUP_VTABLE_RVA, offsets::VAULT_TICKET_POPUP_CLAIM,
-             offsets::ALLOWANCE_SPECIAL_EVENT_TICKETS };
+             offsets::ALLOWANCE_SPECIAL_EVENT_TICKETS,
+             { offsets::VAULT_TICKET_POPUP_TOKENS, s_click_pay_vault_tickets } };
 }
 
 bool read_tickets(const void* hub, game::solo_rewards::Tickets& out) {
@@ -389,7 +463,7 @@ bool read_tickets(const void* hub, game::solo_rewards::Tickets& out) {
 
 void open_ticket_popup(const Screen& hub, uint32_t owned) {
     logger::write("[farm] opening the ticket popup\n");
-    s_ticket_claim = { true, false, owned, GetTickCount64() };
+    s_ticket_claim = { true, false, owned, GetTickCount64(), 0 };
     enter(Phase::Results);
     mem::vcall<void>(hub.object, offsets::HUB_VT_REFILL_TICKETS);   // returns once it has closed
 }
@@ -406,6 +480,20 @@ void claim_tickets(const Screen& popup) {
         s_click_claim(widget);
         return;
     }
+    if (!s_ticket_claim.pressed && features::farm::pay_tokens &&
+        !free_refill_left(popup, kind.allowance)) {
+        const Payment payment =
+            pay(popup, kind.tokens, "A full ticket refill", s_ticket_claim.paid);
+        if (payment == Payment::Refused) {
+            mem::vcall<void>(popup.object, offsets::SCREEN_VT_KEY);
+            return;
+        }
+        if (payment == Payment::Sent) {
+            s_ticket_claim.pressed = true;
+            s_ticket_claim.since   = GetTickCount64();
+            return;
+        }
+    }
     game::solo_rewards::Tickets tickets{};
     const bool arrived = read_tickets(s_place == Place::SpecialEvent
                                           ? features::farm::special_event_hub()
@@ -414,7 +502,9 @@ void claim_tickets(const Screen& popup) {
     if (!arrived && GetTickCount64() - s_ticket_claim.since < kRefillWaitMs) return;
     logger::write("[farm] closing the ticket popup: claim pressed=%d, %u ticket(s), %u before\n",
                   s_ticket_claim.pressed, tickets.owned, s_ticket_claim.owned_before);
-    if (arrived && s_ticket_claim.pressed)
+    if (arrived && s_ticket_claim.paid)
+        notify_paid("Tickets refilled", s_ticket_claim.paid);
+    else if (arrived && s_ticket_claim.pressed)
         features::notify::push(features::notify::Kind::Info, "Free tickets claimed", nullptr);
     enter(Phase::Results);
     mem::vcall<void>(popup.object, offsets::SCREEN_VT_KEY);
@@ -425,7 +515,7 @@ bool short_of_tickets(const Screen& hub) {
     return read_tickets(hub.object, tickets) && tickets.owned < tickets.cost;
 }
 
-// When there are too few tickets, this claims free ones or stops the farm.
+// When there are too few tickets, this gets more or stops the farm.
 bool can_pay(const Screen& hub) {
     game::solo_rewards::Tickets tickets{};
     if (!read_tickets(hub.object, tickets)) {
@@ -439,7 +529,7 @@ bool can_pay(const Screen& hub) {
     }
     const bool in_vain = s_ticket_claim.asked && tickets.owned <= s_ticket_claim.owned_before;
     if (features::farm::claim_tickets && !in_vain &&
-        free_refill_left(hub, ticket_popup().allowance))
+        (features::farm::pay_tokens || free_refill_left(hub, ticket_popup().allowance)))
         open_ticket_popup(hub, tickets.owned);
     else
         stop("Not enough tickets for another race");
@@ -584,8 +674,10 @@ bool out_of_fuel(void* car) {
 
 bool may_switch_cars() { return s_mode != Mode::Career || features::farm::next_event; }
 
+enum class Tank { Fuelled, NotTriedYet, Any };
+
 // The car the run was started with, then the strongest one. 0 when none is left.
-int32_t choose_car(const Screen& list, bool skip_empty) {
+int32_t choose_car(const Screen& list, Tank tank) {
     int32_t best = 0, best_rank = -1;
     const uintptr_t end = mem::read<uintptr_t>(address(list.object) + offsets::CAR_LIST_CARS_END);
     for (uintptr_t entry = mem::read<uintptr_t>(address(list.object) + offsets::CAR_LIST_CARS_BEGIN);
@@ -593,9 +685,10 @@ int32_t choose_car(const Screen& list, bool skip_empty) {
         void* car = mem::read<void*>(entry);
         if (!mem::vcall<bool>(car, offsets::LISTED_CAR_VT_OWNED)) continue;
         const int32_t id = id_of_car(car);
-        if (contains(s_empty_cars, id) || contains(s_refused_cars, id)) continue;
+        if (contains(s_refused_cars, id)) continue;
+        if (tank != Tank::Any && contains(s_empty_cars, id)) continue;
         if (id != s_car_id && !may_switch_cars()) continue;
-        if (skip_empty && out_of_fuel(car)) continue;
+        if (tank == Tank::Fuelled && out_of_fuel(car)) continue;
         if (id == s_car_id) return id;
         const int32_t rank = rank_of_car(car);
         if (rank > best_rank) {
@@ -610,7 +703,10 @@ void pick_car(const Screen& list) {
     // An empty car is only worth opening for its refill popup.
     const bool    can_refill = features::farm::claim_refills &&
                                free_refill_left(list, offsets::ALLOWANCE_FUEL_REFILL);
-    const int32_t car_id     = choose_car(list, !can_refill);
+    int32_t       car_id     = choose_car(list, can_refill ? Tank::NotTriedYet : Tank::Fuelled);
+    s_pay_car = 0;
+    if (!car_id && features::farm::claim_refills && features::farm::pay_tokens)
+        s_pay_car = car_id = choose_car(list, Tank::Any);
     if (!car_id && s_mode != Mode::Career) {
         stop("No car this event allows has fuel left");
         return;
@@ -646,7 +742,7 @@ bool may_refill(const Screen& cars) {
         logger::write("[farm] this car uses a refill popup the farm does not know\n");
         return false;
     }
-    return free_refill_left(cars, offsets::ALLOWANCE_FUEL_REFILL);
+    return s_pay_car == s_picked_car || free_refill_left(cars, offsets::ALLOWANCE_FUEL_REFILL);
 }
 
 void open_refill(const Screen& cars) {
@@ -654,6 +750,7 @@ void open_refill(const Screen& cars) {
     s_refill_car     = s_picked_car;
     s_refill_since   = GetTickCount64();
     s_refill_claimed = false;
+    s_refill_paid    = 0;
     enter(Phase::CarSelection);
     s_click_skip(cars.object);   // returns once the popup has closed
 }
@@ -670,6 +767,14 @@ void claim_refill(const Screen& popup) {
         s_refill_since   = GetTickCount64();
         s_click_claim(widget);
         return;
+    }
+    if (!s_refill_claimed && !s_refill_paid && s_pay_car == s_picked_car &&
+        features::farm::pay_tokens && !free_refill_left(popup, offsets::ALLOWANCE_FUEL_REFILL)) {
+        const TokenButton button{ offsets::REFILL_TOKENS_BUTTON, s_click_pay_fuel };
+        const Payment     payment = pay(popup, button, "A fuel refill", s_refill_paid);
+        if (payment == Payment::Refused) mem::vcall<void>(popup.object, offsets::SCREEN_VT_KEY);
+        // The popup is gone, unless you declined.
+        if (payment != Payment::NotReady) return;
     }
     if (GetTickCount64() - s_refill_since < kRefillWaitMs) return;
     logger::write("[farm] the tank was not refilled (claim pressed=%d), closing the popup\n",
@@ -699,6 +804,9 @@ void start_race(const Screen& cars) {
     }
     if (button_shown(cars.object, offsets::CAR_SELECTION_SKIP)) {
         if (may_refill(cars)) open_refill(cars);
+        else if (s_pay_car == car_id)
+            stop(s_refill_paid ? "The fuel you paid for did not arrive"
+                               : "The fuel refill could not be paid for");
         else leave_car(cars, s_empty_cars, "is out of fuel");
         return;
     }
@@ -711,8 +819,12 @@ void start_race(const Screen& cars) {
         logger::write("[farm] car %d has fuel again\n", car_id);
         features::notify::push(features::notify::Kind::Info, "Fuel refill claimed", nullptr);
     }
+    if (s_refill_paid && s_refill_car == car_id) notify_paid("Fuel refilled", s_refill_paid);
+    std::erase(s_empty_cars, car_id);
     s_refill_car     = 0;
     s_refill_claimed = false;
+    s_refill_paid    = 0;
+    s_pay_car        = 0;
     logger::write("[farm] pressing START with car %d\n", car_id);
     enter(Phase::Starting);
     s_click_start(cars.object);
@@ -782,6 +894,14 @@ void tick() {
     const auto front = std::find_if(s_screens.rbegin(), s_screens.rend(), is_clickable);
     if (front == s_screens.rend() || now - front->shown_at < kSettleMs) return;
     const Screen top = *front;
+
+    // The game asks again above a certain price, from inside the token button's handler.
+    if (s_paying) {
+        if (top.vtable - s_base != offsets::SPEND_POPUP_VTABLE_RVA) return;
+        logger::write("[farm] confirming the purchase\n");
+        s_click_spend_yes(top.object);
+        return;
+    }
 
     const Place place  = s_place;
     const bool  career = place == Place::Career;
@@ -863,6 +983,7 @@ void features::farm::install_hook(uintptr_t base) {
     s_base = base;
     game::daily_event::init(base);
     game::special_event::init(base);
+    game::refill_popup::init(base);
     for (const uintptr_t rva : { offsets::SCREEN_CLICKABLE_RVA, offsets::MAP_PLAY_CLICK_RVA,
                                  offsets::MAP_SELECT_RVA, offsets::CAR_LIST_CLICK_RVA,
                                  offsets::REPLAY_ANYWAY_CLICK_RVA,
@@ -873,6 +994,10 @@ void features::farm::install_hook(uintptr_t base) {
                                  offsets::CAR_SELECTION_SKIP_CLICK_RVA,
                                  offsets::CLAIM_BUTTON_CLICK_RVA,
                                  offsets::CLAIM_WIDGET_BUTTON_RVA,
+                                 offsets::REFILL_TOKENS_CLICK_RVA,
+                                 offsets::EVENT_TICKET_TOKENS_CLICK_RVA,
+                                 offsets::VAULT_TICKET_TOKENS_CLICK_RVA,
+                                 offsets::SPEND_POPUP_YES_CLICK_RVA,
                                  offsets::LOOP_DEPTH_OPEN_RVA })
         if (!mem::is_executable_address(base, base + rva)) {
             logger::write("[farm] no usable screen functions on this build\n");
@@ -889,6 +1014,12 @@ void features::farm::install_hook(uintptr_t base) {
     s_click_car    = reinterpret_cast<ClickCar_t>(base + offsets::CAR_LIST_CLICK_RVA);
     s_click_skip   = reinterpret_cast<Click_t>(base + offsets::CAR_SELECTION_SKIP_CLICK_RVA);
     s_click_claim  = reinterpret_cast<Click_t>(base + offsets::CLAIM_BUTTON_CLICK_RVA);
+    s_click_pay_fuel = reinterpret_cast<Click_t>(base + offsets::REFILL_TOKENS_CLICK_RVA);
+    s_click_pay_event_tickets =
+        reinterpret_cast<Click_t>(base + offsets::EVENT_TICKET_TOKENS_CLICK_RVA);
+    s_click_pay_vault_tickets =
+        reinterpret_cast<Click_t>(base + offsets::VAULT_TICKET_TOKENS_CLICK_RVA);
+    s_click_spend_yes = reinterpret_cast<Click_t>(base + offsets::SPEND_POPUP_YES_CLICK_RVA);
     s_widget_button = reinterpret_cast<WidgetButton_t>(base + offsets::CLAIM_WIDGET_BUTTON_RVA);
     s_open_depth   = reinterpret_cast<LoopDepth_t>(base + offsets::LOOP_DEPTH_OPEN_RVA);
 
@@ -918,6 +1049,7 @@ void features::farm::set_enabled(Mode mode, bool on) {
     if (!on) return;
     s_mode      = mode;
     s_races     = 0;
+    s_tokens_spent = 0;
     s_fresh_run = true;
     enter(Phase::WaitingForRace);
     s_enabled = true;
@@ -962,7 +1094,7 @@ void features::farm::log_screens(uintptr_t slot) {
 }
 
 features::farm::Status features::farm::status() {
-    return { s_phase.load(), s_event_id.load(), s_races.load() };
+    return { s_phase.load(), s_event_id.load(), s_races.load(), s_tokens_spent.load() };
 }
 
 bool features::farm::driving() { return s_enabled && s_phase == Phase::Racing; }
@@ -981,6 +1113,8 @@ void features::farm::race_started(Mode mode, int32_t event_id, int32_t car_id) {
         s_refused_cars.clear();
         s_refill_car     = 0;
         s_refill_claimed = false;
+        s_refill_paid    = 0;
+        s_pay_car        = 0;
         s_ticket_claim   = {};
         s_wins_before    = -1;
     }
