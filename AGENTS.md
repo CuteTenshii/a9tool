@@ -280,6 +280,11 @@ Never drop a request to the server: they are numbered, and the one after a gap l
 stuck on "being synchronized with the server". `features/analytics.cpp` therefore sends the
 activity reports without their events.
 
+The device ID ("HDIDFV") is a random UUID in the game's encrypted store, which is one entry in
+Windows' Credential Manager (`Gameloft_LSS_<exe name>`) and also holds other keys, so
+`features/device_id.cpp` removes only that key. `HDIDFV.bin` is a fallback the game reads when the
+key is missing. The `deviceId` in `Documents/Gameloft/.../device_launch_info` is a different number.
+
 The credits and token spoof replaces one entry in the wallet's vtable (`WALLET_VTABLE_RVA`)
 instead of hooking the getter: the linker merged that getter with identical ones of unrelated
 classes. Such an entry must be put back on unload, `MH_DisableHook` does not know about it.

@@ -822,6 +822,22 @@ namespace offsets {
     // upgrades: never call those.
     constexpr uintptr_t STAR_UP_RVA            = 0x1f50100;
 
+    // ---- Device ID ----
+    // The app object, and the way from it to the encrypted store kept in Windows' Credential
+    // Manager (sub_14509ecd0 builds the last two).
+    constexpr uintptr_t APP_RVA                 = 0x6da1250;
+    constexpr uintptr_t APP_VTABLE_RVA          = 0x62398f8;
+    constexpr uintptr_t APP_ONLINE              = 0x600;
+    constexpr uintptr_t ONLINE_VTABLE_RVA       = 0x63bd018;
+    constexpr uintptr_t ONLINE_PLATFORM         = 0x28;
+    constexpr uintptr_t PLATFORM_VTABLE_RVA     = 0x666e668;
+    constexpr uintptr_t PLATFORM_STORE          = 0x38;
+    constexpr uintptr_t SECURE_STORE_VTABLE_RVA = 0x666edb8;
+    // result*(store, result*, const std::string* key): deletes one key and saves the rest.
+    constexpr uintptr_t SECURE_STORE_REMOVE_RVA = 0x50af320;
+    // std::string "OLU_HDIDFV". Without that key sub_1450a2230 makes a random UUID and saves it.
+    constexpr uintptr_t DEVICE_ID_KEY_RVA       = 0x6e0cc50;
+
     // ---- Analytics ----
     // result*(connection, result*, events*): sends "SendClientTrackingEvents". The events are a
     // vector of object pointers.

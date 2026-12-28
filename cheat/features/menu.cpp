@@ -59,6 +59,28 @@ static void render_balance_spoof(const char* label, const char* amount_label,
     if (real >= 0) ImGui::TextDisabled("Real %s: %d", amount_label, real);
 }
 
+static void render_device_id() {
+    static bool s_confirming = false;
+    ImGui::BeginDisabled(!features::device_id::available());
+    if (!s_confirming) {
+        s_confirming = ImGui::Button("Reset device ID");
+        ImGui::SetItemTooltip("Deletes the random ID that tells the game's server which device\n"
+                              "this is. The game makes a new one when you restart it.");
+    } else {
+        ImGui::TextUnformatted("Delete the device ID? The old one cannot be restored, and you\n"
+                               "may have to log in again.");
+        if (ImGui::Button("Delete it")) {
+            features::device_id::reset();
+            s_confirming = false;
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Keep it")) s_confirming = false;
+    }
+    ImGui::EndDisabled();
+    if (!features::device_id::available())
+        ImGui::TextDisabled("Device ID: not available on this game build");
+}
+
 static void render_general_tab(bool& changed) {
     ImGui::BeginDisabled(!features::garage::available());
     changed |= ImGui::Checkbox("Spoof garage level", &features::garage::enabled);
@@ -116,6 +138,7 @@ static void render_general_tab(bool& changed) {
     ImGui::EndDisabled();
     if (!features::analytics::available())
         ImGui::TextDisabled("Block analytics: not available on this game build");
+    render_device_id();
 }
 
 static void render_visuals_tab(bool& changed) {

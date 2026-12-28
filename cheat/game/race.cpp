@@ -280,6 +280,7 @@ void game::install_hooks() {
     features::underpowered::install_hook(s_base);
     features::hints::install_hook(s_base);
     features::analytics::install_hook(s_base);
+    features::device_id::init(s_base);
     features::packs::init(s_base);
     features::season::init(s_base);
     features::map_rewards::init(s_base);

@@ -29,6 +29,7 @@ add_library(cheat SHARED
     features/underpowered.cpp
     features/hints.cpp
     features/analytics.cpp
+    features/device_id.cpp
     features/claim_request.cpp
     features/claims.cpp
     features/packs.cpp
