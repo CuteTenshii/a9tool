@@ -47,6 +47,7 @@ Proton.
 | Auto-star up cars | Gives your cars their next star when the main menu opens and they have enough blueprints, like the STAR UP button, one car at a time. Uses up the blueprints and cannot be undone. Never unlocks new cars or buys upgrades. |
 | Skip Triumph reward screen | Shows a short message instead of the "Triumph reward unlocked" screen, whose CLAIM button only closes it. Not confirmed in game yet |
 | Always show names on cars | Keeps the names above all other cars on during a race. The game only shows them on cars up to 3 places ahead of you and within 60 m, and fades them out with the distance |
+| Show distance on cars | Adds how far each car is from yours, in metres, below the player's name above it |
 | Show ping in race results | Adds each player's ping in milliseconds next to the name in the results of a multiplayer race. The game only shows a colored icon for it |
 | Show real platform icons | Shows which platform each player is on (Android, Xbox, PlayStation and so on) instead of just mobile, PC or console. Icons this version of the game does not have stay generic |
 | Block analytics | On by default: empties the reports about what you do that the game sends to its server (`SendClientTrackingEvents`). An empty report still goes out, because the game hangs when one is missing |

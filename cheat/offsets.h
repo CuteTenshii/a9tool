@@ -336,6 +336,13 @@ namespace offsets {
     constexpr uintptr_t SET_TAG_VISIBLE_RVA  = 0x29768b0; // void(tag view, bool)
     // void(tag widget, const float*): 1 is opaque. The game fades the tag out with the distance.
     constexpr uintptr_t SET_TAG_OPACITY_RVA  = 0x21d0ae0;
+    constexpr uintptr_t TAGGED_CAR_VT_POSITION = 0xb8; // Vec3*(car, Vec3* out)
+    constexpr uintptr_t TAG_VIEW_VT_VISIBLE  = 0x20;  // bool(tag view)
+    constexpr uintptr_t TAG_WIDGET           = 0x148;
+    // The widgets with a player's name: multiplayer, and its takedown variant.
+    constexpr uintptr_t NAME_TAG_VTABLE_RVAS[] = {0x64340f8, 0x6436fa8};
+    constexpr uintptr_t NAME_TAG_PLAYER      = 0x228;
+    constexpr uintptr_t NAME_TAG_USER_INFO   = 0x258; // see USER_INFO_NAME_LABEL
 
     // ---- Platform icons ----
     // int64_t(screen**, int platform, icon, int style, bool, bool): shows the exact platform only

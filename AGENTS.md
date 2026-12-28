@@ -291,7 +291,8 @@ only means "online".
 
 The names above cars are the "flying HUD" in the game's names. `UPDATE_TAGS_RVA` decides every frame
 which ones show, by the position in the race and the distance; the opacity is set separately, when a
-tag is drawn. `features/car_names.cpp` overrides both.
+tag is drawn. `features/car_names.cpp` overrides both. The name is written by the same "user info"
+class as in the multiplayer results, so its label takes any text (`game::text::set_label`).
 
 The game knows every player's exact platform and shows a generic icon unless it matches your own
 (`SHOW_PLATFORM_ICON_RVA`). `features/platform_icon.cpp` loads the exact icon in place of the generic

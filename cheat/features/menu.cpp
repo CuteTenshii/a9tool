@@ -165,6 +165,10 @@ static void render_visuals_tab(bool& changed) {
     ImGui::EndDisabled();
     if (!features::car_names::available())
         ImGui::TextDisabled("Names on cars: not available on this game build");
+    ImGui::BeginDisabled(!features::car_names::distance_available());
+    changed |= ImGui::Checkbox("Show distance on cars", &features::car_names::distance_enabled);
+    ImGui::SetItemTooltip("Adds how far a car is from yours below the player's name.");
+    ImGui::EndDisabled();
     ImGui::BeginDisabled(!features::result_ping::available());
     changed |= ImGui::Checkbox("Show ping in race results", &features::result_ping::enabled);
     ImGui::SetItemTooltip("Adds each player's ping next to the name after a multiplayer race.");

@@ -298,11 +298,15 @@ namespace result_ping {
 namespace car_names {
     // Shows the names above all cars, not just above those close ahead.
     extern bool always_enabled;
+    // Adds the distance to the player's car below each name.
+    extern bool distance_enabled;
 
     void install_hook(uintptr_t base);
 
     // False when the names could not be hooked on this build.
     bool available();
+    // False when their text cannot be changed on this build.
+    bool distance_available();
 }
 
 namespace platform_icon {
