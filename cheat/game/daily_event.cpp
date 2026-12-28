@@ -1,6 +1,8 @@
 #include "daily_event.h"
 #include "../offsets.h"
 #include "../utils/memory.h"
+#include <algorithm>
+#include <iterator>
 
 namespace {
 
@@ -43,6 +45,13 @@ bool read_objects(uintptr_t vector, uintptr_t vtable_rva, std::vector<void*>& ou
     return true;
 }
 
+template <size_t N>
+bool is_any_of(const void* screen, const uintptr_t (&vtable_rvas)[N]) {
+    return s_base && std::any_of(std::begin(vtable_rvas), std::end(vtable_rvas), [&](uintptr_t rva) {
+        return mem::has_vtable(screen, s_base + rva);
+    });
+}
+
 // Null when it could not be read.
 void* event_of(const void* hub) {
     const bool activation = game::daily_event::is_activation_hub(hub);
@@ -64,14 +73,11 @@ bool game::daily_event::is_hub(const void* screen) {
 }
 
 bool game::daily_event::is_activation_hub(const void* screen) {
-    return s_base && mem::has_vtable(screen, s_base + offsets::ACTIVATION_HUB_VTABLE_RVA);
+    return is_any_of(screen, offsets::ACTIVATION_HUB_VTABLE_RVAS);
 }
 
 bool game::daily_event::is_activation_page(const void* screen) {
-    if (is_activation_hub(screen)) return true;
-    for (const uintptr_t vtable : offsets::ACTIVATION_STAGES_VTABLE_RVAS)
-        if (s_base && mem::has_vtable(screen, s_base + vtable)) return true;
-    return false;
+    return is_activation_hub(screen) || is_any_of(screen, offsets::ACTIVATION_STAGES_VTABLE_RVAS);
 }
 
 std::vector<void*> game::daily_event::goals(const void* hub) {

@@ -615,16 +615,18 @@ namespace offsets {
     constexpr uintptr_t EVENT_HUB_EVENT         = 0x2c0;
     constexpr uintptr_t EVENT_HUB_CARDS         = 0x478; // vector of solo reward cards
     // "A24_ACTIVATION_HUB_SCREEN_SOLO": one race of an event made of several, with the same cards.
-    constexpr uintptr_t ACTIVATION_HUB_VTABLE_RVA = 0x63766a0;
+    // Its base class "A24_SPECIAL_EVENT_HUB_SCREEN_SOLO" is used on its own by other such events.
+    constexpr uintptr_t ACTIVATION_HUB_VTABLE_RVAS[] = { 0x63766a0, 0x62f8a30 };
     constexpr uintptr_t ACTIVATION_HUB_EVENT      = 0x428;
     constexpr uintptr_t ACTIVATION_HUB_CARDS      = 0x4a0;
-    // "A24_ACTIVATION_HUB_SCREEN": the page with the stages, in two variants.
-    constexpr uintptr_t ACTIVATION_STAGES_VTABLE_RVAS[] = { 0x632a908, 0x632ad40 };
+    // The pages with the stages: "A24_ACTIVATION_HUB_SCREEN" in two variants, and
+    // "A24_SPECIAL_EVENT_HUB_SCREEN".
+    constexpr uintptr_t ACTIVATION_STAGES_VTABLE_RVAS[] = { 0x632a908, 0x632ad40, 0x62f7b40 };
     // "next_button" of the solo and the club panel. They share one handler.
     constexpr uintptr_t ACTIVATION_HUB_NEXT_BUTTONS[] = { 0x480, 0x4d8 };
     // void(hub): that handler. Opens the car list and waits for it.
     constexpr uintptr_t ACTIVATION_HUB_NEXT_CLICK_RVA = 0xcfc320;
-    // The START screen after it is the daily events' own.
+    // Of the first hub; the second opens the daily events' list. START is the daily events' own.
     constexpr uintptr_t ACTIVATION_CAR_LIST_VTABLE_RVA = 0x6375588;
     // "next_button" of the three panels. They share one handler.
     constexpr uintptr_t EVENT_HUB_RACE_BUTTONS[] = { 0x418, 0x520, 0x5d0 };

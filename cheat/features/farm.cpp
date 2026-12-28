@@ -94,6 +94,8 @@ bool            s_hooked         = false;
 std::vector<Screen>  s_screens;
 ULONGLONG            s_next_tick  = 0;
 int32_t              s_picked_car = 0;
+// The game opened the car without a list, so there is no other one to go back to.
+bool                 s_only_car   = false;
 std::vector<int32_t> s_played_events;
 std::vector<int32_t> s_empty_cars;
 std::vector<int32_t> s_refused_cars;   // by the current event only
@@ -724,11 +726,18 @@ void pick_car(const Screen& list) {
     }
     logger::write("[farm] picking car %d\n", car_id);
     s_picked_car = car_id;
+    s_only_car   = false;
     enter(Phase::CarSelection);
     s_click_car(static_cast<uint8_t*>(list.object) + offsets::CAR_LIST_CLICKS, &car_id);
 }
 
 void leave_car(const Screen& cars, std::vector<int32_t>& excluded, const char* why) {
+    if (s_only_car && s_mode != Mode::Career) {
+        char reason[64];
+        snprintf(reason, sizeof(reason), "The only car for this race %s", why);
+        stop(reason);
+        return;
+    }
     logger::write("[farm] car %d %s, going back to the list\n", s_picked_car, why);
     excluded.push_back(s_picked_car);
     enter(Phase::CarSelection);
@@ -796,6 +805,7 @@ void start_race(const Screen& cars) {
             return;
         }
         s_picked_car = car_id;
+        s_only_car   = true;
     }
     if (car_id != s_picked_car) {
         logger::write("[farm] car %d is selected, expected %d\n", car_id, s_picked_car);
@@ -803,6 +813,9 @@ void start_race(const Screen& cars) {
         return;
     }
     if (button_shown(cars.object, offsets::CAR_SELECTION_SKIP)) {
+        if (s_only_car && s_refill_car != car_id && features::farm::claim_refills &&
+            features::farm::pay_tokens && !free_refill_left(cars, offsets::ALLOWANCE_FUEL_REFILL))
+            s_pay_car = car_id;
         if (may_refill(cars)) open_refill(cars);
         else if (s_pay_car == car_id)
             stop(s_refill_paid ? "The fuel you paid for did not arrive"
@@ -923,7 +936,8 @@ void tick() {
             skip_event();
         else if (career && kind == offsets::REPLAY_POPUP_VTABLE_RVA)
             play_anyway(top);
-        else if (kind == screens.car_list)
+        else if (kind == screens.car_list ||
+                 (place == Place::Activation && kind == offsets::EVENT_CAR_LIST_VTABLE_RVA))
             pick_car(top);
         else if (kind == screens.car_selection)
             start_race(top);

@@ -239,8 +239,8 @@ stage (`game/special_event.cpp`) and their own start and finish requests. The bu
 NEXT there cost tokens or start an autoplay. Both hubs open their ticket popup in vtable slot
 `HUB_VT_REFILL_TICKETS`. It has the fuel popup's free claim widget, but stays open after a
 claim. Events made of several races ("Activation") send
-the daily events' requests from their own hub (`ACTIVATION_HUB_VTABLE_RVA`), with their own
-car list but the daily events' START screen and ticket popup. The
+the daily events' requests from their own hubs (`ACTIVATION_HUB_VTABLE_RVAS`), with the daily
+events' START screen and ticket popup. The two hubs differ only in the car list they open. The
 token buttons (`farm.cpp`, `pay`) are the only thing in this tool that spends tokens. Their price
 is read first (`game/refill_popup.cpp`) and held against the user's limit and the real balance, not
 the spoofed one. Above a price set by the server the game asks "Please confirm" from inside the
