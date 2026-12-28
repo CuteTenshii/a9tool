@@ -285,8 +285,9 @@ calls its own respawn with reason 1. `features/respawn.cpp` makes that call at o
 only queued, the next physics step carries it out.
 
 The game's own UI can be changed: a text label's slot `LABEL_VT_SET_TEXT` takes any string made with
-`CREATE_STRING_RVA`. `features/result_ping.cpp` does that in the multiplayer results. The game spells
-the icons there `lattency_icon_*`; `connection_icon` elsewhere only means "online".
+`CREATE_STRING_RVA` (`game::text::set_label`). `features/result_ping.cpp` does that in the
+multiplayer results. The game spells the icons there `lattency_icon_*`; `connection_icon` elsewhere
+only means "online".
 
 The names above cars are the "flying HUD" in the game's names. `UPDATE_TAGS_RVA` decides every frame
 which ones show, by the position in the race and the distance; the opacity is set separately, when a

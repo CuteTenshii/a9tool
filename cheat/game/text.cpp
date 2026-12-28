@@ -7,8 +7,10 @@
 
 namespace {
 
-using FormatText_t = void*(*)(void* texts, void* out, const void* description);
-using TextId_t     = int32_t*(*)(int32_t* out, const int32_t* id);
+using FormatText_t    = void*(*)(void* texts, void* out, const void* description);
+using TextId_t        = int32_t*(*)(int32_t* out, const int32_t* id);
+using CreateString_t  = void(*)(void* strings, const char* text, uintptr_t* out);
+using ReleaseString_t = void(*)(uintptr_t* string);
 
 // Longer than any car name; stops a read of something that is not a text.
 constexpr size_t kMaxLength = 63;
@@ -47,12 +49,12 @@ int32_t id_from(void* car, uintptr_t slot) {
 } // namespace
 
 void game::text::install_hook(uintptr_t base) {
+    s_base = base;
     if (!mem::is_executable_address(base, base + offsets::CAR_NAME_TEXT_ID_RVA) ||
         !mem::is_executable_address(base, base + offsets::BRAND_NAME_TEXT_ID_RVA)) {
         logger::write("[text] no usable text functions on this build\n");
         return;
     }
-    s_base = base;
     hook::create("format_text", base, offsets::FORMAT_TEXT_RVA, hk_format_text, &o_format_text);
 }
 
@@ -63,4 +65,21 @@ std::string game::text::car_name(void* car) {
     const std::string brand =
         find(offsets::BRAND_NAME_TEXT_ID_RVA, id_from(car, offsets::LISTED_CAR_VT_BRAND));
     return brand.empty() ? model : brand + " " + model;
+}
+
+bool game::text::can_set_labels(uintptr_t base) {
+    return mem::is_executable_address(base, base + offsets::CREATE_STRING_RVA) &&
+           mem::is_executable_address(base, base + offsets::RELEASE_STRING_RVA);
+}
+
+void game::text::set_label(void* label, const std::string& text) {
+    const uintptr_t holder  = mem::read<uintptr_t>(s_base + offsets::STRING_DB_RVA);
+    void* const     strings = holder ? mem::read<void*>(holder) : nullptr;
+    if (!label || !strings) return;
+
+    uintptr_t string = 0;
+    reinterpret_cast<CreateString_t>(s_base + offsets::CREATE_STRING_RVA)(strings, text.c_str(),
+                                                                          &string);
+    mem::vcall<void>(label, offsets::LABEL_VT_SET_TEXT, &string);
+    reinterpret_cast<ReleaseString_t>(s_base + offsets::RELEASE_STRING_RVA)(&string);
 }

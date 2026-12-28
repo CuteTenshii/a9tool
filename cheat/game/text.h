@@ -11,4 +11,10 @@ void install_hook(uintptr_t base);
 // texts could not be read. Game thread only.
 std::string car_name(void* car);
 
+// False when labels cannot be written on this build.
+bool can_set_labels(uintptr_t base);
+
+// Shows any text on a label of the game's UI. Game thread only.
+void set_label(void* label, const std::string& text);
+
 } // namespace game::text
