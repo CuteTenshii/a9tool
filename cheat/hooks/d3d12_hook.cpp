@@ -89,6 +89,19 @@ static LRESULT WINAPI hooked_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     return CallWindowProcW(g_origWndProc, hwnd, msg, wp, lp);
 }
 
+// The game's splash screen subclasses the main window and, on closing, writes back
+// the procedure it saved. A hook installed in between would be dropped with it.
+static void hook_wnd_proc_after_splash() {
+    if (g_origWndProc || FindWindowExA(g_hwnd, nullptr, "SplashChildWindow", nullptr))
+        return;
+
+    g_origWndProc = reinterpret_cast<WNDPROC>(
+        SetWindowLongPtrW(g_hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(hooked_wnd_proc))
+    );
+    if (g_origWndProc)
+        logger::write("[imgui] input hook installed, previous WndProc=%p\n", g_origWndProc);
+}
+
 // ---- helpers ----
 // False when the fence did not signal in time. A lost device or a wedged queue
 // would otherwise park the render thread here forever, holding the hookguard
@@ -227,11 +240,6 @@ static void init_imgui(IDXGISwapChain3* sc) {
         return;
     }
 
-    logger::write("[imgui] SetWindowLongPtrW\n");
-    g_origWndProc = reinterpret_cast<WNDPROC>(
-        SetWindowLongPtrW(g_hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(hooked_wnd_proc))
-    );
-
     g_init_sc = sc;
     g_inited  = true;
     logger::write("[imgui] init complete\n");
@@ -288,6 +296,8 @@ static HRESULT WINAPI hooked_present(IDXGISwapChain3* sc, UINT syncInterval, UIN
 
     if (!g_inited)
         return oPresent(sc, syncInterval, flags);
+
+    hook_wnd_proc_after_splash();
 
     // After repeated fence timeouts the GPU path is presumed wedged. Stop
     // burning a second per frame on it; probe once every 10 s so a recovered
@@ -499,9 +509,11 @@ bool hook::d3d12::shutdown() {
         // Restore unconditionally: if something subclassed on top of us it loses
         // its handler, but leaving our WndProc installed while the DLL unloads
         // would leave the window calling into freed memory.
-        if (reinterpret_cast<WNDPROC>(GetWindowLongPtrW(g_hwnd, GWLP_WNDPROC)) != hooked_wnd_proc)
-            logger::write("[shutdown] WndProc was subclassed after us, restoring anyway\n");
-        SetWindowLongPtrW(g_hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(g_origWndProc));
+        if (g_origWndProc) {
+            if (reinterpret_cast<WNDPROC>(GetWindowLongPtrW(g_hwnd, GWLP_WNDPROC)) != hooked_wnd_proc)
+                logger::write("[shutdown] WndProc was subclassed after us, restoring anyway\n");
+            SetWindowLongPtrW(g_hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(g_origWndProc));
+        }
         if (!flush_gpu())
             logger::write("[shutdown] GPU flush timed out - releasing overlay state anyway\n");
         ImGui_ImplDX12_Shutdown();
