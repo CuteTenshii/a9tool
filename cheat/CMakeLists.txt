@@ -65,6 +65,10 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(cheat PRIVATE -Wall -Wextra -Wno-unused-parameter)
 endif()
 
+if(WIN32)
+    target_compile_definitions(cheat PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
+
 target_link_libraries(cheat PRIVATE
     imgui
     minhook
