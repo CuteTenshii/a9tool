@@ -502,6 +502,11 @@ void features::menu::render() {
             ImGui::SetItemTooltip("Refills your nitro whenever it drops below 90%%.");
             changed |= ImGui::Checkbox("Invulnerability", &features::invuln::enabled);
             ImGui::SetItemTooltip("Collisions can no longer wreck your car.");
+            ImGui::BeginDisabled(features::invuln::enabled);
+            changed |= ImGui::Checkbox("Instant respawn", &features::respawn::instant_enabled);
+            ImGui::SetItemTooltip("Puts your car back on the road right after a wreck instead of\n"
+                                  "after 2 seconds. Not needed with Invulnerability.");
+            ImGui::EndDisabled();
             changed |= ImGui::Checkbox("Auto-pilot", &features::autopilot::enabled);
             ImGui::SetItemTooltip("The game's own AI drives your car. Turn it off to steer\n"
                                   "again.");

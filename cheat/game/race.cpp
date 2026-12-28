@@ -208,6 +208,7 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
             local_car     = car;
             local_physics = game::car::physics(car);
             features::nitro::tick(car);
+            features::respawn::tick(racer_addr, car);
             features::autopilot::tick(mem::read<uintptr_t>(racer_addr + offsets::RACER_PLAYER));
             controller    = mem::read<uintptr_t>(racer_addr + offsets::RACER_DRIVE_CONTROLLER);
             features::drive_log::tick(controller, car, delta_us, new_race);
@@ -266,6 +267,7 @@ void game::install_hooks() {
     features::wallet::install(s_base);
     game::car::init(s_base);
     features::autopilot::init(s_base);
+    features::respawn::init(s_base);
     features::drive_log::init(s_base);
     features::speedrun::install_hook(s_base);
     features::route::install_hook(s_base);

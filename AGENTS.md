@@ -280,6 +280,10 @@ Never drop a request to the server: they are numbered, and the one after a gap l
 stuck on "being synchronized with the server". `features/analytics.cpp` therefore sends the
 activity reports without their events.
 
+Respawns belong to the manager at `racer+0x18` (`RESPAWN_*`): its update counts 2 s after a wreck, then
+calls its own respawn with reason 1. `features/respawn.cpp` makes that call at once. The respawn is
+only queued, the next physics step carries it out.
+
 The device ID ("HDIDFV") is a random UUID in the game's encrypted store, which is one entry in
 Windows' Credential Manager (`Gameloft_LSS_<exe name>`) and also holds other keys, so
 `features/device_id.cpp` removes only that key. `HDIDFV.bin` is a fallback the game reads when the

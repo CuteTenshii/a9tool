@@ -15,6 +15,7 @@ Proton.
 | Custom FOV | Scales the race camera's field of view from 60% to 180% |
 | Infinite nitro | Refills your nitro whenever it drops below 90% |
 | Invulnerability | Stops collisions from wrecking your car |
+| Instant respawn | Puts your car back on the road right after a wreck; the game waits 2 seconds. Wrecks still count. |
 | Auto-pilot | Lets the game's own AI drive your car |
 | Speedrun driving | Option of the auto-pilot and the farm, off by default: fires a shockwave whenever the nitro bar is full and does 360s in jumps. It only drifts where the road really turns, and with Infinite nitro it fires as often as it can. In one career event it cut the average time from 99.3 s to 95.7 s, over 3 races each |
 | Take straighter roads | Option of the auto-pilot and the farm, off by default: wherever the road forks, picks the way that should be fastest, counting its length, its turns and how often the car was wrecked there. |

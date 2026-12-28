@@ -112,6 +112,7 @@ namespace offsets {
     // spinning, reversing, on the ground. Read relative to the car's complete object.
     constexpr uintptr_t CAR_MOTION_BACK     = 0x718;
     constexpr uintptr_t CAR_VT_JUMPING      = 0x168; // bool(car): the first of those bytes
+    constexpr uintptr_t CAR_VT_WRECKED      = 0x178; // bool(car)
     constexpr uintptr_t CAR_VT_NITRO_MAX    = 0x1f8; // ProtectedFloat*(car)
     constexpr uintptr_t CAR_VT_NITRO_STATE  = 0x200; // NitroState*(car)
     constexpr uintptr_t CAR_VT_NITRO_GAIN   = 0x208; // void(car, ProtectedFloat*, int source, float)
@@ -139,6 +140,16 @@ namespace offsets {
 
     // int64_t(physics, int state, bool): the only writer of the wreck state at physics+0x12bc.
     constexpr uintptr_t SET_WRECK_STATE_RVA = 0x47d9440;
+
+    // ---- Respawn manager ----
+    // *(racer + RACER_PB). Its update adds up the time since a wreck and respawns the car after
+    // 2 s. It also handles cars that are stuck, off the track or going the wrong way.
+    constexpr uintptr_t RESPAWN_UPDATE_RVA   = 0x470b410;
+    constexpr uintptr_t RESPAWN_VT_UPDATE    = 0x18; // void(manager, const int64_t* delta_us)
+    constexpr uintptr_t RESPAWN_VT_RESPAWN   = 0x28; // void(manager, int reason)
+    constexpr int32_t   RESPAWN_REASON_WRECK = 1;
+    constexpr uintptr_t RESPAWN_MODE         = 0x20; // int: only 0 respawns after a wreck
+    constexpr uintptr_t RESPAWN_ALLOWED      = 0x74; // bool: false when someone else decides
 
     // ---- Drive mode ----
     // Interface of the local player that "::scripting::Tutorial::EnableAutopilot" ends in
