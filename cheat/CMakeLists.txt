@@ -20,6 +20,7 @@ add_library(cheat SHARED
     features/route.cpp
     features/rivals.cpp
     features/pickups.cpp
+    features/evidence.cpp
     features/countdown.cpp
     features/wallet.cpp
     features/garage.cpp

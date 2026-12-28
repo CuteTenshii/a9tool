@@ -76,6 +76,12 @@ namespace route {
     bool available();
 }
 
+namespace evidence {
+    // Keeps every race-end request's "evidences" list empty, from the detector's only writer
+    // to the serialiser all of them share. No toggle: a mid-race flip would send half a race.
+    void install_hook(uintptr_t base);
+}
+
 namespace pickups {
     // The auto-pilot drives through the items an event hides on its tracks, such as pizzas.
     extern bool enabled;

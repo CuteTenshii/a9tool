@@ -125,6 +125,20 @@ racer vector +8). Three techniques:
    its updates compare values with limits and call `0x46c5140` to record a code
    and a timestamp. The matching "nitro segments" are track sections, and the
    "fraction" is the car's position in one. Never write to any of them.
+   `0x46c5140` is also the records' only writer, and `features/evidence.cpp`
+   keeps it from recording. The same file hooks `0x43f5ac00` as a second layer:
+   the one serialiser every race-end request writes its anticheat section
+   through (career, daily, special, party, endurance, gauntlet, roguelike and
+   the championship rounds all call it) gets the section's "evidences" vector
+   pointed at an empty one for the call, and logs the count it would have
+   carried. The stats a finish request takes end in that section
+   ("quarantineData"): the records at `stats+0x120` (`RACE_STATS_EVIDENCES`),
+   "tamperedHoneyPots" at +0x138, an 8-byte "encryptedEvidencesHash" at +0x150.
+   MultiplayerSeries, Tournament, Tutorial, SplitScreen and the autoplay
+   finishes send no anticheat section at all. The profile's own "evidences"
+   (with `evidenceThreshold` and `evidenceWeightMultiplier`) are the server's
+   accumulated record mirrored back for matchmaking; no request in the game's
+   inventory sends them, so they are left alone, and so are the honeypots.
 
 ## Binary Ninja MCP
 

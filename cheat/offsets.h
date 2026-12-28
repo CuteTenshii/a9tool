@@ -67,6 +67,15 @@ namespace offsets {
     constexpr uintptr_t RACER_P40        = 0x40;   // *(elem + 0x40) = config-chain holder
     constexpr uintptr_t RACER_CAR        = 0x50;   // *(elem + 0x50) = car interface (see CAR_VT_*)
 
+    // One record of the detector: uint8_t type, int32_t source at +4, int64_t time at +8.
+    constexpr uintptr_t EVIDENCE_STRIDE    = 0x10;
+    // int64_t(detector, uint8_t type): the records' only writer, never called through so a
+    // race records nothing and its request's "evidences" stay empty.
+    constexpr uintptr_t EVIDENCE_RECORD_RVA = 0x46c5140;
+    // The one serialiser every race-end request writes its anticheat section through,
+    // whatever the race; its "evidences" pair argument is what the hook swaps for an empty one.
+    constexpr uintptr_t EVIDENCE_SERIALISE_RVA = 0x3f5ac00;
+
     // ---- RacerState field offsets ----
     // CONFIRMED against sub_14463a1d0, the state serialiser, which pairs each field
     // name with its address: `lea rax, [rel "isInvulnerable"]` / `lea rax, [r8+0x14]`.
@@ -320,6 +329,9 @@ namespace offsets {
     // Goals give these three (nitro, air and race time) in ms, the stats hold microseconds.
     constexpr uint8_t RACE_STAT_FIRST_TIME = 0x0d;
     constexpr uint8_t RACE_STAT_LAST_TIME  = 0x0f;
+    // The finish stats end in the request's anticheat section: "evidences" here, honeypots at
+    // +0x138, an 8-byte hash at +0x150. Recorded for the layout, read by none of the code.
+    constexpr uintptr_t RACE_STATS_EVIDENCES = 0x120;
 
     // ---- Reward claims ----
     // int64_t(service, vector<uint8_t>* ids, bool withCombo, callback)

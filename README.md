@@ -45,6 +45,7 @@ Proton.
 | Auto-claim career map rewards | Claims the unlocked rewards between career events, such as "10 Tokens" |
 | Skip Triumph reward screen | Shows a short message instead of the "Triumph reward unlocked" screen, whose CLAIM button only closes it. Not confirmed in game yet |
 | Block analytics | On by default: empties the reports about what you do that the game sends to its server (`SendClientTrackingEvents`). An empty report still goes out, because the game hangs when one is missing |
+| Block evidences | Always on, two layers: the violation detector's only writer is blocked, so nothing is ever recorded, and the serialiser every race-end request shares (career, daily, special, party, endurance, gauntlet, roguelike, championship) sends its "evidences" list empty besides. Each finish logs what its request carries. The "tamperedHoneyPots" next to them, and the evidences the server already holds on your profile, are not this tool's records and are left alone |
 | Credits and token spoof | Shows balances you choose. The server keeps the real ones |
 | Garage level spoof | Makes the client read a garage level you choose |
 | Value scanner | Finds, inspects and freezes values in memory |
