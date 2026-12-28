@@ -59,24 +59,7 @@ static void render_balance_spoof(const char* label, const char* amount_label,
     if (real >= 0) ImGui::TextDisabled("Real %s: %d", amount_label, real);
 }
 
-static void render_visuals_tab(bool& changed) {
-    ImGui::BeginDisabled(!features::fov::available());
-    changed |= ImGui::Checkbox("Custom FOV", &features::fov::enabled);
-    ImGui::SetItemTooltip("Scales the race camera's field of view. 100%% is the\n"
-                          "game's own; the nitro zoom still works.");
-    if (features::fov::enabled) {
-        ImGui::Indent();
-        ImGui::SliderInt("Field of view", &features::fov::percent,
-                         features::fov::MIN_PERCENT, features::fov::MAX_PERCENT, "%d%%",
-                         ImGuiSliderFlags_AlwaysClamp);
-        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
-        ImGui::Unindent();
-    }
-    ImGui::EndDisabled();
-    if (!features::fov::available())
-        ImGui::TextDisabled("Custom FOV: not available on this game build");
-    changed |= ImGui::Checkbox("FPS overlay", &features::menu::show_fps);
-    ImGui::Separator();
+static void render_general_tab(bool& changed) {
     ImGui::BeginDisabled(!features::garage::available());
     changed |= ImGui::Checkbox("Spoof garage level", &features::garage::enabled);
     ImGui::SetItemTooltip("Changes the level this client reads. The server keeps its\n"
@@ -117,13 +100,6 @@ static void render_visuals_tab(bool& changed) {
     ImGui::EndDisabled();
     if (!features::hints::available())
         ImGui::TextDisabled("Race mode explanations: not available on this game build");
-    ImGui::BeginDisabled(!features::analytics::available());
-    changed |= ImGui::Checkbox("Block analytics", &features::analytics::block_enabled);
-    ImGui::SetItemTooltip("The game regularly reports what you do in it to its server.\n"
-                          "This empties those reports. Everything else is still sent.");
-    ImGui::EndDisabled();
-    if (!features::analytics::available())
-        ImGui::TextDisabled("Block analytics: not available on this game build");
     ImGui::BeginDisabled(!features::triumph::available());
     changed |= ImGui::Checkbox("Skip Triumph reward screen",
                                &features::triumph::skip_enabled);
@@ -132,6 +108,33 @@ static void render_visuals_tab(bool& changed) {
     ImGui::EndDisabled();
     if (!features::triumph::available())
         ImGui::TextDisabled("Triumph rewards: not available on this game build");
+    ImGui::Separator();
+    ImGui::BeginDisabled(!features::analytics::available());
+    changed |= ImGui::Checkbox("Block analytics", &features::analytics::block_enabled);
+    ImGui::SetItemTooltip("The game regularly reports what you do in it to its server.\n"
+                          "This empties those reports. Everything else is still sent.");
+    ImGui::EndDisabled();
+    if (!features::analytics::available())
+        ImGui::TextDisabled("Block analytics: not available on this game build");
+}
+
+static void render_visuals_tab(bool& changed) {
+    ImGui::BeginDisabled(!features::fov::available());
+    changed |= ImGui::Checkbox("Custom FOV", &features::fov::enabled);
+    ImGui::SetItemTooltip("Scales the race camera's field of view. 100%% is the\n"
+                          "game's own; the nitro zoom still works.");
+    if (features::fov::enabled) {
+        ImGui::Indent();
+        ImGui::SliderInt("Field of view", &features::fov::percent,
+                         features::fov::MIN_PERCENT, features::fov::MAX_PERCENT, "%d%%",
+                         ImGuiSliderFlags_AlwaysClamp);
+        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+        ImGui::Unindent();
+    }
+    ImGui::EndDisabled();
+    if (!features::fov::available())
+        ImGui::TextDisabled("Custom FOV: not available on this game build");
+    changed |= ImGui::Checkbox("FPS overlay", &features::menu::show_fps);
     ImGui::Separator();
     changed |= ImGui::Checkbox("Minimap ESP", &features::esp::enabled);
 
@@ -447,6 +450,11 @@ void features::menu::render() {
     }
 
     if (ImGui::BeginTabBar("tabs")) {
+
+        if (ImGui::BeginTabItem("General")) {
+            render_general_tab(changed);
+            ImGui::EndTabItem();
+        }
 
         if (ImGui::BeginTabItem("Visuals")) {
             render_visuals_tab(changed);
