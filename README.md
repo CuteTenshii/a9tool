@@ -44,6 +44,7 @@ Proton.
 | Auto-claim collector rewards | Claims the "Collector Rewards" of special events such as "Jingle all the way", given for completed conditions, when the main menu or the event's page opens. Not for Showroom events. Confirmed in game |
 | Auto-claim career map rewards | Claims the unlocked rewards between career events, such as "10 Tokens" |
 | Skip Triumph reward screen | Shows a short message instead of the "Triumph reward unlocked" screen, whose CLAIM button only closes it. Not confirmed in game yet |
+| Block analytics | On by default: empties the reports about what you do that the game sends to its server (`SendClientTrackingEvents`). An empty report still goes out, because the game hangs when one is missing |
 | Credits and token spoof | Shows balances you choose. The server keeps the real ones |
 | Garage level spoof | Makes the client read a garage level you choose |
 | Value scanner | Finds, inspects and freezes values in memory |

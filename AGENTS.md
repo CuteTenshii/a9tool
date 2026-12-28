@@ -259,6 +259,10 @@ faked, the offer appeared, but the claim was refused. To name slots after an upd
 string: in the registration code the handler is loaded just *before* its name, and it ends
 in the vtable slot.
 
+Never drop a request to the server: they are numbered, and the one after a gap leaves the game
+stuck on "being synchronized with the server". `features/analytics.cpp` therefore sends the
+activity reports without their events.
+
 The credits and token spoof replaces one entry in the wallet's vtable (`WALLET_VTABLE_RVA`)
 instead of hooking the getter: the linker merged that getter with identical ones of unrelated
 classes. Such an entry must be put back on unload, `MH_DisableHook` does not know about it.

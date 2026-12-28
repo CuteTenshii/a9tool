@@ -117,6 +117,13 @@ static void render_visuals_tab(bool& changed) {
     ImGui::EndDisabled();
     if (!features::hints::available())
         ImGui::TextDisabled("Race mode explanations: not available on this game build");
+    ImGui::BeginDisabled(!features::analytics::available());
+    changed |= ImGui::Checkbox("Block analytics", &features::analytics::block_enabled);
+    ImGui::SetItemTooltip("The game regularly reports what you do in it to its server.\n"
+                          "This empties those reports. Everything else is still sent.");
+    ImGui::EndDisabled();
+    if (!features::analytics::available())
+        ImGui::TextDisabled("Block analytics: not available on this game build");
     ImGui::BeginDisabled(!features::triumph::available());
     changed |= ImGui::Checkbox("Skip Triumph reward screen",
                                &features::triumph::skip_enabled);

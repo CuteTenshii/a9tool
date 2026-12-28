@@ -258,6 +258,16 @@ namespace hints {
     bool available();
 }
 
+namespace analytics {
+    // Keeps the game from telling its server which screens you open and what you do there.
+    extern bool block_enabled;
+
+    void install_hook(uintptr_t base);
+
+    // False when the request could not be hooked on this build.
+    bool available();
+}
+
 namespace claims {
     // Claims finished daily goals and challenges whenever the main menu refreshes.
     extern bool enabled;

@@ -789,6 +789,12 @@ namespace offsets {
     constexpr int32_t   CURRENCY_CREDITS       = 0;
     constexpr int32_t   CURRENCY_TOKENS        = 1;
 
+    // ---- Analytics ----
+    // result*(connection, result*, events*): sends "SendClientTrackingEvents". The events are a
+    // vector of object pointers.
+    constexpr uintptr_t SEND_ANALYTICS_RVA        = 0x4065210;
+    constexpr uintptr_t FREE_ANALYTICS_EVENTS_RVA = 0x2beaf0; // void(events*): leaves the vector empty
+
     // ---- Garage level ----
     // uint16_t*(profile, uint16_t* out): reads the word at profile+0x298. The profile
     // parser (sub_143ce60d0) stores "garageLevel" at stats+0x8, and stats is profile+0x290.
