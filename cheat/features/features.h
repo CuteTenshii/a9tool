@@ -285,6 +285,16 @@ namespace analytics {
     bool available();
 }
 
+namespace result_ping {
+    // Shows each player's ping next to the name in the results of a multiplayer race.
+    extern bool enabled;
+
+    void install_hook(uintptr_t base);
+
+    // False when the results could not be hooked on this build.
+    bool available();
+}
+
 namespace device_id {
     void init(uintptr_t base);
 

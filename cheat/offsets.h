@@ -313,6 +313,28 @@ namespace offsets {
     constexpr uintptr_t HUD_PAUSE_RVA             = 0x21bc610;
     constexpr uintptr_t HUD_VT_PAUSE              = 0x240;
 
+    // ---- Multiplayer results ----
+    // void(row): fills one row of the results. The game picks the "lattency_icon_*" in it from the
+    // player's latency level.
+    constexpr uintptr_t FILL_RESULT_ROW_RVA  = 0x29e6790;
+    constexpr uintptr_t RESULT_ROW_PLAYER    = 0x18;
+    constexpr uintptr_t RESULT_ROW_USER_INFO = 0xa8;
+    constexpr uintptr_t USER_INFO_NAME_LABEL = 0x08;
+    constexpr uintptr_t LABEL_VT_SET_TEXT    = 0x10; // void(label, string*): shown as it is
+    // Entries of the player's virtual base table, relative to the player.
+    constexpr uintptr_t PLAYER_INFO_ENTRY    = 0x0c;
+    constexpr uintptr_t PLAYER_INFO_VT_NAME  = 0x00; // const string*(info)
+    constexpr uintptr_t PLAYER_LATENCY_ENTRY = 0x10;
+    // int64_t*(latency, int64_t* out), microseconds. Slot 0x08 is a second, always lower value;
+    // slot 0x20 the level: 0 good, 1 bad, 2 very bad.
+    constexpr uintptr_t LATENCY_VT_PING      = 0x00;
+    constexpr uintptr_t LATENCY_VT_MEASURED  = 0x10; // bool(latency)
+
+    // Pointer to a pointer to the table of all game strings.
+    constexpr uintptr_t STRING_DB_RVA        = 0x6d9cd08;
+    // void(table, const char* text, string* out). Release the string afterwards.
+    constexpr uintptr_t CREATE_STRING_RVA    = 0x2b67ce0;
+
     // ---- Interned strings ----
     // Layout from the function that adds one (sub_142b6f1a0).
     constexpr uintptr_t GAME_STRING_LENGTH = 0x00; // uint32_t

@@ -284,6 +284,10 @@ Respawns belong to the manager at `racer+0x18` (`RESPAWN_*`): its update counts 
 calls its own respawn with reason 1. `features/respawn.cpp` makes that call at once. The respawn is
 only queued, the next physics step carries it out.
 
+The game's own UI can be changed: a text label's slot `LABEL_VT_SET_TEXT` takes any string made with
+`CREATE_STRING_RVA`. `features/result_ping.cpp` does that in the multiplayer results. The game spells
+the icons there `lattency_icon_*`; `connection_icon` elsewhere only means "online".
+
 The device ID ("HDIDFV") is a random UUID in the game's encrypted store, which is one entry in
 Windows' Credential Manager (`Gameloft_LSS_<exe name>`) and also holds other keys, so
 `features/device_id.cpp` removes only that key. `HDIDFV.bin` is a fallback the game reads when the

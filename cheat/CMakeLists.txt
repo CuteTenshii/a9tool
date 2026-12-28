@@ -30,6 +30,7 @@ add_library(cheat SHARED
     features/underpowered.cpp
     features/hints.cpp
     features/analytics.cpp
+    features/result_ping.cpp
     features/device_id.cpp
     features/claim_request.cpp
     features/claims.cpp

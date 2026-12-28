@@ -158,6 +158,12 @@ static void render_visuals_tab(bool& changed) {
     if (!features::fov::available())
         ImGui::TextDisabled("Custom FOV: not available on this game build");
     changed |= ImGui::Checkbox("FPS overlay", &features::menu::show_fps);
+    ImGui::BeginDisabled(!features::result_ping::available());
+    changed |= ImGui::Checkbox("Show ping in race results", &features::result_ping::enabled);
+    ImGui::SetItemTooltip("Adds each player's ping next to the name after a multiplayer race.");
+    ImGui::EndDisabled();
+    if (!features::result_ping::available())
+        ImGui::TextDisabled("Ping in race results: not available on this game build");
     ImGui::Separator();
     changed |= ImGui::Checkbox("Minimap ESP", &features::esp::enabled);
 
