@@ -239,8 +239,11 @@ of the special event, listed by the daily events object (`DAILY_EVENTS_SPECIAL_B
 Both also start from the event's own pages, see `claims::screen_shown`. Career map
 rewards (`features/map_rewards.cpp`, "satellites" in the game's names) belong to career
 events: the walk goes career, seasons, events, and `ClaimSatelliteReward` takes the event's
-id. The career service's later slots are cheat requests, never call them. The Triumph
-reward screen needs no request: its CLAIM button only closes it, so `features/triumph.cpp`
+id. The career service's later slots are cheat requests, never call them. Star-ups
+(`features/star_up.cpp`) are the request `UnlockUpgradeTier`, with the tier from the car's stats.
+`UnlockAssemblyStage` next to it looks like the star-up but is refused for a car you own. The
+ready check is the garage's own: blueprints owned against needed, both from the car's stats
+object. The Triumph reward screen needs no request: its CLAIM button only closes it, so `features/triumph.cpp`
 skips it at `SHOW_TRIUMPH_REWARD_RVA`, one of four handlers `sub_14281dce0` picks from.
 The career farm (`features/farm.cpp`) presses the game's own buttons: every screen passes
 `SCREEN_OPENED_RVA`, and each click calls the handler behind the button. Opening a screen runs

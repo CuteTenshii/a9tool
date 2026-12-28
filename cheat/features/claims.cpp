@@ -202,6 +202,7 @@ void features::claims::claim_ready() {
     features::season::claim_ready(provider);
     features::map_rewards::claim_ready(provider);
     features::collector::claim_ready(provider, s_game_modes.load());
+    features::star_up::claim_ready(provider);
 }
 
 void features::claims::screen_shown(void* screen) {

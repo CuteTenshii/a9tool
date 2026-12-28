@@ -80,20 +80,28 @@ int32_t features::wallet::real_credits() { return s_real_credits.load(); }
 
 int32_t features::wallet::real_tokens() { return s_real_tokens.load(); }
 
-bool features::wallet::read_tokens(void* provider, Balance& out) {
+static bool read_balance(void* provider, int32_t currency, int32_t (*real)(),
+                         features::wallet::Balance& out) {
     if (!provider) return false;
     void*  wallets_out = nullptr;
     void** wallets     = mem::vcall<void**>(provider, offsets::PROVIDER_VT_WALLETS, &wallets_out);
     if (!wallets || !*wallets) return false;
-    void*         wallet   = nullptr;
-    const int32_t currency = offsets::CURRENCY_TOKENS;
+    void* wallet = nullptr;
     mem::vcall<void*>(*wallets, offsets::WALLETS_VT_GET, &wallet, &currency);
     if (!wallet) return false;
     int32_t balance = 0;
     out.shown = *mem::vcall<int32_t*>(wallet, offsets::WALLET_VT_BALANCE, &balance);
     // The replaced getter has just stored the real one.
-    out.real  = available() ? real_tokens() : out.shown;
+    out.real  = features::wallet::available() ? real() : out.shown;
     return true;
+}
+
+bool features::wallet::read_tokens(void* provider, Balance& out) {
+    return read_balance(provider, offsets::CURRENCY_TOKENS, real_tokens, out);
+}
+
+bool features::wallet::read_credits(void* provider, Balance& out) {
+    return read_balance(provider, offsets::CURRENCY_CREDITS, real_credits, out);
 }
 
 void features::wallet::clamp_amounts() {

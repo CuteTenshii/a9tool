@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <iterator>
+#include <string>
 
 namespace mem {
 
@@ -39,6 +40,10 @@ namespace mem {
     void write(uintptr_t addr, T val) {
         *reinterpret_cast<T*>(addr) = val;
     }
+
+    // Reads a zero-terminated string of at most max_length characters, up to the first byte
+    // that is not readable.
+    std::string read_string(uintptr_t addr, size_t max_length);
 
     // Calls a virtual method by its byte offset in the object's vtable.
     template<typename R, typename... Args>

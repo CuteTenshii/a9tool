@@ -103,6 +103,14 @@ bool mem::safe_read(uintptr_t addr, void* out, size_t len) {
                              out, len, &got) && got == len;
 }
 
+std::string mem::read_string(uintptr_t addr, size_t max_length) {
+    std::string text;
+    char        c = 0;
+    while (text.size() < max_length && safe_read(addr + text.size(), &c, sizeof(c)) && c)
+        text.push_back(c);
+    return text;
+}
+
 uintptr_t mem::rip_relative(uintptr_t addr, int instr_offset, int instr_len) {
     int32_t rel = *reinterpret_cast<int32_t*>(addr + instr_offset);
     return addr + instr_len + rel;

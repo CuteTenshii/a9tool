@@ -240,6 +240,15 @@ static void render_rewards_tab(bool& changed) {
     ImGui::EndDisabled();
     if (!features::map_rewards::available())
         ImGui::TextDisabled("Career map rewards: not available on this game build");
+    ImGui::BeginDisabled(!features::star_up::available());
+    changed |= ImGui::Checkbox("Auto-star up cars", &features::star_up::enabled);
+    ImGui::SetItemTooltip("Gives your cars their next star when the main menu opens or\n"
+                          "refreshes and they have enough blueprints, like the STAR UP\n"
+                          "button. This uses up the blueprints and cannot be undone.\n"
+                          "Never unlocks new cars.");
+    ImGui::EndDisabled();
+    if (!features::star_up::available())
+        ImGui::TextDisabled("Star up: not available on this game build");
 }
 
 static void render_career_choice(bool& changed) {

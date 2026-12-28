@@ -202,8 +202,9 @@ namespace wallet {
         int32_t real;
         int32_t shown;   // what the game's own checks get to see
     };
-    // Asks the wallet now. Takes the data provider. Game thread only.
+    // Ask the wallet now. Take the data provider. Game thread only.
     bool read_tokens(void* provider, Balance& out);
+    bool read_credits(void* provider, Balance& out);
 
     // Balances the game last read before spoofing, or -1 if it has not asked yet.
     int32_t real_credits();
@@ -348,6 +349,19 @@ namespace collector {
     void claim_ready(void* provider, void* game_modes);
 
     // False when the claim cannot be sent on this build.
+    bool available();
+}
+
+namespace star_up {
+    // Gives owned cars their next star once they have the blueprints for it.
+    extern bool enabled;
+
+    void init(uintptr_t base);
+
+    // Takes the main menu's data provider. Game thread only.
+    void claim_ready(void* provider);
+
+    // False when the request cannot be sent on this build.
     bool available();
 }
 

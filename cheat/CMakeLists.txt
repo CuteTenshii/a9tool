@@ -5,6 +5,7 @@ add_library(cheat SHARED
     game/car.cpp
     game/collectible.cpp
     game/career.cpp
+    game/text.cpp
     game/racer_state.cpp
     game/build_guard.cpp
     features/esp.cpp
@@ -34,6 +35,7 @@ add_library(cheat SHARED
     features/season.cpp
     features/map_rewards.cpp
     features/collector.cpp
+    features/star_up.cpp
     features/triumph.cpp
     features/screen_log.cpp
     features/multiplier.cpp

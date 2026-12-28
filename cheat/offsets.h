@@ -359,6 +359,11 @@ namespace offsets {
     constexpr uintptr_t MISSIONS_VT_SLOT       = 0x78;  // void(missions, out, int8_t slot)
     constexpr uintptr_t MISSION_VT_STATE       = 0x40;  // int(): 1 claimable
     constexpr uintptr_t CLAIM_RESULT_ACCEPTED  = 0x38;  // bool in the callback's argument
+    constexpr uintptr_t CLAIM_RESULT_ERROR     = 0x40;  // when refused
+    constexpr uintptr_t CLAIM_RESULT_HAS_ERROR = 0x488; // bool
+    // string*(error, string* out): "Code: {}, Inner: {}", as the game logs it.
+    constexpr uintptr_t PRINT_ERROR_RVA        = 0xa9e830;
+    constexpr uintptr_t RELEASE_STRING_RVA     = 0x26c050; // void(string*)
 
     // ---- Credits multiplier ----
     // The end-race screen ("miss_out_button", sub_1422a9990) runs a state machine; its
@@ -594,6 +599,11 @@ namespace offsets {
     constexpr uintptr_t LISTED_CAR_VT_OWNED     = 0x40;  // bool(car)
     constexpr uintptr_t LISTED_CAR_VT_STATS     = 0xb0;  // void**(car, out)
     constexpr uintptr_t CAR_STATS_VT_RANK       = 0xa8;  // uint16_t*(stats, out)
+    constexpr uintptr_t CAR_STATS_VT_BLUEPRINTS        = 0x18; // int32_t*(stats, out): owned
+    constexpr uintptr_t CAR_STATS_VT_BLUEPRINTS_NEEDED = 0x28; // void(stats, optional<int>* out)
+    constexpr uintptr_t CAR_STATS_VT_STAR_UP_TIER      = 0x50; // void(stats, uint8_t* out)
+    constexpr uintptr_t CAR_STATS_VT_NO_BLUEPRINTS     = 0xf0; // bool(stats): the game hides the count
+    constexpr uintptr_t LISTED_CAR_VT_BRAND     = 0x28;  // int32_t*(car, out)
     // The fuel the car's card shows (sub_1425fea20): a red timer while refilling, else "5/6".
     constexpr uintptr_t LISTED_CAR_VT_FUEL      = 0xf8;  // void**(car, out)
     constexpr uintptr_t FUEL_VT_REFILLING       = 0x18;  // bool(fuel)
@@ -801,11 +811,33 @@ namespace offsets {
     constexpr int32_t   CURRENCY_CREDITS       = 0;
     constexpr int32_t   CURRENCY_TOKENS        = 1;
 
+    // ---- Star up ----
+    // The object with the wallets is the garage: it also holds every car, owned or not.
+    constexpr uintptr_t GARAGE_VTABLE_RVA      = 0x63f2ec8;
+    constexpr uintptr_t GARAGE_CARS            = 0x238; // vector of car pointers
+    constexpr uintptr_t SERVICES_VT_CARS       = 0x20;  // void(services, out)
+    constexpr uintptr_t CAR_SERVICE_VT_STAR_UP = 0x20;
+    // int64_t(service, const int32_t* car id, const uint8_t* tier, callback): "UnlockUpgradeTier",
+    // sent by the garage's STAR UP button (sub_142516f30). The slots around it buy cars and
+    // upgrades: never call those.
+    constexpr uintptr_t STAR_UP_RVA            = 0x1f50100;
+
     // ---- Analytics ----
     // result*(connection, result*, events*): sends "SendClientTrackingEvents". The events are a
     // vector of object pointers.
     constexpr uintptr_t SEND_ANALYTICS_RVA        = 0x4065210;
     constexpr uintptr_t FREE_ANALYTICS_EVENTS_RVA = 0x2beaf0; // void(events*): leaves the vector empty
+
+    // ---- Texts ----
+    // void*(texts, out, description): every translated text on screen passes through it.
+    constexpr uintptr_t FORMAT_TEXT_RVA        = 0x2bfb780;
+    constexpr uintptr_t TEXTS_VTABLE_RVA       = 0x6517908;
+    constexpr uintptr_t TEXTS_VT_FIND          = 0x98;  // entry*(texts, const int32_t* text id)
+    constexpr uintptr_t TEXT_ENTRY_STRING      = 0x18;
+    constexpr uintptr_t STRING_CHARS           = 0x18; // zero-terminated, in every game string
+    // int32_t*(out, const int32_t* id): the text ids of STR_CAR_<id> and STR_BRAND_<id>.
+    constexpr uintptr_t CAR_NAME_TEXT_ID_RVA   = 0xb2d870;
+    constexpr uintptr_t BRAND_NAME_TEXT_ID_RVA = 0xb2d9b0;
 
     // ---- Garage level ----
     // uint16_t*(profile, uint16_t* out): reads the word at profile+0x298. The profile

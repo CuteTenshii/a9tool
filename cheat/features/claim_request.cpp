@@ -11,11 +11,38 @@ namespace {
 // How long a request that changed nothing waits before it is sent again.
 constexpr ULONGLONG kRetryMs = 60000;
 
+constexpr size_t kMaxErrorLength = 800;
+
 using claim_request::Callback;
+
+// Only the game knows how to print the reason inside an error.
+void log_refusal(const uint8_t* result) {
+    using PrintError_t    = void*(*)(const void* error, uintptr_t* out);
+    using ReleaseString_t = void(*)(uintptr_t* string);
+
+    uint8_t         has_error = 0;
+    const uintptr_t base      = mem::module_base();
+    const uintptr_t print     = base + offsets::PRINT_ERROR_RVA;
+    const uintptr_t release   = base + offsets::RELEASE_STRING_RVA;
+    if (!mem::safe_read(reinterpret_cast<uintptr_t>(result) + offsets::CLAIM_RESULT_HAS_ERROR,
+                        &has_error, sizeof(has_error)) ||
+        has_error != 1 || !mem::is_executable_address(base, print) ||
+        !mem::is_executable_address(base, release))
+        return;
+
+    uintptr_t text = 0;
+    reinterpret_cast<PrintError_t>(print)(result + offsets::CLAIM_RESULT_ERROR, &text);
+    if (!text) return;
+    logger::write("[claims] refused: %s\n",
+                  mem::read_string(text + offsets::STRING_CHARS, kMaxErrorLength).c_str());
+    reinterpret_cast<ReleaseString_t>(release)(&text);
+}
 
 void callback_invoke(Callback* self, const uint8_t* result) {
     hookguard::Scope guard;
-    self->request->finish(result[offsets::CLAIM_RESULT_ACCEPTED] != 0);
+    const bool accepted = result[offsets::CLAIM_RESULT_ACCEPTED] != 0;
+    if (!accepted) log_refusal(result);
+    self->request->finish(accepted);
 }
 Callback* callback_move(Callback* self, void** storage, size_t) {
     *storage = nullptr;
@@ -35,13 +62,15 @@ const void* const kCallbackVtable[] = {
 
 namespace claim_request {
 
-Request::Request(const char* name, void (*resume)()) : name_(name), resume_(resume) {}
+Request::Request(const char* name, void (*resume)(), const char* notice)
+    : name_(name), resume_(resume), notice_(notice) {}
 
-bool Request::begin(uint64_t key) {
+bool Request::begin(uint64_t key, const std::string& detail) {
     const ULONGLONG now = GetTickCount64();
     if (now < retry_at_ && (in_flight_ || key == key_)) return false;
     in_flight_ = true;
     key_       = key;
+    detail_    = detail;
     retry_at_  = now + kRetryMs;
     thread_    = GetCurrentThreadId();
     return true;
@@ -49,11 +78,13 @@ bool Request::begin(uint64_t key) {
 
 void Request::finish(bool accepted) {
     in_flight_ = false;
-    logger::write("[claims] %s: %s\n", name_, accepted ? "claimed" : "refused");
+    logger::write("[claims] %s: %s\n", name_, accepted ? "accepted" : "refused");
     if (accepted) {
         char title[64];
-        snprintf(title, sizeof(title), "%s claimed", name_);
-        features::notify::push(features::notify::Kind::Info, title, nullptr);
+        if (notice_) snprintf(title, sizeof(title), "%s", notice_);
+        else         snprintf(title, sizeof(title), "%s claimed", name_);
+        features::notify::push(features::notify::Kind::Info, title,
+                               detail_.empty() ? nullptr : detail_.c_str());
     }
     if (GetCurrentThreadId() == thread_) resume_();
 }
