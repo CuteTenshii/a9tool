@@ -3,6 +3,7 @@ add_library(cheat SHARED
     hooks/d3d12_hook.cpp
     game/race.cpp
     game/car.cpp
+    game/collectible.cpp
     game/career.cpp
     game/racer_state.cpp
     game/build_guard.cpp
@@ -18,6 +19,7 @@ add_library(cheat SHARED
     features/speedrun.cpp
     features/route.cpp
     features/rivals.cpp
+    features/pickups.cpp
     features/countdown.cpp
     features/wallet.cpp
     features/garage.cpp

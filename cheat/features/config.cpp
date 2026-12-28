@@ -32,6 +32,7 @@ const Entry kEntries[] = {
     { "autopilot_enabled",    Kind::Bool,  &features::autopilot::enabled     },
     { "speedrun_enabled",     Kind::Bool,  &features::speedrun::enabled      },
     { "fastest_road",         Kind::Bool,  &features::route::fastest_enabled },
+    { "collect_items",        Kind::Bool,  &features::pickups::enabled       },
     { "dumb_rivals",          Kind::Bool,  &features::rivals::dumb_enabled   },
     { "rivals_dumbness",      Kind::Int,   &features::rivals::dumbness       },
     { "skip_countdown",       Kind::Bool,  &features::countdown::skip_enabled },

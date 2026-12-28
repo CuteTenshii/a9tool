@@ -219,6 +219,7 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
     features::speedrun::tick(controller, local_car, delta_us, new_race);
     features::route::tick(local_car, new_race);
     features::rivals::tick(local_car, delta_us);
+    features::pickups::tick(local_car, new_race);
 
     return result;
 }
@@ -268,6 +269,7 @@ void game::install_hooks() {
     features::speedrun::install_hook(s_base);
     features::route::install_hook(s_base);
     features::rivals::install_hook(s_base);
+    features::pickups::install_hook(s_base);
     features::countdown::install_hook(s_base);
     features::speedhack::install_hook(s_base);
     features::fov::install_hook(s_base);

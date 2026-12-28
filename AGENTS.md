@@ -177,6 +177,12 @@ at random, the AI takes the track's default road. The car's route calls it for e
 plans ahead, whenever the car enters a new one. It compares roads by length plus 0.5 m per degree
 of turning, a cost fitted to the `[drive]` lines of 43 logged runs. A wreck adds to the road that was chosen, not to
 the one the game has the car on, which can already be the neighbour (`a9tool_roads.bin`).
+`features/pickups.cpp` steers at the items of events (gingerbread men, pizzas). Tracks hold them as
+collectibles of the types `0xc` to `0xe`. An event can swap one type for another, such as `0xd` for
+`0xc`, and an item is only available while the car is within 300 m. After the finish a car drives on
+behind the results screen, so ignore what is logged from then on. The race has no list of them, so the constructor and the
+destructor are hooked. The steering is the AI's own `AI_STEER_TO_POINT_RVA`, with the target
+replaced for that one call.
 `features/countdown.cpp` turns on the game's own skip flag (`COUNTDOWN_SKIP_FLAG_RVA`) while the
 countdown starts. Do not end it later: on tracks with a start scene the countdown's update slot is
 empty, the scene runs it, and the race's skip method (vtable slot 0x18) starts the cars while the

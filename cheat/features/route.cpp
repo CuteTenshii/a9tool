@@ -38,7 +38,7 @@ constexpr float kWreckMeters = 130.0f;
 constexpr char     kFileName[] = "a9tool_roads.bin";
 constexpr uint32_t kFileFormat = 0x31445241;   // "ARD1"
 
-struct Point { float x, y, z; };
+using Point = Vec3;
 
 // Kept between sessions. Counts a road once per race, however many laps there are.
 struct History {
@@ -56,6 +56,7 @@ struct Road {
     float               start_heading = 0.0f;
     float               end_heading   = 0.0f;
     std::vector<RoadId> successors;
+    std::vector<uintptr_t> items{};            // what events put on it
 };
 
 struct Way {
@@ -89,6 +90,7 @@ uint32_t            s_seen_race   = 0;
 void*               s_seen_track  = nullptr;
 RoadId              s_last_road = kNoRoad;
 std::vector<RoadId> s_logged_forks;
+std::vector<RoadId> s_logged_detours;
 std::vector<Road>   s_roads;
 std::vector<RoadId>   s_planned;
 std::vector<uint64_t> s_driven;             // keys, this race
@@ -231,7 +233,8 @@ Road road_of(void* track, RoadId id) {
     Road road{ .id = id, .successors = read_successors(object) };
     const std::vector<Point> points = read_points(object);
     measure(road, points);
-    road.key = key_of(id, points);
+    road.key   = key_of(id, points);
+    road.items = features::pickups::along(points);
     if (road.key) {
         // One more drive than there were, so that a single wreck does not count as certain.
         const History& past = history_of(road.key);
@@ -319,6 +322,47 @@ RoadId fastest_road(void* track, const Road& fork, RoadId chosen) {
     return best;
 }
 
+struct ItemCount {
+    RoadId  id;
+    int32_t items;
+};
+
+// The most items the car can pass from the start of a road to the end of the lap or the track.
+int32_t most_items(void* track, RoadId from, RoadId fork, std::vector<ItemCount>& counted) {
+    if (from == fork || counted.size() >= kMaxRoads) return 0;
+    for (const ItemCount& c : counted)
+        if (c.id == from) return c.items;
+    // Counts as empty until it is done, which ends a loop that does not pass the fork.
+    const size_t index = counted.size();
+    counted.push_back({ from, 0 });
+    const Road road = road_of(track, from);
+    int32_t    rest = 0;
+    for (const RoadId id : road.successors)
+        rest = std::max(rest, most_items(track, id, fork, counted));
+    return counted[index].items = features::pickups::left(road.items) + rest;
+}
+
+// Another road than the preferred one only when it leads to the same place past more items.
+RoadId road_with_most_items(void* track, const Road& fork, RoadId preferred) {
+    std::vector<ItemCount> counted;
+    const RoadId  goal  = best_way(track, preferred, fork).id;
+    const int32_t usual = most_items(track, preferred, fork.id, counted);
+    RoadId        best  = preferred;
+    int32_t       most  = usual;
+    for (const RoadId id : fork.successors) {
+        const int32_t items = most_items(track, id, fork.id, counted);
+        if (items <= most || best_way(track, id, fork).id != goal) continue;
+        best = id;
+        most = items;
+    }
+    if (best != preferred && !contains(s_logged_detours, fork.id)) {
+        s_logged_detours.push_back(fork.id);
+        logger::write("[route] fork at road %lld: %lld for %d item(s) instead of %d\n",
+                      static_cast<long long>(fork.id), static_cast<long long>(best), most, usual);
+    }
+    return best;
+}
+
 // The wreck belongs to the road that was chosen: a car about to hit something can be taken
 // for being on the road next to it.
 void record_wreck() {
@@ -358,8 +402,9 @@ RoadId* hk_choose_road(uintptr_t driver, RoadId* out, void* track, uintptr_t roa
     hookguard::Scope guard;
     RoadId* const   result = o_choose_road(driver, out, track, road);
     const uintptr_t player = s_player_car.load();
-    if ((!features::route::fastest_enabled && !features::drive_log::enabled) || !player ||
-        game::car::from_driver(driver) != player)
+    const bool      collect = features::pickups::active();
+    if ((!features::route::fastest_enabled && !features::drive_log::enabled && !collect) ||
+        !player || game::car::from_driver(driver) != player)
         return result;
 
     record_wreck();
@@ -369,6 +414,7 @@ RoadId* hk_choose_road(uintptr_t driver, RoadId* out, void* track, uintptr_t roa
         s_seen_track  = track;
         s_last_road = kNoRoad;
         s_logged_forks.clear();
+        s_logged_detours.clear();
         s_roads.clear();
         s_planned.clear();
         s_driven.clear();
@@ -385,6 +431,7 @@ RoadId* hk_choose_road(uintptr_t driver, RoadId* out, void* track, uintptr_t roa
     }
     const RoadId best = fastest_road(track, fork, *result);
     if (features::route::fastest_enabled) *result = best;
+    if (collect) *result = road_with_most_items(track, fork, *result);
     s_planned.push_back(*result);
     return result;
 }

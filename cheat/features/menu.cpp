@@ -475,6 +475,13 @@ void features::menu::render() {
                                   "Roads where the car was wrecked count as slower.\n"
                                   "Also used by the farm.");
             ImGui::EndDisabled();
+            ImGui::BeginDisabled(!features::pickups::available() ||
+                                 (!features::autopilot::enabled && !features::farm::enabled()));
+            changed |= ImGui::Checkbox("Collect event items", &features::pickups::enabled);
+            ImGui::SetItemTooltip("Drives through the items an event puts on the track, such as\n"
+                                  "gingerbread men or pizzas, and takes the road with the most of\n"
+                                  "them. Can cost time. Also used by the farm.");
+            ImGui::EndDisabled();
             ImGui::Unindent();
             ImGui::BeginDisabled(!features::rivals::available());
             changed |= ImGui::Checkbox("Dumb rivals", &features::rivals::dumb_enabled);

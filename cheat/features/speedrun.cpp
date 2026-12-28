@@ -91,7 +91,8 @@ bool driving() {
 
 // A shockwave started in the air lands the car too fast for the AI to steer.
 bool should_start(uintptr_t car, const game::car::Nitro& nitro) {
-    if (nitro.points < nitro.max * kFull || s_drifting.load() || game::car::is_jumping(car))
+    if (nitro.points < nitro.max * kFull || s_drifting.load() || game::car::is_jumping(car) ||
+        features::pickups::lining_up())
         return false;
     return features::nitro::enabled || s_acceleration > kStartAcceleration;
 }
@@ -181,7 +182,10 @@ void hk_apply_nitro(uintptr_t driver, const WantedLevel* wanted) {
         return;
     }
     if (!driving() || !player || car != player) {
-        o_apply_nitro(driver, wanted);
+        const bool wait = player && car == player && features::pickups::lining_up() &&
+                          !game::car::nitro(car).firing;
+        const WantedLevel none{};
+        o_apply_nitro(driver, wait ? &none : wanted);
         return;
     }
     const int32_t     level = s_burn_level.load();

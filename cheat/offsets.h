@@ -160,6 +160,10 @@ namespace offsets {
     constexpr uintptr_t AI_STEERING_DRIFT           = 0x00; // bool, from the path it picked
     constexpr uintptr_t AI_STEERING_VALUE           = 0x04; // float, -1 to 1
     constexpr uintptr_t AI_DRIVER_TARGET            = 0xa8; // float[3]: the road point it steers at
+    constexpr uintptr_t AI_DRIVER_DIRECTION         = 0xb4; // float[3]: where the road goes there
+    // int64_t(driver, float* steer, float* drift): steers at AI_DRIVER_TARGET. AI_STEER_RVA's own
+    // fallback at low speed. The steering still has to be limited to -1..1.
+    constexpr uintptr_t AI_STEER_TO_POINT_RVA       = 0x4882010;
     // int64_t*(driver, int64_t* out, track, road): the road to take at the end of another one.
     // Switching an AI driver on (sub_144885650) hands this to its route.
     constexpr uintptr_t AI_CHOOSE_ROAD_RVA          = 0x48852d0;
@@ -174,6 +178,24 @@ namespace offsets {
     // car interface = view + 8 + vbtable entry, with view = *(driver + AI_DRIVER_CAR).
     constexpr uintptr_t AI_DRIVER_CAR               = 0x18;
     constexpr uintptr_t AI_DRIVER_CAR_VBTABLE_ENTRY = 0x1c;
+
+    // ---- Collectibles ----
+    // collectible*(self, ..., int complete): the race's own class, with the player's effects.
+    constexpr uintptr_t CREATE_COLLECTIBLE_RVA  = 0x509b30;
+    // void*(self, uint8_t flags): its deleting destructor, vtable slot 0x10.
+    constexpr uintptr_t DESTROY_COLLECTIBLE_RVA = 0x509eb0;
+    constexpr uintptr_t COLLECTIBLE_POSITION    = 0x18;  // float[3], in the world
+    constexpr uintptr_t COLLECTIBLE_LOGIC       = 0x148;
+    constexpr uintptr_t COLLECTIBLE_EFFECT      = 0x158;
+    // What this race put there (sub_14050a1c0). Its first method returns the type, too.
+    constexpr uintptr_t COLLECTIBLE_EFFECT_DEFINITION      = 0x20;
+    constexpr uintptr_t COLLECTIBLE_LOGIC_IFACE            = 0x50;
+    constexpr uintptr_t COLLECTIBLE_LOGIC_IFACE_VTABLE_RVA = 0x65dc498; // uint8_t type() first
+    constexpr uintptr_t COLLECTIBLE_LOGIC_PICKED_UP        = 0xf8;      // bool
+    constexpr uintptr_t COLLECTIBLE_LOGIC_AVAILABLE        = 0xfb;      // bool, from sub_1447e47e0
+    // The types events swap for their own items. Available within 300 m of a car.
+    constexpr uint8_t   COLLECTIBLE_FIRST_PLACEHOLDER      = 0xc;
+    constexpr uint8_t   COLLECTIBLE_LAST_PLACEHOLDER       = 0xe;
 
     // int64_t(mode, int64_t* delta_us): one race frame. Hands the delta to the physics
     // step (sub_1446bc850), the race logic and the timers. Safe to call again right away: its

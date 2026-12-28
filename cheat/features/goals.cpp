@@ -306,6 +306,7 @@ void log_finish(const char* race, int32_t event_id, const uint8_t* stats, size_t
                   features::goals::enabled ? "completing them" : "reporting real stats");
     features::drive_log::race_finished(stats);
     features::rivals::race_over();
+    features::pickups::race_over();
 }
 
 int64_t hk_career_finish(void* service, const int32_t* attempt_id, uint8_t* stats,
