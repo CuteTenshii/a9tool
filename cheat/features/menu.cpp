@@ -158,6 +158,13 @@ static void render_visuals_tab(bool& changed) {
     if (!features::fov::available())
         ImGui::TextDisabled("Custom FOV: not available on this game build");
     changed |= ImGui::Checkbox("FPS overlay", &features::menu::show_fps);
+    ImGui::BeginDisabled(!features::car_names::available());
+    changed |= ImGui::Checkbox("Always show names on cars", &features::car_names::always_enabled);
+    ImGui::SetItemTooltip("The game only shows the names of cars up to 3 places ahead of you\n"
+                          "and within 60 m, and fades them out with the distance.");
+    ImGui::EndDisabled();
+    if (!features::car_names::available())
+        ImGui::TextDisabled("Names on cars: not available on this game build");
     ImGui::BeginDisabled(!features::result_ping::available());
     changed |= ImGui::Checkbox("Show ping in race results", &features::result_ping::enabled);
     ImGui::SetItemTooltip("Adds each player's ping next to the name after a multiplayer race.");

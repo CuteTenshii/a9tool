@@ -282,6 +282,7 @@ void game::install_hooks() {
     features::underpowered::install_hook(s_base);
     features::hints::install_hook(s_base);
     features::analytics::install_hook(s_base);
+    features::car_names::install_hook(s_base);
     features::result_ping::install_hook(s_base);
     features::platform_icon::install_hook(s_base);
     features::device_id::init(s_base);

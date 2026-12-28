@@ -295,6 +295,16 @@ namespace result_ping {
     bool available();
 }
 
+namespace car_names {
+    // Shows the names above all cars, not just above those close ahead.
+    extern bool always_enabled;
+
+    void install_hook(uintptr_t base);
+
+    // False when the names could not be hooked on this build.
+    bool available();
+}
+
 namespace platform_icon {
     // Shows which platform the other players are on instead of just mobile, PC or console.
     extern bool real_enabled;

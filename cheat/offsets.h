@@ -313,6 +313,30 @@ namespace offsets {
     constexpr uintptr_t HUD_PAUSE_RVA             = 0x21bc610;
     constexpr uintptr_t HUD_VT_PAUSE              = 0x240;
 
+    // ---- Names above cars ("flying HUD") ----
+    // void(hud), every frame: shows the tag of a car that is up to 3 places ahead and within 60 m.
+    constexpr uintptr_t UPDATE_TAGS_RVA      = 0x26eb9a0;
+    constexpr uintptr_t HUD_RACE             = 0x228;
+    constexpr uintptr_t HUD_LOCAL_PLAYER     = 0x238;
+    constexpr uintptr_t HUD_TAGS             = 0x378; // vector of tag*, in the order of the cars
+    constexpr uintptr_t HUD_TAGS_ALLOWED     = 0x3c1; // bool
+    constexpr uintptr_t LOCAL_PLAYER_VT_GET  = 0x18;  // player**(holder, player** out)
+    // Virtual base table of these objects, and the entries used in it.
+    constexpr uintptr_t HUD_OBJECT_BASES     = 0x08;
+    constexpr uintptr_t RACE_VIEW_ENTRY      = 0x04;
+    constexpr uintptr_t PLAYER_CAR_ENTRY     = 0x0c;
+    constexpr uintptr_t TAG_VIEW_ENTRY       = 0x08;
+    constexpr uintptr_t RACE_VIEW_VT_CARS    = 0x20;  // list*(race)
+    constexpr uintptr_t RACE_VIEW_VT_STATE   = 0x90;  // int(race)
+    constexpr int32_t   RACE_VIEW_RUNNING    = 3;
+    constexpr uintptr_t CAR_LIST_VT_AT       = 0x58;  // car**(list, car** out, size_t index)
+    // The game shows no tag unless the first is true and the second false.
+    constexpr uintptr_t TAGGED_CAR_VT_SHOWN  = 0x120; // bool(car)
+    constexpr uintptr_t TAGGED_CAR_VT_HIDDEN = 0x188; // bool(car)
+    constexpr uintptr_t SET_TAG_VISIBLE_RVA  = 0x29768b0; // void(tag view, bool)
+    // void(tag widget, const float*): 1 is opaque. The game fades the tag out with the distance.
+    constexpr uintptr_t SET_TAG_OPACITY_RVA  = 0x21d0ae0;
+
     // ---- Platform icons ----
     // int64_t(screen**, int platform, icon, int style, bool, bool): shows the exact platform only
     // when it is the player's own, else a generic mobile, PC or console icon. Platforms: 1 and 2
