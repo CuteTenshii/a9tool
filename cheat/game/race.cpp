@@ -283,6 +283,7 @@ void game::install_hooks() {
     features::hints::install_hook(s_base);
     features::analytics::install_hook(s_base);
     features::result_ping::install_hook(s_base);
+    features::platform_icon::install_hook(s_base);
     features::device_id::init(s_base);
     features::packs::init(s_base);
     features::season::init(s_base);

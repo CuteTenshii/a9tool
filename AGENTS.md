@@ -288,6 +288,11 @@ The game's own UI can be changed: a text label's slot `LABEL_VT_SET_TEXT` takes 
 `CREATE_STRING_RVA`. `features/result_ping.cpp` does that in the multiplayer results. The game spells
 the icons there `lattency_icon_*`; `connection_icon` elsewhere only means "online".
 
+The game knows every player's exact platform and shows a generic icon unless it matches your own
+(`SHOW_PLATFORM_ICON_RVA`). `features/platform_icon.cpp` loads the exact icon in place of the generic
+one, and the generic one when that fails. The file names in the `.pack` files are hashes, so which
+icons exist only shows in game.
+
 The device ID ("HDIDFV") is a random UUID in the game's encrypted store, which is one entry in
 Windows' Credential Manager (`Gameloft_LSS_<exe name>`) and also holds other keys, so
 `features/device_id.cpp` removes only that key. `HDIDFV.bin` is a fallback the game reads when the

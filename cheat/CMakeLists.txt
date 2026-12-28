@@ -31,6 +31,7 @@ add_library(cheat SHARED
     features/hints.cpp
     features/analytics.cpp
     features/result_ping.cpp
+    features/platform_icon.cpp
     features/device_id.cpp
     features/claim_request.cpp
     features/claims.cpp

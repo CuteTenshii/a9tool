@@ -164,6 +164,14 @@ static void render_visuals_tab(bool& changed) {
     ImGui::EndDisabled();
     if (!features::result_ping::available())
         ImGui::TextDisabled("Ping in race results: not available on this game build");
+    ImGui::BeginDisabled(!features::platform_icon::available());
+    changed |= ImGui::Checkbox("Show real platform icons", &features::platform_icon::real_enabled);
+    ImGui::SetItemTooltip("Shows if a player is on Android, Xbox, PlayStation and so on,\n"
+                          "instead of just mobile, PC or console. Icons this version of the\n"
+                          "game does not have stay generic.");
+    ImGui::EndDisabled();
+    if (!features::platform_icon::available())
+        ImGui::TextDisabled("Platform icons: not available on this game build");
     ImGui::Separator();
     changed |= ImGui::Checkbox("Minimap ESP", &features::esp::enabled);
 

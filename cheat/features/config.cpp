@@ -31,6 +31,7 @@ const Entry kEntries[] = {
     { "invuln_enabled",       Kind::Bool,  &features::invuln::enabled        },
     { "instant_respawn",      Kind::Bool,  &features::respawn::instant_enabled },
     { "result_ping",          Kind::Bool,  &features::result_ping::enabled  },
+    { "real_platform_icons",  Kind::Bool,  &features::platform_icon::real_enabled },
     { "autopilot_enabled",    Kind::Bool,  &features::autopilot::enabled     },
     { "speedrun_enabled",     Kind::Bool,  &features::speedrun::enabled      },
     { "fastest_road",         Kind::Bool,  &features::route::fastest_enabled },

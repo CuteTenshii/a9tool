@@ -295,6 +295,16 @@ namespace result_ping {
     bool available();
 }
 
+namespace platform_icon {
+    // Shows which platform the other players are on instead of just mobile, PC or console.
+    extern bool real_enabled;
+
+    void install_hook(uintptr_t base);
+
+    // False when the icons could not be hooked on this build.
+    bool available();
+}
+
 namespace device_id {
     void init(uintptr_t base);
 

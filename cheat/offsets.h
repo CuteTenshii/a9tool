@@ -313,6 +313,22 @@ namespace offsets {
     constexpr uintptr_t HUD_PAUSE_RVA             = 0x21bc610;
     constexpr uintptr_t HUD_VT_PAUSE              = 0x240;
 
+    // ---- Platform icons ----
+    // int64_t(screen**, int platform, icon, int style, bool, bool): shows the exact platform only
+    // when it is the player's own, else a generic mobile, PC or console icon. Platforms: 1 and 2
+    // Apple, 3 Android, 4 Windows, 5 Xbox, 6 Steam, 7 Epic, 8 PlayStation, 9 Switch.
+    constexpr uintptr_t SHOW_PLATFORM_ICON_RVA = 0x21a2200;
+    // path*(path* out, int platform, int style): the exact platform's icon.
+    constexpr uintptr_t PLATFORM_ICON_PATH_RVA = 0x21a0d70;
+    // int64_t(screen**, icon, const path*): changes nothing when the file is missing.
+    constexpr uintptr_t LOAD_ICON_RVA          = 0xae2fa0;
+    // void*(result*, screen, const path*): loads any layout file, used by LOAD_ICON_RVA.
+    constexpr uintptr_t LOAD_LAYOUT_RVA        = 0xae06b0;
+    constexpr uintptr_t LAYOUT_RESULT_OK       = 0x08; // bool, false when the file is missing
+    constexpr uintptr_t FREE_PATH_RVA          = 0x28a0f0; // void(path + PATH_CONTENTS)
+    constexpr uintptr_t PATH_CONTENTS          = 0x08;
+    constexpr uintptr_t PATH_SIZE              = 0x30;
+
     // ---- Multiplayer results ----
     // void(row): fills one row of the results. The game picks the "lattency_icon_*" in it from the
     // player's latency level.
