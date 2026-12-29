@@ -31,6 +31,7 @@ add_library(cheat SHARED
     features/evidence.cpp
     features/countdown.cpp
     features/wallet.cpp
+    features/car_spoof.cpp
     features/garage.cpp
     features/goals.cpp
     features/underpowered.cpp

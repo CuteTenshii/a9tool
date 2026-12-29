@@ -197,6 +197,21 @@ These rewards (`features/map_rewards.cpp`, "satellites" in the game's names) bel
 events. The walk goes career, seasons, events, and `ClaimSatelliteReward` takes the event's id.
 **The career service's later slots are cheat requests, never call them.**
 
+### Car ownership
+
+Every car of the garage is of one class (`LISTED_CAR_VTABLE_RVA`), and the game asks its slot
+`LISTED_CAR_VT_OWNED` whether you own it. The check looks the car up in the profile, and nothing
+calls it directly. `features/car_spoof.cpp` replaces that one entry, which must be put back on
+unload.
+
+**Our own code must ask `game::garage::is_owned`, never the slot.** It calls the game's check
+directly, so star-ups, car unlocks and the farm keep the real answer while the spoof is on.
+
+When the garage loads (the check at `0x1af2617`), the game also copies the
+owned cars into a second list at `garage+0x268`. A spoof switched on later does not change that
+list. After a reconnect with the spoof on, it should hold every car until the next one with it off.
+Not tested in game yet.
+
 ### Car unlocks
 
 Confirmed in game on 2026-12-29: the unlock was accepted and cost no credits or tokens.

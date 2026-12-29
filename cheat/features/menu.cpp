@@ -98,6 +98,15 @@ static void render_general_tab(bool& changed) {
         ImGui::TextDisabled("Garage level: not available on this game build");
     else if (features::garage::real_level() >= 0)
         ImGui::TextDisabled("Real level: %d", features::garage::real_level());
+    ImGui::BeginDisabled(!features::car_spoof::available());
+    changed |= ImGui::Checkbox("Show all cars as owned", &features::car_spoof::enabled);
+    ImGui::SetItemTooltip("Only changes what this client shows. The server keeps your real\n"
+                          "cars. Screens already open may need to be reopened.\n"
+                          "If you start a race or upgrade a car you do not own, the game\n"
+                          "sends that request to the server.");
+    ImGui::EndDisabled();
+    if (!features::car_spoof::available())
+        ImGui::TextDisabled("Show all cars: not available on this game build");
     ImGui::BeginDisabled(!features::wallet::available());
     render_balance_spoof("Spoof credits", "Credits", features::wallet::credits,
                          features::wallet::real_credits(), changed);

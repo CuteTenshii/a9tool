@@ -24,7 +24,10 @@ bool game::garage::read_cars(void* provider, std::vector<void*>& cars) {
 }
 
 bool game::garage::is_owned(void* car) {
-    return mem::vcall<bool>(car, offsets::LISTED_CAR_VT_OWNED);
+    const uintptr_t base = mem::module_base();
+    if (!mem::has_vtable(car, base + offsets::LISTED_CAR_VTABLE_RVA))
+        return mem::vcall<bool>(car, offsets::LISTED_CAR_VT_OWNED);
+    return reinterpret_cast<bool(*)(void*)>(base + offsets::LISTED_CAR_IS_OWNED_RVA)(car);
 }
 
 int32_t game::garage::car_id(void* car) {

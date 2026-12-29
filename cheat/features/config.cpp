@@ -50,6 +50,7 @@ const Entry kEntries[] = {
     { "tokens_fixed_value",   Kind::Int,   &features::wallet::tokens.amount  },
     { "garage_enabled",       Kind::Bool,  &features::garage::enabled        },
     { "garage_level",         Kind::Int,   &features::garage::level          },
+    { "show_all_cars_owned",  Kind::Bool,  &features::car_spoof::enabled     },
     { "claims_enabled",       Kind::Bool,  &features::claims::enabled        },
     { "card_packs_enabled",   Kind::Bool,  &features::packs::card_enabled    },
     { "free_pack_enabled",    Kind::Bool,  &features::packs::free_enabled    },

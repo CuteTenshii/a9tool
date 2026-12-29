@@ -2,6 +2,7 @@
 #include "best_time.h"
 #include "notify.h"
 #include "../game/daily_event.h"
+#include "../game/garage.h"
 #include "../game/race.h"
 #include "../game/refill_popup.h"
 #include "../game/special_event.h"
@@ -675,7 +676,7 @@ bool out_of_fuel(void* car) {
 }
 
 bool can_drive(void* car) {
-    return mem::vcall<bool>(car, offsets::LISTED_CAR_VT_OWNED) ||
+    return game::garage::is_owned(car) ||
            mem::vcall<bool>(car, offsets::LISTED_CAR_VT_FREE_TRY);
 }
 

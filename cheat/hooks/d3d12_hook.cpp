@@ -497,6 +497,7 @@ bool hook::d3d12::shutdown() {
     features::farm::disable();
     MH_DisableHook(MH_ALL_HOOKS);
     features::wallet::remove();
+    features::car_spoof::remove();
 
     // MinHook relocates threads parked in a trampoline, but a thread already
     // running one of our hook bodies has to be waited out before anything it

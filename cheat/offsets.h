@@ -694,6 +694,9 @@ namespace offsets {
     constexpr uintptr_t CAR_LIST_VTABLE_RVA     = 0x64772f0;
     constexpr uintptr_t CAR_LIST_CARS_BEGIN     = 0x788; // pointers to the cars shown
     constexpr uintptr_t CAR_LIST_CARS_END       = 0x790;
+    // Set by the car's constructor (sub_14207e230). Every car of the garage is of this class.
+    constexpr uintptr_t LISTED_CAR_VTABLE_RVA   = 0x6426dd0;
+    constexpr uintptr_t LISTED_CAR_IS_OWNED_RVA = 0x207f510; // what LISTED_CAR_VT_OWNED holds
     constexpr uintptr_t LISTED_CAR_VT_ID        = 0x18;  // int32_t*(car, out)
     constexpr uintptr_t LISTED_CAR_VT_OWNED     = 0x40;  // bool(car)
     constexpr uintptr_t LISTED_CAR_VT_HAS_PARTS = 0x60;  // bool(car): built from parts instead

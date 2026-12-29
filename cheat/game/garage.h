@@ -15,6 +15,7 @@ struct OptionalInt {
 // laid out as expected.
 bool read_cars(void* provider, std::vector<void*>& cars);
 
+// The real state, whatever car_spoof shows the game.
 bool    is_owned(void* car);
 int32_t car_id(void* car);
 
