@@ -8,57 +8,35 @@ Proton.
 
 ## Features
 
+### Driving
+
 | Feature | What it does |
 |---|---|
-| Minimap and world ESP | Shows the other cars on a minimap panel, or as boxes on track |
 | Speed hack | Runs the race simulation 1x to 10x faster |
-| Custom FOV | Scales the race camera's field of view from 60% to 180% |
 | Infinite nitro | Refills your nitro whenever it drops below 90% |
 | Invulnerability | Stops collisions from wrecking your car |
-| Replay controls | A window with a time bar, pause and speeds from 0.1x to 4x, shown with the menu while the replay after a race plays. It can also show the game's race HUD with the names above cars, and the other cars' nitro. |
 | Instant respawn | Puts your car back on the road right after a wreck; the game waits 2 seconds. Wrecks still count. |
+
+### Auto-pilot
+
+| Feature | What it does |
+|---|---|
 | Auto-pilot | Lets the game's own AI drive your car |
 | Speedrun driving | Option of the auto-pilot and the farm: fires a shockwave whenever the nitro bar is full and does 360s in jumps. It only drifts where the road really turns. With Infinite nitro it fires as often as it can, but not when the car is too fast for a corner ahead, and it drifts sooner at high speed. In one career event it cut the average time from 99.3 s to 95.7 s, over 3 races each |
 | Take straighter roads | Option of the auto-pilot and the farm, off by default: wherever the road forks, picks the way that should be fastest, counting its length, its turns and how often the car was wrecked there. |
 | Collect event items | Option of the auto-pilot and the farm, off by default: drives through the items an event puts on its tracks, such as gingerbread men or pizzas, and takes the road with the most of them at a fork. Can cost time: in one race it took detours at four forks and finished 18 s later. Items in a sharp turn can be missed. Confirmed in game with event items, a race without any is not tested yet |
-| Dumb rivals | The AI cars in career races, daily events and special events weave across the road and never use nitro. Those close ahead of you drive straight until you have passed them. Your own car is left alone, on auto-pilot too. Off by default, with a slider for how badly they steer |
-| Skip countdown | Starts career races, daily events and special events without the 3-2-1. The camera fly-by before it still plays. Off by default. Confirmed in game |
-| Driving log | Debug option: writes your car's speed, nitro use and race time to the log |
-| Auto-farm career race | Plays the career for you: starts with the race you start, then takes the next event on the map with flags left, switching to another of your cars when one is out of fuel. Can also repeat one event. Stops at a race limit or at a popup it does not know. Only spends tokens with the option below. Moving on to the next event and switching cars are confirmed in game, repeating one event is not yet |
-| Claim free fuel refills | Option of the auto-farms, off by default: refills an empty tank with the refill popup's free Claim button while the game still offers one, then races on with the same car. Confirmed in game |
-| Claim free ticket refills | Option of the daily and special event farms, off by default: once too few tickets are left for a race, claims more with the ticket popup's free Claim button while the game still offers one. Confirmed with daily event tickets; the Showroom popup is not tested yet |
-| Then pay with tokens | Option of the two above, off by default: once no free claim is left, spends your real tokens with the popup's token button, up to a limit per farm run (100 unless you change it). Fuel is only paid for when none of your usable cars has any. Tickets are always refilled completely, so every missing one is paid for. The farm stops, and shows the price, when a refill would go over the limit. Confirmed in game with event tickets, fuel is not tested yet |
-| Auto-farm daily event | Repeats the daily event you start a race in until its solo rewards are won. Stops when tickets or fuel run out, at a race limit or at a popup it does not know. Only buys tickets with "Then pay with tokens" on. Repeating an event until its rewards are won is confirmed in game, running out of tickets or fuel is not yet |
-| Auto-farm special event | Repeats the stage of a Showroom event, or the race of an event made of several races such as "Jingle all the way", until its rewards are won. Stops when tickets or fuel run out, when a race wins nothing new with Race goals on, at a race limit or at a popup it does not know. Never uses autoplay or skips conditions, and only pays for tickets with "Then pay with tokens" on. Repeating a stage or race, winning its rewards and running out of tickets are confirmed in game, finishing a stage or running out of fuel is not yet |
+
+### Races
+
+| Feature | What it does |
+|---|---|
+| Race goals | Reports the finishing position or stats a career race or the solo reward of a daily or special event asks for. A reward for a fast time also changes your best time in that event |
 | Free restart | Restarting a career race or daily event from the pause menu goes on with the attempt you already paid for, so it uses no more fuel or tickets, and works with none left. Unloading the tool in the middle of a race forgets that attempt |
 | Restart if slower than my best | Option of Free restart, off by default: once a career race or daily event takes longer than your best time there, it restarts before the finish line, up to a number of times you set. Daily events use the BEST TIME the game shows; career races use the best one raced with the tool on. You can also type in a time to beat. Pauses while an auto-farm is on. |
-| Race goals | Reports the finishing position or stats a career race or the solo reward of a daily or special event asks for. A reward for a fast time also changes your best time in that event |
-| Ignore underpowered car warning | Starts a career race without the warning about your car's rank |
+| Dumb rivals | The AI cars in career races, daily events and special events weave across the road and never use nitro. Those close ahead of you drive straight until you have passed them. Your own car is left alone, on auto-pilot too. Off by default, with a slider for how badly they steer |
+| Skip countdown | Starts career races, daily events and special events without the 3-2-1. The camera fly-by before it still plays. Off by default. Confirmed in game |
 | Skip race mode explanations | Starts a race without the screen that explains its mode (Collector, Drift, Takedown and so on). Off by default, always on during an auto-farm. Confirmed in game |
-| Auto-claim | Claims finished daily goals and challenges in the main menu |
-| Credits multiplier | Claims the "multiply your credits" offer after a race, while you have some left, with the needle on the highest multiplier |
-| Auto-claim card packs | Claims the Premium Pack when it is free and the Bonus Packs you have left. Never spends tokens |
-| Auto-claim free pack | Claims the Classic Pack once its timer has run out |
-| Auto-claim VIP pack | Claims the free daily pack of your VIP level once its timer has run out |
-| Ignore linked ads platform | Skips the "Free Bonus Credits unavailable" block on accounts once linked to a platform that has ads, so the free claims can be sent. The server can still refuse them |
-| Auto-claim Legend Season | Claims the season tiers you have reached, like the CLAIM NOW button. Skips the "tier unlocked" popup, never buys tiers, and leaves mission rewards alone |
-| Auto-claim event passes | The same for the passes of special events, such as "Jingle all the way". Claims when the main menu or an event's page opens, and never buys a pass. While a farm runs, the "tier unlocked" popups are skipped even with this off, because the farm would stop at them. Confirmed in game |
-| Auto-claim collector rewards | Claims the "Collector Rewards" of special events such as "Jingle all the way", given for completed conditions, when the main menu or the event's page opens. Not for Showroom events. Confirmed in game |
-| Auto-claim career map rewards | Claims the unlocked rewards between career events, such as "10 Tokens" |
-| Auto-star up cars | Gives your cars their next star when the main menu opens and they have enough blueprints, like the STAR UP button, one car at a time. Uses up the blueprints and cannot be undone. Never unlocks new cars or buys upgrades. Also skips the "You have enough blueprints" screen for star-ups; that part is not tested in game yet. |
-| Skip Triumph reward screen | Shows a short message instead of the "Triumph reward unlocked" screen, whose CLAIM button only closes it. Not confirmed in game yet |
-| Always show names on cars | Keeps the names above all other cars on during a race. The game only shows them on cars up to 3 places ahead of you and within 60 m, and fades them out with the distance |
-| Show distance on cars | Adds how far each car is from yours, in metres, below the player's name above it |
-| Show ping in race results | Adds each player's ping in milliseconds next to the name in the results of a multiplayer race. The game only shows a colored icon for it |
-| Show real platform icons | Shows which platform each player is on (Android, Xbox, PlayStation and so on) instead of just mobile, PC or console. Icons this version of the game does not have stay generic |
-| Block analytics | On by default: empties the reports about what you do that the game sends to its server (`SendClientTrackingEvents`). An empty report still goes out, because the game hangs when one is missing |
-| Reset device ID | Deletes the random ID that tells the game's server which device this is, after asking you to confirm. The game makes a new one when you restart it. The old ID cannot be restored, and you may have to log in again. Deleting it works in game; the new ID after a restart is not confirmed yet |
-| Block evidences | Always on, two layers: the violation detector's only writer is blocked, so nothing is ever recorded, and the serialiser every race-end request shares (career, daily, special, party, endurance, gauntlet, roguelike, championship) sends its "evidences" list empty besides. Each finish logs what its request carries. The "tamperedHoneyPots" next to them, and the evidences the server already holds on your profile, are not this tool's records and are left alone |
-| Credits and token spoof | Shows balances you choose. The server keeps the real ones |
-| Garage level spoof | Makes the client read a garage level you choose |
-| Value scanner | Finds, inspects and freezes values in memory |
-
-Every successful auto-claim shows a short message on screen.
+| Ignore underpowered car warning | Starts a career race without the warning about your car's rank |
 
 Race goals change the position and stats a career race reports, only as far as its goals ask.
 A server that checks the race itself can still refuse them. Goals about the car you drive
@@ -66,8 +44,72 @@ A server that checks the race itself can still refuse them. Goals about the car 
 classic races, and winning for one other race type. Inject before starting the race: its
 goals are looked up from the event it was started with.
 
+### Auto-farm
+
+| Feature | What it does |
+|---|---|
+| Auto-farm career race | Plays the career for you: starts with the race you start, then takes the next event on the map with flags left, switching to another of your cars when one is out of fuel. Can also repeat one event. Stops at a race limit or at a popup it does not know. Only spends tokens with the option below. Moving on to the next event and switching cars are confirmed in game, repeating one event is not yet |
+| Auto-farm daily event | Repeats the daily event you start a race in until its solo rewards are won. Stops when tickets or fuel run out, at a race limit or at a popup it does not know. Only buys tickets with "Then pay with tokens" on. Repeating an event until its rewards are won is confirmed in game, running out of tickets or fuel is not yet |
+| Auto-farm special event | Repeats the stage of a Showroom event, or the race of an event made of several races such as "Jingle all the way", until its rewards are won. Stops when tickets or fuel run out, when a race wins nothing new with Race goals on, at a race limit or at a popup it does not know. Never uses autoplay or skips conditions, and only pays for tickets with "Then pay with tokens" on. Repeating a stage or race, winning its rewards and running out of tickets are confirmed in game, finishing a stage or running out of fuel is not yet |
+| Claim free fuel refills | Option of the auto-farms, off by default: refills an empty tank with the refill popup's free Claim button while the game still offers one, then races on with the same car. Confirmed in game |
+| Claim free ticket refills | Option of the daily and special event farms, off by default: once too few tickets are left for a race, claims more with the ticket popup's free Claim button while the game still offers one. Confirmed with daily event tickets; the Showroom popup is not tested yet |
+| Then pay with tokens | Option of the two above, off by default: once no free claim is left, spends your real tokens with the popup's token button, up to a limit per farm run (100 unless you change it). Fuel is only paid for when none of your usable cars has any. Tickets are always refilled completely, so every missing one is paid for. The farm stops, and shows the price, when a refill would go over the limit. Confirmed in game with event tickets, fuel is not tested yet |
+
+### Rewards and garage
+
+| Feature | What it does |
+|---|---|
+| Auto-claim | Claims finished daily goals and challenges in the main menu |
+| Auto-claim card packs | Claims the Premium Pack when it is free and the Bonus Packs you have left. Never spends tokens |
+| Auto-claim free pack | Claims the Classic Pack once its timer has run out |
+| Auto-claim VIP pack | Claims the free daily pack of your VIP level once its timer has run out |
+| Auto-claim Legend Season | Claims the season tiers you have reached, like the CLAIM NOW button. Skips the "tier unlocked" popup, never buys tiers, and leaves mission rewards alone |
+| Auto-claim event passes | The same for the passes of special events, such as "Jingle all the way". Claims when the main menu or an event's page opens, and never buys a pass. While a farm runs, the "tier unlocked" popups are skipped even with this off, because the farm would stop at them. Confirmed in game |
+| Auto-claim collector rewards | Claims the "Collector Rewards" of special events such as "Jingle all the way", given for completed conditions, when the main menu or the event's page opens. Not for Showroom events. Confirmed in game |
+| Auto-claim career map rewards | Claims the unlocked rewards between career events, such as "10 Tokens" |
+| Credits multiplier | Claims the "multiply your credits" offer after a race, while you have some left, with the needle on the highest multiplier |
+| Ignore linked ads platform | Skips the "Free Bonus Credits unavailable" block on accounts once linked to a platform that has ads, so the free claims can be sent. The server can still refuse them |
+| Skip Triumph reward screen | Shows a short message instead of the "Triumph reward unlocked" screen, whose CLAIM button only closes it. Not confirmed in game yet |
+| Auto-star up cars | Gives your cars their next star when the main menu opens and they have enough blueprints, like the STAR UP button, one car at a time. Uses up the blueprints and cannot be undone. Never unlocks new cars or buys upgrades. Also skips the "You have enough blueprints" screen for star-ups; that part is not tested in game yet. |
+
+Every successful auto-claim shows a short message on screen.
+
+### Display and replays
+
+| Feature | What it does |
+|---|---|
+| Minimap and world ESP | Shows the other cars on a minimap panel, or as boxes on track |
+| Custom FOV | Scales the race camera's field of view from 60% to 180% |
+| Always show names on cars | Keeps the names above all other cars on during a race. The game only shows them on cars up to 3 places ahead of you and within 60 m, and fades them out with the distance |
+| Show distance on cars | Adds how far each car is from yours, in metres, below the player's name above it |
+| Show ping in race results | Adds each player's ping in milliseconds next to the name in the results of a multiplayer race. The game only shows a colored icon for it |
+| Show real platform icons | Shows which platform each player is on (Android, Xbox, PlayStation and so on) instead of just mobile, PC or console. Icons this version of the game does not have stay generic |
+| Replay controls | A window with a time bar, pause and speeds from 0.1x to 4x, shown with the menu while the replay after a race plays. It can also show the game's race HUD with the names above cars, and the other cars' nitro. |
+
+### Spoofed values
+
+| Feature | What it does |
+|---|---|
+| Credits and token spoof | Shows balances you choose. The server keeps the real ones |
+| Garage level spoof | Makes the client read a garage level you choose |
+
 The HUD caches the numbers it shows. A changed value can be live in the game logic while
 the screen still shows the old one, until the next update from the server.
+
+### Data sent to the server
+
+| Feature | What it does |
+|---|---|
+| Block analytics | On by default: empties the reports about what you do that the game sends to its server (`SendClientTrackingEvents`). An empty report still goes out, because the game hangs when one is missing |
+| Block evidences | Always on, two layers: the violation detector's only writer is blocked, so nothing is ever recorded, and the serialiser every race-end request shares (career, daily, special, party, endurance, gauntlet, roguelike, championship) sends its "evidences" list empty besides. Each finish logs what its request carries. The "tamperedHoneyPots" next to them, and the evidences the server already holds on your profile, are not this tool's records and are left alone |
+| Reset device ID | Deletes the random ID that tells the game's server which device this is, after asking you to confirm. The game makes a new one when you restart it. The old ID cannot be restored, and you may have to log in again. Deleting it works in game; the new ID after a restart is not confirmed yet |
+
+### Debugging
+
+| Feature | What it does |
+|---|---|
+| Value scanner | Finds, inspects and freezes values in memory |
+| Driving log | Debug option: writes your car's speed, nitro use and race time to the log |
 
 ## Supported game build
 
