@@ -22,6 +22,10 @@ not MinGW): `.\scripts\build.ps1` finds VS via `vswhere`, and the root CMakeList
 the static CRT (`CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`) for the same
 no-runtime-DLL reason. MSVC output lands in `build/<target>/Release/`.
 
+## Inject (Windows)
+
+    .\scripts\inject.ps1    # starts the game if needed, waits up to 240 s for it
+
 ## Inject (Steam Proton)
 
     ./scripts/inject-proton.sh            # starts the game if needed, waits up to 240 s for it

@@ -160,11 +160,12 @@ This writes `build/cheat/a9cheat.dll` and `build/injector/a9inject.exe`.
 ### Windows
 
 ```powershell
-.\build\injector\Release\a9inject.exe Asphalt9_Steam_x64_rtl.exe .\build\cheat\Release\a9cheat.dll
+.\scripts\inject.ps1
 ```
 
-The injector waits up to 30 seconds for the game to start, then up to 60 seconds for it to
-load Direct3D. If it reports "access denied", run it as Administrator.
+The script starts the game through Steam if it isn't running, then injects. The injector
+waits up to 60 seconds for the game to load Direct3D. If it reports "access denied", run
+the script as Administrator.
 
 ### Linux (Steam Proton)
 
@@ -205,7 +206,7 @@ The HUD rounds decimals, so use the Float type with a tolerance for those.
 
 | File | Written by | Where |
 |---|---|---|
-| `a9inject_log.txt` | Injector | The folder you ran it from (the repo root with `inject-proton.sh`) |
+| `a9inject_log.txt` | Injector | The folder you ran it from (the repo root with the inject scripts) |
 | `a9cheat_debug.txt` | DLL | `%TEMP%` |
 | `a9cheat_crash_<pid>.dmp` | DLL, after a crash | `%TEMP%` |
 
@@ -230,7 +231,7 @@ Under Proton, `%TEMP%` is inside the game's prefix:
 ```
 cheat/       the injected DLL: hooks, game structures, features, utilities
 injector/    a9inject.exe
-scripts/     build.ps1 (Windows build), inject-proton.sh (Linux injection)
+scripts/     build.ps1 and inject.ps1 (Windows), inject-proton.sh (Linux injection)
 tools/       Python helpers for finding offsets
 docs/        feature guide
 vendor/      Dear ImGui and MinHook submodules
