@@ -279,6 +279,16 @@ static void render_rewards_tab(bool& changed) {
     ImGui::EndDisabled();
     if (!features::map_rewards::available())
         ImGui::TextDisabled("Career map rewards: not available on this game build");
+    ImGui::BeginDisabled(!features::car_unlock::available());
+    changed |= ImGui::Checkbox("Auto-unlock cars", &features::car_unlock::enabled);
+    ImGui::SetItemTooltip("Unlocks new cars when the main menu opens or refreshes and you\n"
+                          "have all their blueprints, like the UNLOCK CAR button.\n"
+                          "Cars sold for credits or tokens and cars built from parts are\n"
+                          "left alone.\n"
+                          "Also skips the \"You have enough blueprints\" screen for them.");
+    ImGui::EndDisabled();
+    if (!features::car_unlock::available())
+        ImGui::TextDisabled("Car unlock: not available on this game build");
     ImGui::BeginDisabled(!features::star_up::available());
     changed |= ImGui::Checkbox("Auto-star up cars", &features::star_up::enabled);
     ImGui::SetItemTooltip("Gives your cars their next star when the main menu opens or\n"

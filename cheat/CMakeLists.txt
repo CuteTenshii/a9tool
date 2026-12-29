@@ -3,6 +3,7 @@ add_library(cheat SHARED
     hooks/d3d12_hook.cpp
     game/race.cpp
     game/car.cpp
+    game/garage.cpp
     game/collectible.cpp
     game/career.cpp
     game/requests.cpp
@@ -46,7 +47,9 @@ add_library(cheat SHARED
     features/season.cpp
     features/map_rewards.cpp
     features/collector.cpp
+    features/car_unlock.cpp
     features/star_up.cpp
+    features/car_news.cpp
     features/triumph.cpp
     features/screen_log.cpp
     features/multiplier.cpp

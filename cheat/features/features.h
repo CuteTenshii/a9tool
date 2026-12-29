@@ -468,6 +468,25 @@ namespace collector {
     bool available();
 }
 
+namespace car_unlock {
+    // Unlocks cars that have all their blueprints, one after another.
+    extern bool enabled;
+
+    void init(uintptr_t base);
+
+    // Takes the main menu's data provider. Game thread only.
+    void claim_ready(void* provider);
+
+    // False when the request cannot be sent on this build.
+    bool available();
+}
+
+namespace car_news {
+    // Leaves the cars that car_unlock and star_up handle out of the "You have enough blueprints"
+    // popup.
+    void install_hook(uintptr_t base);
+}
+
 namespace star_up {
     // Gives owned cars their next star once they have the blueprints for it.
     extern bool enabled;

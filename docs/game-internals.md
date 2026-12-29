@@ -197,6 +197,16 @@ These rewards (`features/map_rewards.cpp`, "satellites" in the game's names) bel
 events. The walk goes career, seasons, events, and `ClaimSatelliteReward` takes the event's id.
 **The career service's later slots are cheat requests, never call them.**
 
+### Car unlocks
+
+Confirmed in game on 2026-12-29: the unlock was accepted and cost no credits or tokens.
+
+`features/car_unlock.cpp` sends `BuyCar`, the request of the garage's UNLOCK CAR button. It only
+takes the car's id, so the server decides what the car costs. **Never send it for a car without a
+blueprint price** (`LISTED_CAR_VT_UNLOCK_BLUEPRINTS`), which may be sold for credits or tokens.
+The ready check is the game's own (`sub_1412ddb30`): not owned, and as many blueprints as the
+price.
+
 ### Star-ups
 
 `features/star_up.cpp` sends the request `UnlockUpgradeTier`, with the tier from the car's
@@ -204,8 +214,12 @@ stats. `UnlockAssemblyStage` next to it looks like the star-up but is refused fo
 The ready check is the garage's own: blueprints owned against needed, both from the car's stats
 object.
 
-The "You have enough blueprints" popup lists cars by kind (`SHOW_CAR_NEWS_RVA`) and does not
-open for an empty list, so the same file leaves the star-ups out.
+### "You have enough blueprints" popup
+
+It lists cars by kind (`SHOW_CAR_NEWS_RVA`) and does not open for an empty list.
+`features/car_news.cpp` leaves out the kinds that car unlocks and star-ups handle. The popup's
+button (`sub_142610dc0`) sends a different request for each kind: `BuyCar` for a new car,
+`UnlockUpgradeTier` for a star-up, `UnlockAssemblyStage` for a car built from parts.
 
 ### Triumph reward
 

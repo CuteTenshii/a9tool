@@ -102,4 +102,12 @@ void* services_of(void* provider) {
     return get_object(root, offsets::ROOT_VT_SERVICES);
 }
 
+void* car_service(void* provider, uintptr_t slot, uintptr_t request_rva) {
+    void* service = get_object(services_of(provider), offsets::SERVICES_VT_CARS);
+    if (!service) return nullptr;
+    const auto vtable = mem::read<uintptr_t>(reinterpret_cast<uintptr_t>(service));
+    return mem::read<uintptr_t>(vtable + slot) == mem::module_base() + request_rva ? service
+                                                                                 : nullptr;
+}
+
 } // namespace claim_request

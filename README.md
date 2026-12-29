@@ -70,6 +70,7 @@ goals are looked up from the event it was started with.
 | Credits multiplier | Claims the "multiply your credits" offer after a race, while you have some left, with the needle on the highest multiplier |
 | Ignore linked ads platform | Skips the "Free Bonus Credits unavailable" block on accounts once linked to a platform that has ads, so the free claims can be sent. The server can still refuse them |
 | Skip Triumph reward screen | Shows a short message instead of the "Triumph reward unlocked" screen, whose CLAIM button only closes it. Not confirmed in game yet |
+| Auto-unlock cars | Unlocks new cars when the main menu opens and you have all their blueprints, like the UNLOCK CAR button, one car at a time. Leaves cars sold for credits or tokens and cars built from parts alone. Unlocking is confirmed in game. Also skips the "You have enough blueprints" screen for new cars; that part is not tested in game yet |
 | Auto-star up cars | Gives your cars their next star when the main menu opens and they have enough blueprints, like the STAR UP button, one car at a time. Uses up the blueprints and cannot be undone. Never unlocks new cars or buys upgrades. Also skips the "You have enough blueprints" screen for star-ups; that part is not tested in game yet. |
 
 Every successful auto-claim shows a short message on screen.

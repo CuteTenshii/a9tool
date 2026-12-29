@@ -58,6 +58,7 @@ const Entry kEntries[] = {
     { "event_passes_enabled", Kind::Bool,  &features::season::event_passes_enabled },
     { "collector_enabled",    Kind::Bool,  &features::collector::enabled     },
     { "map_rewards_enabled",  Kind::Bool,  &features::map_rewards::enabled   },
+    { "car_unlock_enabled",   Kind::Bool,  &features::car_unlock::enabled    },
     { "star_up_enabled",      Kind::Bool,  &features::star_up::enabled       },
     { "skip_triumph_enabled", Kind::Bool,  &features::triumph::skip_enabled  },
     { "multiplier_enabled",   Kind::Bool,  &features::multiplier::enabled    },

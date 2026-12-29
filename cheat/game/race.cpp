@@ -297,7 +297,9 @@ void game::install_hooks() {
     features::season::init(s_base);
     features::map_rewards::init(s_base);
     features::collector::init(s_base);
+    features::car_unlock::init(s_base);
     features::star_up::init(s_base);
+    features::car_news::install_hook(s_base);
     game::text::install_hook(s_base);
     game::requests::install_hook(s_base);
     features::evidence::install_hook(s_base);

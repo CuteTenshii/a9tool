@@ -50,4 +50,7 @@ void* get_object(void* object, uintptr_t slot);
 // The object that hands out the server request services.
 void* services_of(void* provider);
 
+// The service for requests about cars. Null unless its slot holds the request at this RVA.
+void* car_service(void* provider, uintptr_t slot, uintptr_t request_rva);
+
 } // namespace claim_request

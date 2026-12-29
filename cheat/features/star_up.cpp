@@ -1,5 +1,6 @@
 #include "features.h"
 #include "claim_request.h"
+#include "../game/garage.h"
 #include "../game/text.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
@@ -18,21 +19,10 @@ using mem::vcall;
 
 constexpr ULONGLONG kRetryAfterMs = 10 * 60 * 1000;
 
-// Far above any real count; stops a walk over a vector that is not one.
-constexpr ptrdiff_t kMaxCars = 4096;
-
 using StarUp_t = int64_t(*)(void* service, const int32_t* car_id, const uint8_t* tier,
                             void* callback);
 
-using ShowNews_t = void*(*)(uintptr_t rewards, void* out);
-using AddNews_t  = void*(*)(void* context, void* list, const void* car_ids, int32_t kind);
-
 bool s_sending = false;
-
-struct OptionalInt {
-    int32_t value;
-    bool    present;
-};
 
 struct Candidate {
     void*   car;
@@ -59,36 +49,6 @@ int64_t hk_star_up(void* service, const int32_t* car_id, const uint8_t* tier, vo
     return o_star_up(service, car_id, tier, callback);
 }
 
-ShowNews_t o_show_news = nullptr;
-AddNews_t  o_add_news  = nullptr;
-
-bool skips_popup() { return features::star_up::enabled && features::star_up::available(); }
-
-void* hk_show_news(uintptr_t rewards, void* out) {
-    hookguard::Scope guard;
-    if (!skips_popup()) return o_show_news(rewards, out);
-
-    // The caller owns the vector, so it only looks empty during the call.
-    const uintptr_t first = rewards + offsets::CAR_NEWS_STAR_UPS;
-    const uintptr_t last  = first + sizeof(uintptr_t);
-    const uintptr_t end   = mem::read<uintptr_t>(last);
-    if (end != mem::read<uintptr_t>(first)) logger::write("[star up] skipped the popup\n");
-    mem::write(last, mem::read<uintptr_t>(first));
-    void* const result = o_show_news(rewards, out);
-    mem::write(last, end);
-    return result;
-}
-
-void* hk_add_news(void* context, void* list, const void* car_ids, int32_t kind) {
-    hookguard::Scope guard;
-    if (kind != offsets::CAR_NEWS_KIND_STAR_UP || !skips_popup())
-        return o_add_news(context, list, car_ids, kind);
-    const auto ids = reinterpret_cast<uintptr_t>(car_ids);
-    if (mem::read<uintptr_t>(ids) != mem::read<uintptr_t>(ids + sizeof(uintptr_t)))
-        logger::write("[star up] skipped the popup of a reward\n");
-    return nullptr;
-}
-
 bool s_answered = false;
 void on_answer() {
     s_answered = true;
@@ -111,35 +71,21 @@ void log_credits(void* provider, const char* when) {
         logger::write("[star up] credits %s: %d\n", when, credits.real);
 }
 
-bool read_cars(void* provider, std::vector<void*>& cars) {
-    void* garage = get_object(provider, offsets::PROVIDER_VT_WALLETS);
-    void** range[2] = {};
-    if (!mem::has_vtable(garage, s_base + offsets::GARAGE_VTABLE_RVA) ||
-        !mem::safe_read(reinterpret_cast<uintptr_t>(garage) + offsets::GARAGE_CARS, range,
-                        sizeof(range)) ||
-        range[1] < range[0] || range[1] - range[0] > kMaxCars)
-        return false;
-    cars.assign(range[0], range[1]);
-    return true;
-}
-
 // The same check as the garage's "cards left to star up" label.
 bool can_star_up(void* car, Candidate& out) {
-    if (!car || !vcall<bool>(car, offsets::LISTED_CAR_VT_OWNED)) return false;
-    void* stats = get_object(car, offsets::LISTED_CAR_VT_STATS);
+    if (!car || !game::garage::is_owned(car)) return false;
+    void* stats = game::garage::car_stats(car);
     if (!stats || vcall<bool>(stats, offsets::CAR_STATS_VT_NO_BLUEPRINTS)) return false;
 
-    OptionalInt needed{};
+    game::garage::OptionalInt needed{};
     vcall<void*>(stats, offsets::CAR_STATS_VT_BLUEPRINTS_NEEDED, &needed);
     if (!needed.present || needed.value <= 0) return false;
-    int32_t owned = 0;
-    vcall<void*>(stats, offsets::CAR_STATS_VT_BLUEPRINTS, &owned);
+    const int32_t owned = game::garage::blueprints(stats);
     if (owned < needed.value) return false;
 
-    int32_t id = 0;
     uint8_t tier[24] = {};  // as much room as the game leaves; the request reads one byte
     vcall<void*>(stats, offsets::CAR_STATS_VT_STAR_UP_TIER, tier);
-    out = { car, *vcall<int32_t*>(car, offsets::LISTED_CAR_VT_ID, &id), owned, needed.value, tier[0] };
+    out = { car, game::garage::car_id(car), owned, needed.value, tier[0] };
     return true;
 }
 
@@ -152,18 +98,6 @@ void log_state(int cars, int ready) {
     logger::write("[star up] cars: %d, ready to star up: %d\n", cars, ready);
 }
 
-void* car_service(void* provider) {
-    void* service = get_object(services_of(provider), offsets::SERVICES_VT_CARS);
-    if (service && mem::read<uintptr_t>(mem::read<uintptr_t>(reinterpret_cast<uintptr_t>(service)) +
-                                        offsets::CAR_SERVICE_VT_STAR_UP) ==
-                       s_base + offsets::STAR_UP_RVA)
-        return service;
-
-    static bool s_logged = false;
-    log_once(s_logged, "request service");
-    return nullptr;
-}
-
 } // namespace
 
 void features::star_up::init(uintptr_t base) {
@@ -173,8 +107,6 @@ void features::star_up::init(uintptr_t base) {
     }
     s_base = base;
     hook::create("star_up", base, offsets::STAR_UP_RVA, hk_star_up, &o_star_up);
-    hook::create("show_car_news", base, offsets::SHOW_CAR_NEWS_RVA, hk_show_news, &o_show_news);
-    hook::create("add_car_news", base, offsets::ADD_CAR_NEWS_RVA, hk_add_news, &o_add_news);
 }
 
 void features::star_up::claim_ready(void* provider) {
@@ -186,7 +118,7 @@ void features::star_up::claim_ready(void* provider) {
     if (!enabled) return;
 
     std::vector<void*> cars;
-    if (!read_cars(provider, cars)) {
+    if (!game::garage::read_cars(provider, cars)) {
         static bool s_logged = false;
         log_once(s_logged, "garage");
         return;
@@ -204,8 +136,12 @@ void features::star_up::claim_ready(void* provider) {
     log_state(static_cast<int>(cars.size()), ready);
     if (!next.car) return;
 
-    void* service = car_service(provider);
-    if (!service) return;
+    void* service = car_service(provider, offsets::CAR_SERVICE_VT_STAR_UP, offsets::STAR_UP_RVA);
+    if (!service) {
+        static bool s_logged = false;
+        log_once(s_logged, "request service");
+        return;
+    }
     const std::string name = game::text::car_name(next.car);
     if (!s_request.begin(next.key(), name)) return;
 

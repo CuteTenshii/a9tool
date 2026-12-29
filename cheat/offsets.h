@@ -696,6 +696,8 @@ namespace offsets {
     constexpr uintptr_t CAR_LIST_CARS_END       = 0x790;
     constexpr uintptr_t LISTED_CAR_VT_ID        = 0x18;  // int32_t*(car, out)
     constexpr uintptr_t LISTED_CAR_VT_OWNED     = 0x40;  // bool(car)
+    constexpr uintptr_t LISTED_CAR_VT_HAS_PARTS = 0x60;  // bool(car): built from parts instead
+    constexpr uintptr_t LISTED_CAR_VT_UNLOCK_BLUEPRINTS = 0xf0; // void(car, optional<int>* out)
     constexpr uintptr_t LISTED_CAR_VT_FREE_TRY  = 0x90;  // bool(car): lent by the event
     constexpr uintptr_t LISTED_CAR_VT_STATS     = 0xb0;  // void**(car, out)
     constexpr uintptr_t CAR_STATS_VT_RANK       = 0xa8;  // uint16_t*(stats, out)
@@ -918,16 +920,22 @@ namespace offsets {
     constexpr uintptr_t SERVICES_VT_CARS       = 0x20;  // void(services, out)
     constexpr uintptr_t CAR_SERVICE_VT_STAR_UP = 0x20;
     // int64_t(service, const int32_t* car id, const uint8_t* tier, callback): "UnlockUpgradeTier",
-    // sent by the garage's STAR UP button (sub_142516f30). The slots around it buy cars and
-    // upgrades: never call those.
+    // sent by the garage's STAR UP button (sub_142516f30). The slot after it buys upgrades:
+    // never call that.
     constexpr uintptr_t STAR_UP_RVA            = 0x1f50100;
+    // int64_t(service, const int32_t* car id, callback): "BuyCar", sent by the garage's UNLOCK CAR
+    // button (sub_142500120). Only send it for a car with a blueprint price.
+    constexpr uintptr_t BUY_CAR_RVA            = 0x1ebefe0;
+    constexpr uintptr_t CAR_SERVICE_VT_BUY     = 0x10;
     // result*(rewards, result* out): what follows new rewards. Opens the "You have enough
     // blueprints" popup for the cars it lists, and nothing when the list stays empty.
     constexpr uintptr_t SHOW_CAR_NEWS_RVA      = 0xeab8b0;
+    constexpr uintptr_t CAR_NEWS_NEW_CARS      = 0x90;  // vector<int32_t> of car ids
     constexpr uintptr_t CAR_NEWS_STAR_UPS      = 0xa8;  // vector<int32_t> of car ids
     // void*(context, list*, const vector<int32_t>* car ids, int kind): adds the cars of one reward.
     constexpr uintptr_t ADD_CAR_NEWS_RVA       = 0xeaa0b0;
-    constexpr int32_t   CAR_NEWS_KIND_STAR_UP  = 1;     // 0 is a new car, 2 has parts to build
+    constexpr int32_t   CAR_NEWS_KIND_NEW_CAR  = 0;
+    constexpr int32_t   CAR_NEWS_KIND_STAR_UP  = 1;     // 2 has parts to build
 
     // ---- Server requests ----
     // int64_t*(service, request**): every request to the server is queued here.
