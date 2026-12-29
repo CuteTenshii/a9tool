@@ -1,11 +1,11 @@
 #include "menu.h"
 #include "best_time.h"
-#include "camera.h"
 #include "config.h"
 #include "esp.h"
 #include "notify.h"
 #include "scanner.h"
 #include "features.h"
+#include "../game/hud.h"
 #include "../game/race.h"
 #include "../game/racer_state.h"
 #include "../game/build_guard.h"
@@ -29,18 +29,6 @@ static const game::RacerSnapshot* local_racer() {
         if (game::g_racers[i].valid && game::g_racers[i].isLocal)
             return &game::g_racers[i];
     return nullptr;
-}
-
-static const char* camera_state_name() {
-    using S = features::camera::State;
-    switch (features::camera::state) {
-    case S::Idle:      return "idle";
-    case S::Scanning:  return "scanning";
-    case S::Verifying: return "verifying";
-    case S::Found:     return "found";
-    case S::NotFound:  return "not found";
-    }
-    return "?";
 }
 
 static void render_balance_spoof(const char* label, const char* amount_label,
@@ -187,31 +175,17 @@ static void render_visuals_tab(bool& changed) {
     changed |= ImGui::Checkbox("Minimap ESP", &features::esp::enabled);
 
     ImGui::Separator();
+    ImGui::BeginDisabled(!game::hud::available());
     changed |= ImGui::Checkbox("World ESP (boxes)", &features::esp::world_enabled);
-    ImGui::SetItemTooltip("Draws boxes over the other cars. Needs the camera\n"
-                          "matrix, which is searched for at runtime.");
+    ImGui::SetItemTooltip("Draws boxes over the other cars.");
     if (features::esp::world_enabled) {
         ImGui::Indent();
         changed |= ImGui::Checkbox("Show distance", &features::esp::show_distance);
         ImGui::Unindent();
     }
-
-    ImGui::Separator();
-    ImGui::TextDisabled("Camera matrix");
-    ImGui::Text("State:  %s", camera_state_name());
-    ImGui::TextWrapped("%s", features::camera::status_text());
-    if (features::camera::state == features::camera::State::Scanning ||
-        features::camera::state == features::camera::State::Verifying) {
-        ImGui::Text("Scanned: %llu MB   candidates: %u",
-                    (unsigned long long)features::camera::scanned_mb,
-                    features::camera::candidates_found);
-        if (ImGui::Button("Stop scan")) features::camera::stop_scan();
-    } else {
-        if (ImGui::Button("Find camera matrix")) features::camera::start_scan();
-        ImGui::SetItemTooltip("Searches memory for a matrix that projects the known\n"
-                              "racer positions onto the screen. Drive on track while\n"
-                              "it runs - it verifies candidates against moving cars.");
-    }
+    ImGui::EndDisabled();
+    if (!game::hud::available())
+        ImGui::TextDisabled("World ESP: not available on this game build");
 }
 
 static void render_rewards_tab(bool& changed) {
@@ -452,8 +426,6 @@ void features::menu::render() {
 
     ImGuiIO& io = ImGui::GetIO();
 
-    features::camera::tick(static_cast<int>(io.DisplaySize.x),
-                           static_cast<int>(io.DisplaySize.y));
     features::config::flush_if_dirty();
     features::scanner::tick();
     features::esp::render();

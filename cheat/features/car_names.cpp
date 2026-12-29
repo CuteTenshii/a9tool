@@ -1,4 +1,5 @@
 #include "features.h"
+#include "../game/hud.h"
 #include "../game/text.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
@@ -13,7 +14,8 @@ bool features::car_names::distance_enabled = false;
 
 namespace {
 
-using UpdateHud_t  = void(*)(uintptr_t hud);
+using game::hud::interface_of;
+
 using SetVisible_t = void(*)(void* tag_view, bool visible);
 using SetOpacity_t = void(*)(void* tag_widget, const float* opacity);
 
@@ -31,7 +33,6 @@ struct ShownDistance {
     ULONGLONG time   = 0;
 };
 
-UpdateHud_t  o_update_hud  = nullptr;
 SetVisible_t o_set_visible = nullptr;
 SetOpacity_t o_set_opacity = nullptr;
 uintptr_t    s_base        = 0;
@@ -43,12 +44,6 @@ void*  s_forced[kMaxTags] = {};
 size_t s_forced_count     = 0;
 
 ShownDistance s_distances[kMaxTags];
-
-// One of an object's interfaces; their offsets are in the virtual base table at +8.
-void* interface_of(uintptr_t object, uintptr_t entry) {
-    const uintptr_t bases = object + offsets::HUD_OBJECT_BASES;
-    return reinterpret_cast<void*>(bases + mem::read<int32_t>(mem::read<uintptr_t>(bases) + entry));
-}
 
 void* own_car(uintptr_t hud) {
     void* const holder = mem::read<void*>(hud + offsets::HUD_LOCAL_PLAYER);
@@ -102,9 +97,9 @@ size_t collect_forced(uintptr_t hud) {
 
 int metres_between(void* car, void* other) {
     Vec3 out_a{}, out_b{};
-    const Vec3 a = *mem::vcall<const Vec3*>(car, offsets::TAGGED_CAR_VT_POSITION, &out_a);
-    const Vec3 b = *mem::vcall<const Vec3*>(other, offsets::TAGGED_CAR_VT_POSITION, &out_b);
-    return static_cast<int>(std::lround(std::hypot(a.x - b.x, a.y - b.y, a.z - b.z)));
+    return static_cast<int>(std::lround(math::distance(
+        *mem::vcall<const Vec3*>(car, offsets::TAGGED_CAR_VT_POSITION, &out_a),
+        *mem::vcall<const Vec3*>(other, offsets::TAGGED_CAR_VT_POSITION, &out_b))));
 }
 
 // 0 for the tags that hold no player's name, such as a ghost's.
@@ -168,19 +163,6 @@ void update_distances(uintptr_t hud) {
     s_written = enabled;
 }
 
-void hk_update_hud(uintptr_t hud) {
-    hookguard::Scope guard;
-    static size_t    s_last_count = 0;
-    s_forced_count = features::car_names::always_enabled ? collect_forced(hud) : 0;
-    if (s_forced_count && !s_last_count)
-        logger::write("[car names] keeping %u names on\n",
-                      static_cast<unsigned>(s_forced_count));
-    s_last_count = s_forced_count;
-    o_update_hud(hud);
-    s_forced_count = 0;
-    update_distances(hud);
-}
-
 void hk_set_visible(void* tag_view, bool visible) {
     hookguard::Scope guard;
     void** const end = s_forced + s_forced_count;
@@ -201,11 +183,22 @@ void features::car_names::install_hook(uintptr_t base) {
     s_hooked = hook::create("set_tag_visible", base, offsets::SET_TAG_VISIBLE_RVA, hk_set_visible,
                             &o_set_visible) &&
                hook::create("set_tag_opacity", base, offsets::SET_TAG_OPACITY_RVA, hk_set_opacity,
-                            &o_set_opacity) &&
-               hook::create("update_tags", base, offsets::UPDATE_TAGS_RVA, hk_update_hud,
-                            &o_update_hud);
+                            &o_set_opacity);
 }
 
-bool features::car_names::available() { return s_hooked; }
+void features::car_names::before_hud_update(uintptr_t hud) {
+    static size_t s_last_count = 0;
+    s_forced_count = always_enabled ? collect_forced(hud) : 0;
+    if (s_forced_count && !s_last_count)
+        logger::write("[car names] keeping %u names on\n", static_cast<unsigned>(s_forced_count));
+    s_last_count = s_forced_count;
+}
 
-bool features::car_names::distance_available() { return s_hooked && s_can_write; }
+void features::car_names::after_hud_update(uintptr_t hud) {
+    s_forced_count = 0;
+    update_distances(hud);
+}
+
+bool features::car_names::available() { return s_hooked && game::hud::available(); }
+
+bool features::car_names::distance_available() { return available() && s_can_write; }

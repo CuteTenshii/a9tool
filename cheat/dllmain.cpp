@@ -2,7 +2,6 @@
 #include <windows.h>
 #include "hooks/d3d12_hook.h"
 #include "features/best_time.h"
-#include "features/camera.h"
 #include "features/scanner.h"
 #include "features/config.h"
 #include "features/features.h"
@@ -60,7 +59,6 @@ static DWORD WINAPI main_thread(LPVOID param) {
         Sleep(50);
 
     logger::write("[thread] END pressed, shutting down\n");
-    features::camera::stop_scan();
     features::scanner::cancel();
     game::racer_state::cancel_deep_search();
 
@@ -78,7 +76,6 @@ static DWORD WINAPI main_thread(LPVOID param) {
 
     // The render thread is gone, so no worker can be started after this round
     // and the handle ownership above can no longer be raced.
-    features::camera::stop_scan();
     features::scanner::cancel();
     game::racer_state::cancel_deep_search();
     features::config::save();

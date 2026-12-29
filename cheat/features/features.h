@@ -302,6 +302,8 @@ namespace car_names {
     extern bool distance_enabled;
 
     void install_hook(uintptr_t base);
+    void before_hud_update(uintptr_t hud);
+    void after_hud_update(uintptr_t hud);
 
     // False when the names could not be hooked on this build.
     bool available();

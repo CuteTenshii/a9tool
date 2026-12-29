@@ -5,11 +5,11 @@ add_library(cheat SHARED
     game/car.cpp
     game/collectible.cpp
     game/career.cpp
+    game/hud.cpp
     game/text.cpp
     game/racer_state.cpp
     game/build_guard.cpp
     features/esp.cpp
-    features/camera.cpp
     features/scanner.cpp
     features/speedhack.cpp
     features/fov.cpp

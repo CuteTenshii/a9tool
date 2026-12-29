@@ -148,12 +148,6 @@ After `END` you can inject again without restarting the game.
 Settings save to `a9tool_settings.ini` in `%LOCALAPPDATA%`, within a few
 seconds of a change and again when you unload.
 
-### World ESP
-
-The boxes need the game's camera matrix, which a9tool searches for in memory. Start a race
-with at least three cars, open the Visuals tab and click **Find camera matrix**, then keep
-driving while it checks its candidates against the moving cars.
-
 ### Value scanner
 
 1. In the Scan tab, choose a type, enter the number the game shows and click **First scan**.

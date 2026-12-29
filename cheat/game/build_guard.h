@@ -4,7 +4,7 @@
 // Every RVA in offsets.h belongs to one specific build of the game. Against any
 // other build they address unrelated code and data, so the guard has to be
 // consulted by everything that dereferences one - not just by the hook installer.
-// Fingerprint-based features (camera, racer_state) validate what they find and
+// Fingerprint-based features (racer_state) validate what they find and
 // do not need it.
 namespace game {
 

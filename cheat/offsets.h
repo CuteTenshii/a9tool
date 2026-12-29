@@ -321,6 +321,13 @@ namespace offsets {
     constexpr uintptr_t HUD_TAGS             = 0x378; // vector of tag*, in the order of the cars
     constexpr uintptr_t HUD_TAGS_ALLOWED     = 0x3c1; // bool
     constexpr uintptr_t LOCAL_PLAYER_VT_GET  = 0x18;  // player**(holder, player** out)
+    constexpr uintptr_t LOCAL_VIEW_ENTRY     = 0x04;
+    constexpr uintptr_t LOCAL_VIEW_VT_CAMERA = 0x50;  // camera**(view, camera** out)
+    constexpr uintptr_t HUD_CAMERA_VT_POSITION = 0x18; // const Vec3*(camera)
+    constexpr uintptr_t HUD_CAMERA_VT_FORWARD  = 0x38; // Vec3*(camera, Vec3* out)
+    // projection*(camera, projection* out, const Vec3* world): x and y from -1 to 1, y up.
+    constexpr uintptr_t HUD_CAMERA_VT_PROJECT  = 0x70;
+    constexpr uintptr_t HUD_PROJECTION_VALID   = 0x0c; // bool
     // Virtual base table of these objects, and the entries used in it.
     constexpr uintptr_t HUD_OBJECT_BASES     = 0x08;
     constexpr uintptr_t RACE_VIEW_ENTRY      = 0x04;
