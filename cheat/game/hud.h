@@ -10,6 +10,10 @@ void install_hook(uintptr_t base);
 // False when the HUD could not be hooked on this build.
 bool available();
 
+// Shows or hides the HUD of the race that was driven last. False when that one is gone.
+// Game thread only.
+bool set_visible(bool visible);
+
 // One of an object's interfaces; their offsets are in its virtual base table.
 void* interface_of(uintptr_t object, uintptr_t entry);
 

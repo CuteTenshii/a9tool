@@ -289,6 +289,11 @@ plays the recording back on its own clock (`REPLAY_CLOCK_UPDATE_RVA`). The cars 
 when the replay starts and then move with the race step, so changing the clock alone does nothing.
 `features/replay.cpp` seeks by stopping the replay, setting the time and starting it, as the game does
 when it loops. Pause and speed act on the race step, in `features/speedhack.cpp`.
+The race HUD stays in memory during a replay, but the game hides it (`game::hud::set_visible`), and the
+replay screen covers the race's screen. The UI of a covered screen is neither updated nor drawn: both
+ask `SCREEN_SHOWN_RVA`, which `game/hud.cpp` answers for the HUD's screen.
+The game shows no names above cars unless the race state is 3, which it no longer is in a replay, so
+`features/car_names.cpp` skips that condition there.
 The "replay" files named in the exe's error strings are particle effects.
 
 The game's own UI can be changed: a text label's slot `LABEL_VT_SET_TEXT` takes any string made with

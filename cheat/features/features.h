@@ -1,4 +1,5 @@
 #pragma once
+#include "../game/camera_pose.h"
 #include "../utils/math.h"
 #include <cstdint>
 #include <vector>
@@ -74,6 +75,17 @@ namespace replay {
 
     // How fast the next race step has to run while playing(); 0 skips it. Game thread only.
     float next_step_speed();
+}
+
+namespace replay_hud {
+    // Shows the game's own race HUD during replays, which the game hides.
+    extern bool enabled;
+    // A nitro bar below every car but the player's.
+    extern bool nitro_bars_enabled;
+
+    // Call with every pose of the race camera. Game thread only.
+    void update(const game::CameraPose& pose);
+    void render();
 }
 
 namespace speedrun {

@@ -6,6 +6,7 @@ add_library(cheat SHARED
     game/collectible.cpp
     game/career.cpp
     game/requests.cpp
+    game/camera_pose.cpp
     game/hud.cpp
     game/text.cpp
     game/racer_state.cpp
@@ -18,6 +19,7 @@ add_library(cheat SHARED
     features/invuln.cpp
     features/respawn.cpp
     features/replay.cpp
+    features/replay_hud.cpp
     features/autopilot.cpp
     features/drive_log.cpp
     features/speedrun.cpp

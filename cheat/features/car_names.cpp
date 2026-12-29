@@ -73,12 +73,25 @@ uintptr_t tag_at(uintptr_t hud, size_t index) {
                                 index * sizeof(uintptr_t));
 }
 
+bool in_replay_hud() {
+    return features::replay_hud::enabled && features::replay::playing();
+}
+
+bool names_forced() { return features::car_names::always_enabled || in_replay_hud(); }
+
 // The game's own conditions, without its limits on the distance and the position in the race.
+// A replay plays after the finish, when they no longer hold.
 size_t collect_forced(uintptr_t hud) {
-    if (!mem::read<bool>(hud + offsets::HUD_TAGS_ALLOWED)) return 0;
-    void* const race = race_of(hud);
-    if (mem::vcall<int32_t>(race, offsets::RACE_VIEW_VT_STATE) != offsets::RACE_VIEW_RUNNING)
-        return 0;
+    const bool    replay  = in_replay_hud();
+    const bool    allowed = mem::read<bool>(hud + offsets::HUD_TAGS_ALLOWED);
+    void* const   race    = race_of(hud);
+    const int32_t state   = mem::vcall<int32_t>(race, offsets::RACE_VIEW_VT_STATE);
+
+    static bool s_was_replay = false;
+    if (replay && !s_was_replay)
+        logger::write("[car names] replay: allowed=%d, race state %d\n", allowed, state);
+    s_was_replay = replay;
+    if (!replay && (!allowed || state != offsets::RACE_VIEW_RUNNING)) return 0;
 
     void* const  cars = mem::vcall<void*>(race, offsets::RACE_VIEW_VT_CARS);
     void* const  own  = own_car(hud);
@@ -87,8 +100,9 @@ size_t collect_forced(uintptr_t hud) {
     size_t count = 0;
     for (size_t i = 0; i < tags; ++i) {
         void* const car = car_at(cars, i);
-        if (!car || car == own || !mem::vcall<bool>(car, offsets::TAGGED_CAR_VT_SHOWN) ||
-            mem::vcall<bool>(car, offsets::TAGGED_CAR_VT_HIDDEN))
+        if (!car || car == own) continue;
+        if (!replay && (!mem::vcall<bool>(car, offsets::TAGGED_CAR_VT_SHOWN) ||
+                        mem::vcall<bool>(car, offsets::TAGGED_CAR_VT_HIDDEN)))
             continue;
         s_forced[count++] = interface_of(tag_at(hud, i), offsets::TAG_VIEW_ENTRY);
     }
@@ -172,7 +186,7 @@ void hk_set_visible(void* tag_view, bool visible) {
 void hk_set_opacity(void* tag_widget, const float* opacity) {
     hookguard::Scope guard;
     const float opaque = 1.0f;
-    o_set_opacity(tag_widget, features::car_names::always_enabled ? &opaque : opacity);
+    o_set_opacity(tag_widget, names_forced() ? &opaque : opacity);
 }
 
 } // namespace
@@ -188,7 +202,7 @@ void features::car_names::install_hook(uintptr_t base) {
 
 void features::car_names::before_hud_update(uintptr_t hud) {
     static size_t s_last_count = 0;
-    s_forced_count = always_enabled ? collect_forced(hud) : 0;
+    s_forced_count = names_forced() ? collect_forced(hud) : 0;
     if (s_forced_count && !s_last_count)
         logger::write("[car names] keeping %u names on\n", static_cast<unsigned>(s_forced_count));
     s_last_count = s_forced_count;

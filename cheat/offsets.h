@@ -328,6 +328,15 @@ namespace offsets {
     // projection*(camera, projection* out, const Vec3* world): x and y from -1 to 1, y up.
     constexpr uintptr_t HUD_CAMERA_VT_PROJECT  = 0x70;
     constexpr uintptr_t HUD_PROJECTION_VALID   = 0x0c; // bool
+    // The function a HUD hands to the UI to be called on every frame, and what it is called on.
+    constexpr uintptr_t HUD_TICK             = 0x178;
+    constexpr uintptr_t HUD_TICK_OBJECT      = 0x188;
+    constexpr uintptr_t HUD_TICK_RVA         = 0x26eb240;
+    // void*(screen, int64_t* time, int64_t* delta), for every open screen on every frame.
+    constexpr uintptr_t SCREEN_UPDATE_RVA    = 0x9d8fe0;
+    constexpr uintptr_t SCREEN_HANDLE        = 0x148;
+    // bool(handle): false for a screen covered by another. Its UI is then not updated or drawn.
+    constexpr uintptr_t SCREEN_SHOWN_RVA     = 0x43fc1e0;
     // Virtual base table of these objects, and the entries used in it.
     constexpr uintptr_t HUD_OBJECT_BASES     = 0x08;
     constexpr uintptr_t RACE_VIEW_ENTRY      = 0x04;
@@ -344,7 +353,10 @@ namespace offsets {
     // void(tag widget, const float*): 1 is opaque. The game fades the tag out with the distance.
     constexpr uintptr_t SET_TAG_OPACITY_RVA  = 0x21d0ae0;
     constexpr uintptr_t TAGGED_CAR_VT_POSITION = 0xb8; // Vec3*(car, Vec3* out)
+    constexpr uintptr_t TAG_VIEW_VT_SET_VISIBLE = 0x18; // void(tag view, bool)
     constexpr uintptr_t TAG_VIEW_VT_VISIBLE  = 0x20;  // bool(tag view)
+    // The HUD itself has the same interface.
+    constexpr uintptr_t HUD_VIEW_ENTRY       = TAG_VIEW_ENTRY;
     constexpr uintptr_t TAG_WIDGET           = 0x148;
     // The widgets with a player's name: multiplayer, and its takedown variant.
     constexpr uintptr_t NAME_TAG_VTABLE_RVAS[] = {0x64340f8, 0x6436fa8};

@@ -3,24 +3,16 @@
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
 #include <algorithm>
-#include <cstddef>
 
 bool    features::fov::enabled = false;
 int32_t features::fov::percent = 130;
 
 namespace {
 
-struct CameraPose {
-    float   position[3];
-    float   rotation[4];
-    int32_t fov_axis;
-    float   fov;  // radians
-};
-static_assert(sizeof(CameraPose) == offsets::CAMERA_POSE_SIZE);
-static_assert(offsetof(CameraPose, fov) == offsets::CAMERA_POSE_FOV);
-
 // The projection flips inside out at 180 degrees; stop well short of it.
 constexpr float kMaxFov = 2.44f;
+
+using game::CameraPose;
 
 using SetPose_t = void(*)(void* view, const CameraPose* pose);
 
@@ -32,8 +24,11 @@ void hk_set_pose(void* view, const CameraPose* pose) {
     hookguard::Scope guard;
     using namespace features::fov;
     // The garage and the menus use the same code with their own view classes.
-    if (!enabled || *static_cast<const uintptr_t*>(view) != s_race_view)
+    if (*static_cast<const uintptr_t*>(view) != s_race_view) return o_set_pose(view, pose);
+    if (!enabled) {
+        features::replay_hud::update(*pose);
         return o_set_pose(view, pose);
+    }
 
     CameraPose scaled = *pose;
     const int32_t scale = std::clamp(percent, MIN_PERCENT, MAX_PERCENT);
@@ -47,6 +42,7 @@ void hk_set_pose(void* view, const CameraPose* pose) {
         logger::write("[fov] first race pose: %.3f rad (axis %d), passed on as %.3f rad\n",
                       pose->fov, pose->fov_axis, scaled.fov);
     }
+    features::replay_hud::update(scaled);
     o_set_pose(view, &scaled);
 }
 

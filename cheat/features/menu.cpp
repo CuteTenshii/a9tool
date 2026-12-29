@@ -418,7 +418,7 @@ static void render_farm(bool& changed) {
     ImGui::Unindent();
 }
 
-static void render_replay_controls() {
+static void render_replay_controls(bool& changed) {
     using namespace features::replay;
     if (!playing()) return;
 
@@ -452,6 +452,14 @@ static void render_replay_controls() {
         snprintf(label, sizeof(label), "%gx", static_cast<double>(choice));
         if (ImGui::RadioButton(label, speed() == choice)) set_speed(choice);
     }
+    ImGui::BeginDisabled(!features::fov::available());
+    changed |= ImGui::Checkbox("Race HUD", &features::replay_hud::enabled);
+    ImGui::SetItemTooltip("Shows the game's own race HUD: nitro bar, speed and the names above\n"
+                          "cars. Needs a9tool to be injected before the race ends.");
+    ImGui::SameLine();
+    changed |= ImGui::Checkbox("Rivals' nitro", &features::replay_hud::nitro_bars_enabled);
+    ImGui::SetItemTooltip("Draws a small nitro bar below every other car. Orange while it fires.");
+    ImGui::EndDisabled();
     ImGui::End();
 }
 
@@ -465,7 +473,10 @@ void features::menu::render() {
 
     features::config::flush_if_dirty();
     features::scanner::tick();
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    if (screen.y > 0.0f) game::set_screen_aspect(screen.x / screen.y);
     features::esp::render();
+    features::replay_hud::render();
     features::notify::render();
 
     if (features::menu::show_fps) {
@@ -486,7 +497,7 @@ void features::menu::render() {
 
     bool changed = false;
 
-    render_replay_controls();
+    render_replay_controls(changed);
 
     ImGui::SetNextWindowSize(ImVec2(400, 330), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowPos(

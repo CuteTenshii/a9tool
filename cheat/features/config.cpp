@@ -29,6 +29,8 @@ const Entry kEntries[] = {
     { "fov_percent",          Kind::Int,   &features::fov::percent           },
     { "nitro_enabled",        Kind::Bool,  &features::nitro::enabled         },
     { "invuln_enabled",       Kind::Bool,  &features::invuln::enabled        },
+    { "replay_hud",           Kind::Bool,  &features::replay_hud::enabled    },
+    { "replay_nitro_bars",    Kind::Bool,  &features::replay_hud::nitro_bars_enabled },
     { "instant_respawn",      Kind::Bool,  &features::respawn::instant_enabled },
     { "always_car_names",     Kind::Bool,  &features::car_names::always_enabled },
     { "car_distance",         Kind::Bool,  &features::car_names::distance_enabled },
