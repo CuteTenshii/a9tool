@@ -2,9 +2,12 @@
 #include <windows.h>
 #include <tlhelp32.h>
 #include <psapi.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstdarg>
 #include <cwchar>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 // Proton/wine gives console apps their own wineconsole window and does not
@@ -18,6 +21,7 @@ static void ilog(const wchar_t* fmt, ...) {
     va_start(ap, fmt);
     vfwprintf(stdout, fmt, ap);
     va_end(ap);
+    fflush(stdout);
     if (s_log) {
         va_start(ap, fmt);
         vfwprintf(s_log, fmt, ap);
@@ -193,16 +197,6 @@ static bool get_vtable_targets(VtableHints* out) {
     return ok;
 }
 
-// ---- PE helpers ----
-
-static DWORD rva_to_offset(IMAGE_NT_HEADERS64* nt, DWORD rva) {
-    IMAGE_SECTION_HEADER* s = IMAGE_FIRST_SECTION(nt);
-    for (WORD i = 0; i < nt->FileHeader.NumberOfSections; i++, s++)
-        if (rva >= s->VirtualAddress && rva < s->VirtualAddress + s->Misc.VirtualSize)
-            return s->PointerToRawData + (rva - s->VirtualAddress);
-    return rva;
-}
-
 // ---- Process helpers ----
 
 static DWORD find_pid(const wchar_t* exe_name) {
@@ -218,25 +212,28 @@ static DWORD find_pid(const wchar_t* exe_name) {
     return pid;
 }
 
-static bool is_loaded_in(HANDLE proc, const char* dll_name) {
+struct RemoteModule {
+    HMODULE     base;
+    std::string name;
+};
+
+static std::vector<RemoteModule> list_modules(HANDLE proc) {
     HMODULE mods[1024];
     DWORD needed = 0;
-    if (!EnumProcessModules(proc, mods, sizeof(mods), &needed)) return false;
+    std::vector<RemoteModule> out;
+    if (!EnumProcessModules(proc, mods, sizeof(mods), &needed)) return out;
+    const DWORD count = std::min<DWORD>(needed / sizeof(HMODULE), ARRAYSIZE(mods));
+    out.reserve(count);
     char name[MAX_PATH];
-    for (DWORD i = 0, n = needed / sizeof(HMODULE); i < n; i++)
-        if (GetModuleBaseNameA(proc, mods[i], name, sizeof(name)) && !_stricmp(name, dll_name))
-            return true;
-    return false;
+    for (DWORD i = 0; i < count; i++)
+        if (GetModuleBaseNameA(proc, mods[i], name, sizeof(name)))
+            out.push_back({ mods[i], name });
+    return out;
 }
 
-static HMODULE remote_module_of(HANDLE proc, const char* dll_name) {
-    HMODULE mods[1024];
-    DWORD needed = 0;
-    if (!EnumProcessModules(proc, mods, sizeof(mods), &needed)) return nullptr;
-    char name[MAX_PATH];
-    for (DWORD i = 0, n = needed / sizeof(HMODULE); i < n; i++)
-        if (GetModuleBaseNameA(proc, mods[i], name, sizeof(name)) && !_stricmp(name, dll_name))
-            return mods[i];
+static HMODULE find_module(const std::vector<RemoteModule>& modules, const char* dll_name) {
+    for (const RemoteModule& m : modules)
+        if (!_stricmp(m.name.c_str(), dll_name)) return m.base;
     return nullptr;
 }
 
@@ -260,13 +257,14 @@ static bool is_same_image(HMODULE local, HANDLE proc, HMODULE remote) {
            ours.OptionalHeader.AddressOfEntryPoint == theirs.OptionalHeader.AddressOfEntryPoint;
 }
 
+static constexpr DWORD kProcessWaitMs = 30000;
 static constexpr DWORD kModuleWaitMs = 60000;
 
 // Null (with the reason logged) if the target exits or the deadline passes.
 static HMODULE wait_for_module(HANDLE proc, const char* dll_name, ULONGLONG deadline) {
     bool announced = false;
     for (;;) {
-        if (HMODULE mod = remote_module_of(proc, dll_name)) return mod;
+        if (HMODULE mod = find_module(list_modules(proc), dll_name)) return mod;
         if (!announced) {
             ilog(L"[*] Waiting for the game to load %hs...\n", dll_name);
             announced = true;
@@ -333,6 +331,98 @@ static const BYTE kShell[] = {
     0xC3
 };
 
+// ---- Import resolution ----
+
+static HMODULE local_owner_of(FARPROC fn) {
+    HMODULE owner = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                       GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(fn), &owner);
+    return owner;
+}
+
+// Turns this process's function addresses into the target's: Wine can map a
+// system DLL at a different base in each process.
+class ImportRebaser {
+public:
+    explicit ImportRebaser(HANDLE proc) : m_proc(proc), m_modules(list_modules(proc)) {}
+
+    DWORD64 rebase(FARPROC fn, const char* imported_dll) {
+        const auto addr = reinterpret_cast<DWORD64>(fn);
+        HMODULE owner = local_owner_of(fn);
+        if (!owner) return addr;
+        HMODULE remote = remote_base(owner, imported_dll);
+        if (!remote) return addr;
+        return addr - reinterpret_cast<DWORD64>(owner) + reinterpret_cast<DWORD64>(remote);
+    }
+
+private:
+    HMODULE remote_base(HMODULE owner, const char* imported_dll) {
+        const auto cached = m_bases.find(owner);
+        if (cached != m_bases.end()) return cached->second;
+
+        char name[MAX_PATH];
+        HMODULE remote = nullptr;
+        if (GetModuleBaseNameA(GetCurrentProcess(), owner, name, sizeof(name))) {
+            remote = find_module(m_modules, name);
+            if (!remote) {
+                ilog(L"[map] Remote-loading dependency: %hs ... ", imported_dll);
+                const bool loaded = remote_load(m_proc, imported_dll);
+                ilog(L"%ls\n", loaded ? L"ok" : L"FAILED");
+                m_modules = list_modules(m_proc);
+                remote = find_module(m_modules, name);
+            }
+            if (!remote)
+                ilog(L"  [!] %hs is not in the target - its addresses are passed as-is\n", name);
+        }
+        m_bases.emplace(owner, remote);
+        return remote;
+    }
+
+    HANDLE                               m_proc;
+    std::vector<RemoteModule>            m_modules;
+    std::unordered_map<HMODULE, HMODULE> m_bases;
+};
+
+static void resolve_imports(HANDLE proc, BYTE* image, DWORD import_rva) {
+    ImportRebaser rebaser(proc);
+    auto* desc = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(image + import_rva);
+    for (; desc->Name; desc++) {
+        const char* dllName = reinterpret_cast<const char*>(image + desc->Name);
+
+        HMODULE hmod = LoadLibraryExA(dllName, nullptr, DONT_RESOLVE_DLL_REFERENCES);
+        if (!hmod) hmod = LoadLibraryA(dllName);
+        if (!hmod) {
+            ilog(L"[map] Cannot load %hs locally for resolution --skipping\n", dllName);
+            continue;
+        }
+
+        const DWORD namesRva = desc->OriginalFirstThunk ? desc->OriginalFirstThunk
+                                                        : desc->FirstThunk;
+        auto* names = reinterpret_cast<IMAGE_THUNK_DATA64*>(image + namesRva);
+        auto* iat   = reinterpret_cast<IMAGE_THUNK_DATA64*>(image + desc->FirstThunk);
+
+        DWORD resolved = 0, failed = 0;
+        for (; names->u1.AddressOfData; names++, iat++) {
+            FARPROC fn = nullptr;
+            if (names->u1.Ordinal & IMAGE_ORDINAL_FLAG64) {
+                const auto ordinal = IMAGE_ORDINAL64(names->u1.Ordinal);
+                fn = GetProcAddress(hmod, MAKEINTRESOURCEA(ordinal));
+                if (!fn) ilog(L"  [!] Unresolved import: %hs!#%u\n", dllName,
+                              static_cast<unsigned>(ordinal));
+            } else {
+                auto* ibn = reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(
+                    image + names->u1.AddressOfData);
+                fn = GetProcAddress(hmod, ibn->Name);
+                if (!fn) ilog(L"  [!] Unresolved import: %hs!%hs\n", dllName, ibn->Name);
+            }
+            iat->u1.Function = fn ? rebaser.rebase(fn, dllName) : 0;
+            fn ? resolved++ : failed++;
+        }
+        ilog(L"[map] %hs: %lu resolved, %lu unresolved\n", dllName, resolved, failed);
+    }
+}
+
 // ---- Manual mapper ----
 
 static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* hints) {
@@ -373,7 +463,8 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
         ilog(L"[-] Not a valid x64 PE\n");
         return false;
     }
-    if (nt->OptionalHeader.SizeOfHeaders > fsize || nt->OptionalHeader.SizeOfImage == 0) {
+    if (nt->OptionalHeader.SizeOfHeaders > fsize ||
+        nt->OptionalHeader.SizeOfHeaders > nt->OptionalHeader.SizeOfImage) {
         ilog(L"[-] PE headers are inconsistent with the file size\n");
         return false;
     }
@@ -398,10 +489,11 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
             remoteBase, prefBase,
             reinterpret_cast<INT64>(remoteBase) - static_cast<INT64>(prefBase));
 
-    // 4. Write headers
-    WriteProcessMemory(proc, remoteBase, buf.data(), nt->OptionalHeader.SizeOfHeaders, nullptr);
+    // 4. Lay the image out in this process, so that the target takes one write
+    // instead of one per section, relocation and import.
+    std::vector<BYTE> image(imgSz);
+    memcpy(image.data(), buf.data(), nt->OptionalHeader.SizeOfHeaders);
 
-    // 5. Write sections
     IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
     for (WORD i = 0; i < nt->FileHeader.NumberOfSections; i++, sec++) {
         if (!sec->SizeOfRawData) continue;
@@ -414,20 +506,19 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
             VirtualFreeEx(proc, remoteBase, 0, MEM_RELEASE);
             return false;
         }
-        WriteProcessMemory(proc, remoteBase + sec->VirtualAddress,
-                           buf.data() + sec->PointerToRawData, sec->SizeOfRawData, nullptr);
+        memcpy(image.data() + sec->VirtualAddress,
+               buf.data() + sec->PointerToRawData, sec->SizeOfRawData);
         ilog(L"[map] Section %-8hs  rva=%08lx  size=%lu\n",
                 name, sec->VirtualAddress, sec->SizeOfRawData);
     }
 
-    // 6. Relocations
+    // 5. Relocations
     INT64 delta = reinterpret_cast<INT64>(remoteBase) - static_cast<INT64>(prefBase);
     if (delta) {
         auto& rd2 = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_BASERELOC];
         DWORD fixups = 0;
         if (rd2.VirtualAddress && rd2.Size) {
-            auto* rb = reinterpret_cast<IMAGE_BASE_RELOCATION*>(
-                buf.data() + rva_to_offset(nt, rd2.VirtualAddress));
+            auto* rb = reinterpret_cast<IMAGE_BASE_RELOCATION*>(image.data() + rd2.VirtualAddress);
             DWORD done = 0;
             while (done < rd2.Size && rb->VirtualAddress) {
                 DWORD n = (rb->SizeOfBlock - sizeof(IMAGE_BASE_RELOCATION)) / 2;
@@ -436,9 +527,14 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
                     if ((entries[j] >> 12) != IMAGE_REL_BASED_DIR64) continue;
                     DWORD rva = rb->VirtualAddress + (entries[j] & 0xFFF);
                     DWORD64 val;
-                    memcpy(&val, buf.data() + rva_to_offset(nt, rva), 8);
+                    if (static_cast<UINT64>(rva) + sizeof(val) > imgSz) {
+                        ilog(L"[-] Relocation at %08lx is out of bounds - aborting\n", rva);
+                        VirtualFreeEx(proc, remoteBase, 0, MEM_RELEASE);
+                        return false;
+                    }
+                    memcpy(&val, image.data() + rva, sizeof(val));
                     val += static_cast<DWORD64>(delta);
-                    WriteProcessMemory(proc, remoteBase + rva, &val, 8, nullptr);
+                    memcpy(image.data() + rva, &val, sizeof(val));
                     fixups++;
                 }
                 done += rb->SizeOfBlock;
@@ -451,83 +547,16 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
         ilog(L"[map] No relocations needed (loaded at preferred base)\n");
     }
 
-    // 7. Import resolution
+    // 6. Import resolution
     auto& id = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
-    if (id.VirtualAddress && id.Size) {
-        auto* desc = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(
-            buf.data() + rva_to_offset(nt, id.VirtualAddress));
-        while (desc->Name) {
-            const char* dllName = reinterpret_cast<const char*>(
-                buf.data() + rva_to_offset(nt, desc->Name));
+    if (id.VirtualAddress && id.Size)
+        resolve_imports(proc, image.data(), id.VirtualAddress);
 
-            if (!is_loaded_in(proc, dllName)) {
-                ilog(L"[map] Remote-loading dependency: %hs ... ", dllName);
-                bool loaded = remote_load(proc, dllName);
-                ilog(L"%ls\n", loaded ? L"ok" : L"FAILED");
-            } else {
-                ilog(L"[map] Dependency already in target: %hs\n", dllName);
-            }
-
-            HMODULE hmod = LoadLibraryExA(dllName, nullptr, DONT_RESOLVE_DLL_REFERENCES);
-            if (!hmod) hmod = LoadLibraryA(dllName);
-            if (!hmod) {
-                ilog(L"[map] Cannot load %hs locally for resolution --skipping\n", dllName);
-                desc++; continue;
-            }
-
-            DWORD intRVA = desc->OriginalFirstThunk ? desc->OriginalFirstThunk : desc->FirstThunk;
-            DWORD iatRVA = desc->FirstThunk;
-            auto* thunk  = reinterpret_cast<IMAGE_THUNK_DATA64*>(
-                buf.data() + rva_to_offset(nt, intRVA));
-
-            DWORD resolved = 0, failed = 0;
-            for (DWORD slot = 0; thunk->u1.AddressOfData; thunk++, slot++) {
-                FARPROC fn = nullptr;
-                if (thunk->u1.Ordinal & IMAGE_ORDINAL_FLAG64) {
-                    fn = GetProcAddress(hmod, MAKEINTRESOURCEA(IMAGE_ORDINAL64(thunk->u1.Ordinal)));
-                } else {
-                    auto* ibn = reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(
-                        buf.data() + rva_to_offset(nt,
-                            static_cast<DWORD>(thunk->u1.AddressOfData)));
-                    fn = GetProcAddress(hmod, ibn->Name);
-                    if (!fn) {
-                        ilog(L"  [!] Unresolved import: %hs!%hs\n", dllName, ibn->Name);
-                        failed++;
-                    }
-                }
-                // GetProcAddress returned THIS process's address, but wine can
-                // map system DLLs at different bases per process (dxgi sat
-                // 0x4cb0000 lower here than in the game), so a raw write poisons
-                // the target's IAT - the first overlay frame died calling such
-                // an entry. Rebase through the module that actually owns the
-                // function (forwarders included) onto the game's mapping.
-                DWORD64 addr = 0;
-                if (fn) {
-                    addr = reinterpret_cast<DWORD64>(fn);
-                    HMODULE owner = nullptr;
-                    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-                                           GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                                           reinterpret_cast<LPCWSTR>(fn), &owner) && owner) {
-                        char ownerPath[MAX_PATH];
-                        DWORD on = GetModuleFileNameA(owner, ownerPath, sizeof(ownerPath));
-                        const char* ownerBase = ownerPath;
-                        if (on && on < sizeof(ownerPath))
-                            for (DWORD k = 0; k < on; k++)
-                                if (ownerPath[k] == '\\') ownerBase = ownerPath + k + 1;
-                        HMODULE gameOwner = remote_module_of(proc, ownerBase);
-                        if (gameOwner)
-                            addr = reinterpret_cast<DWORD64>(
-                                reinterpret_cast<BYTE*>(fn) - reinterpret_cast<BYTE*>(owner)
-                                + reinterpret_cast<BYTE*>(gameOwner));
-                    }
-                }
-                WriteProcessMemory(proc, remoteBase + iatRVA + slot * sizeof(DWORD64),
-                                   &addr, sizeof(addr), nullptr);
-                if (fn) resolved++;
-            }
-            ilog(L"[map] %hs: %lu resolved, %lu unresolved\n", dllName, resolved, failed);
-            desc++;
-        }
+    // 7. Write the finished image
+    if (!WriteProcessMemory(proc, remoteBase, image.data(), imgSz, nullptr)) {
+        ilog(L"[-] WriteProcessMemory (image) failed: %lu\n", GetLastError());
+        VirtualFreeEx(proc, remoteBase, 0, MEM_RELEASE);
+        return false;
     }
 
     // 8. Write vtable hints so DllMain skips in-process device creation
@@ -598,7 +627,8 @@ static bool manual_map(HANDLE proc, const wchar_t* dll_path, const VtableHints* 
 // ---- Entry point ----
 
 int wmain(int argc, wchar_t* argv[]) {
-    setvbuf(stdout, nullptr, _IONBF, 0); // disable buffering --output survives early crashes
+    // Unbuffered wide output costs one console write per character; ilog flushes each call.
+    setvbuf(stdout, nullptr, _IOFBF, 4096);
     s_log = _wfopen(L"a9inject_log.txt", L"w");
 
     // Discovery-only mode: runs the vtable walk and exits without touching the
@@ -631,12 +661,11 @@ int wmain(int argc, wchar_t* argv[]) {
         return 1;
     }
 
-    ilog(L"[*] Waiting for process (up to 30 s)...\n");
+    ilog(L"[*] Waiting for process (up to %lu s)...\n", kProcessWaitMs / 1000);
     DWORD pid = 0;
-    for (int i = 0; i < 30 && !pid; i++) {
-        pid = find_pid(exeName);
-        if (!pid) { ilog(L"    tick %d/30\r", i + 1); Sleep(1000); }
-    }
+    const ULONGLONG processDeadline = GetTickCount64() + kProcessWaitMs;
+    while (!(pid = find_pid(exeName)) && GetTickCount64() < processDeadline)
+        Sleep(100);
     ilog(L"\n");
     if (!pid) { ilog(L"[-] Process not found: %ls\n", exeName); return 1; }
     ilog(L"[+] Found PID: %lu\n", pid);
