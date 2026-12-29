@@ -140,18 +140,6 @@ racer vector +8). Three techniques:
    accumulated record mirrored back for matchmaking; no request in the game's
    inventory sends them, so they are left alone, and so are the honeypots.
 
-## Binary Ninja MCP
-
-Registered in `opencode.json` as `binary-ninja` (streamable HTTP at
-127.0.0.1:24642; BN must be running). Files opened in the UI are not active for
-MCP until `bn_binary_view_set_active` — pick the **PE** view, not Raw. RVA =
-VA − `0x140000000`, and watch the digit count. `bn_memory_read` reads the file
-image, so `.data` bytes come back as zeroes. Useful tools:
-`bn_function_il` (hlil), `bn_function_disassembly`, `bn_function_xrefs_to`,
-`bn_function_list` (start/length ranges), `bn_string_list` (query substring).
-`tools/bn.py` is a standalone CLI client for the same server;
-`tools/rederive_rvas.py` still expects one under the name `bn.sh`.
-
 ## Current build state
 
 Game build linked 2026-12-14, delivered 2026-12-19:
