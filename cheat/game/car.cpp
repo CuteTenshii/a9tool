@@ -98,6 +98,10 @@ bool game::car::is_jumping(uintptr_t car) {
     return mem::vcall<bool>(reinterpret_cast<void*>(car), offsets::CAR_VT_JUMPING);
 }
 
+bool game::car::is_wrecked(uintptr_t car) {
+    return mem::vcall<bool>(reinterpret_cast<void*>(car), offsets::CAR_VT_WRECKED);
+}
+
 uint64_t game::car::motion_flags(uintptr_t car) {
     const uintptr_t object = car - mem::read<int32_t>(car - sizeof(int32_t));
     return mem::read<uint64_t>(object - offsets::CAR_MOTION_BACK);

@@ -1,4 +1,5 @@
 #include "features.h"
+#include "../game/car.h"
 #include "../offsets.h"
 #include "../utils/log.h"
 #include "../utils/memory.h"
@@ -33,8 +34,7 @@ void features::respawn::init(uintptr_t base) { s_base = base; }
 
 void features::respawn::tick(uintptr_t racer, uintptr_t car) {
     static bool s_reported = false;
-    if (!instant_enabled ||
-        !mem::vcall<bool>(reinterpret_cast<void*>(car), offsets::CAR_VT_WRECKED)) {
+    if (!instant_enabled || !game::car::is_wrecked(car)) {
         s_reported = false;
         return;
     }

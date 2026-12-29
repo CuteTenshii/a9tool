@@ -36,6 +36,7 @@ struct NitroLevels {
 NitroLevels nitro_levels(uintptr_t car);
 
 bool is_jumping(uintptr_t car);
+bool is_wrecked(uintptr_t car);
 
 // Raw motion flags, one byte each, for the log.
 uint64_t motion_flags(uintptr_t car);

@@ -869,7 +869,8 @@ void features::menu::render() {
             ImGui::Text("FPS:     %.1f", io.Framerate);
             ImGui::Separator();
             changed |= ImGui::Checkbox("Log driving data", &features::drive_log::enabled);
-            ImGui::SetItemTooltip("Writes your car's speed, nitro use and race time to the log.");
+            ImGui::SetItemTooltip("Writes your car's speed, nitro use, wall hits and race time to\n"
+                                  "the log.");
             ImGui::Separator();
             ImGui::Text("hooks:       %s", game::g_hook_status);
             ImGui::Text("race ptr:    %p", game::g_race);
