@@ -89,6 +89,12 @@ int64_t hk_race_step(void* race_mode, int64_t* delta_us) {
         int64_t step = kPendingRestartStepUs;
         return o_race_step(race_mode, &step);
     }
+    if (features::replay::playing()) {
+        const float replay_speed = features::replay::next_step_speed();
+        int64_t     total = static_cast<int64_t>(static_cast<double>(delta) * replay_speed);
+        if (replay_speed <= 0.0f) return 0;
+        return total > delta ? run_steps(race_mode, delta, total) : o_race_step(race_mode, &total);
+    }
     const double  speed = std::clamp(multiplier, MIN_MULTIPLIER, MAX_MULTIPLIER);
     const int64_t total = static_cast<int64_t>(static_cast<double>(delta) * speed);
     if (!enabled || delta <= 0 || total <= delta) return o_race_step(race_mode, delta_us);

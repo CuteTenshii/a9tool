@@ -418,6 +418,43 @@ static void render_farm(bool& changed) {
     ImGui::Unindent();
 }
 
+static void render_replay_controls() {
+    using namespace features::replay;
+    if (!playing()) return;
+
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, display.y * 0.85f), ImGuiCond_FirstUseEver,
+                            ImVec2(0.5f, 1.0f));
+    ImGui::Begin("Replay", nullptr,
+                 ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse);
+
+    // While dragging, the replay runs on and would pull the handle away from the mouse.
+    static float s_dragged  = 0.0f;
+    static bool  s_dragging = false;
+    float position = s_dragging ? s_dragged : time_seconds();
+    const int at    = static_cast<int>(position);
+    const int total = static_cast<int>(duration_seconds());
+    char label[32];
+    snprintf(label, sizeof(label), "%d:%02d / %d:%02d", at / 60, at % 60, total / 60, total % 60);
+    ImGui::SetNextItemWidth(display.x * 0.4f);
+    ImGui::SliderFloat("##time", &position, 0.0f, duration_seconds(), label,
+                       ImGuiSliderFlags_NoInput);
+    // Only on release: every jump sets up all cars again.
+    if (ImGui::IsItemDeactivatedAfterEdit()) seek(position);
+    s_dragging = ImGui::IsItemActive();
+    s_dragged  = position;
+
+    const bool is_paused = paused();
+    if (ImGui::Button(is_paused ? "Play" : "Pause", ImVec2(ImGui::GetFontSize() * 4.0f, 0.0f)))
+        set_paused(!is_paused);
+    for (const float choice : { 0.1f, 0.25f, 0.5f, 1.0f, 2.0f, 4.0f }) {
+        ImGui::SameLine();
+        snprintf(label, sizeof(label), "%gx", static_cast<double>(choice));
+        if (ImGui::RadioButton(label, speed() == choice)) set_speed(choice);
+    }
+    ImGui::End();
+}
+
 void features::menu::render() {
     if (GetAsyncKeyState(VK_INSERT) & 1) {
         visible = !visible;
@@ -448,6 +485,8 @@ void features::menu::render() {
     if (!visible) return;
 
     bool changed = false;
+
+    render_replay_controls();
 
     ImGui::SetNextWindowSize(ImVec2(400, 330), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowPos(

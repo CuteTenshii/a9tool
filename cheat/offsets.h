@@ -914,6 +914,19 @@ namespace offsets {
     constexpr uintptr_t QUEUE_REQUEST_RVA      = 0x1ee1680;
     constexpr uintptr_t REQUEST_NAME           = 0x18;  // game string
 
+    // ---- Replay ----
+    // void*(clock, const int64_t* delta): moves the replay's time on, in microseconds.
+    constexpr uintptr_t REPLAY_CLOCK_UPDATE_RVA = 0x484ddc0;
+    constexpr uintptr_t REPLAY_CLOCK_PLAYING    = 0x28;
+    constexpr uintptr_t REPLAY_CLOCK_RECORDING  = 0x60;
+    constexpr uintptr_t REPLAY_CLOCK_TIME       = 0x88;
+    // The part of the clock the race uses. Stop and start are queued until the next update.
+    constexpr uintptr_t REPLAY_CLOCK_CONTROLS   = 0xc8;
+    constexpr uintptr_t REPLAY_VT_START         = 0x00;
+    constexpr uintptr_t REPLAY_VT_STOP          = 0x08;
+    constexpr uintptr_t REPLAY_VT_SET_TIME      = 0x58;  // void(controls, const int64_t* time)
+    constexpr uintptr_t RECORDING_VT_DURATION   = 0x40;  // int64_t*(recording, int64_t* out)
+
     // ---- Device ID ----
     // The app object, and the way from it to the encrypted store kept in Windows' Credential
     // Manager (sub_14509ecd0 builds the last two).

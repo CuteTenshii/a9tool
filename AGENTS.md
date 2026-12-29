@@ -284,6 +284,13 @@ Respawns belong to the manager at `racer+0x18` (`RESPAWN_*`): its update counts 
 calls its own respawn with reason 1. `features/respawn.cpp` makes that call at once. The respawn is
 only queued, the next physics step carries it out.
 
+The replay after a race runs in the engine: a component of the race records every car, a second one
+plays the recording back on its own clock (`REPLAY_CLOCK_UPDATE_RVA`). The cars read that clock only
+when the replay starts and then move with the race step, so changing the clock alone does nothing.
+`features/replay.cpp` seeks by stopping the replay, setting the time and starting it, as the game does
+when it loops. Pause and speed act on the race step, in `features/speedhack.cpp`.
+The "replay" files named in the exe's error strings are particle effects.
+
 The game's own UI can be changed: a text label's slot `LABEL_VT_SET_TEXT` takes any string made with
 `CREATE_STRING_RVA` (`game::text::set_label`). `features/result_ping.cpp` does that in the
 multiplayer results. The game spells the icons there `lattency_icon_*`; `connection_icon` elsewhere
