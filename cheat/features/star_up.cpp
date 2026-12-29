@@ -24,6 +24,9 @@ constexpr ptrdiff_t kMaxCars = 4096;
 using StarUp_t = int64_t(*)(void* service, const int32_t* car_id, const uint8_t* tier,
                             void* callback);
 
+using ShowNews_t = void*(*)(uintptr_t rewards, void* out);
+using AddNews_t  = void*(*)(void* context, void* list, const void* car_ids, int32_t kind);
+
 bool s_sending = false;
 
 struct OptionalInt {
@@ -54,6 +57,36 @@ int64_t hk_star_up(void* service, const int32_t* car_id, const uint8_t* tier, vo
     logger::write("[star up] request for car %d, tier %u, from %s\n", *car_id, *tier,
                   s_sending ? "the tool" : "the game");
     return o_star_up(service, car_id, tier, callback);
+}
+
+ShowNews_t o_show_news = nullptr;
+AddNews_t  o_add_news  = nullptr;
+
+bool skips_popup() { return features::star_up::enabled && features::star_up::available(); }
+
+void* hk_show_news(uintptr_t rewards, void* out) {
+    hookguard::Scope guard;
+    if (!skips_popup()) return o_show_news(rewards, out);
+
+    // The caller owns the vector, so it only looks empty during the call.
+    const uintptr_t first = rewards + offsets::CAR_NEWS_STAR_UPS;
+    const uintptr_t last  = first + sizeof(uintptr_t);
+    const uintptr_t end   = mem::read<uintptr_t>(last);
+    if (end != mem::read<uintptr_t>(first)) logger::write("[star up] skipped the popup\n");
+    mem::write(last, mem::read<uintptr_t>(first));
+    void* const result = o_show_news(rewards, out);
+    mem::write(last, end);
+    return result;
+}
+
+void* hk_add_news(void* context, void* list, const void* car_ids, int32_t kind) {
+    hookguard::Scope guard;
+    if (kind != offsets::CAR_NEWS_KIND_STAR_UP || !skips_popup())
+        return o_add_news(context, list, car_ids, kind);
+    const auto ids = reinterpret_cast<uintptr_t>(car_ids);
+    if (mem::read<uintptr_t>(ids) != mem::read<uintptr_t>(ids + sizeof(uintptr_t)))
+        logger::write("[star up] skipped the popup of a reward\n");
+    return nullptr;
 }
 
 bool s_answered = false;
@@ -140,6 +173,8 @@ void features::star_up::init(uintptr_t base) {
     }
     s_base = base;
     hook::create("star_up", base, offsets::STAR_UP_RVA, hk_star_up, &o_star_up);
+    hook::create("show_car_news", base, offsets::SHOW_CAR_NEWS_RVA, hk_show_news, &o_show_news);
+    hook::create("add_car_news", base, offsets::ADD_CAR_NEWS_RVA, hk_add_news, &o_add_news);
 }
 
 void features::star_up::claim_ready(void* provider) {

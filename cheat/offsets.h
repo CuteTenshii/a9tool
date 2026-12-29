@@ -920,6 +920,13 @@ namespace offsets {
     // sent by the garage's STAR UP button (sub_142516f30). The slots around it buy cars and
     // upgrades: never call those.
     constexpr uintptr_t STAR_UP_RVA            = 0x1f50100;
+    // result*(rewards, result* out): what follows new rewards. Opens the "You have enough
+    // blueprints" popup for the cars it lists, and nothing when the list stays empty.
+    constexpr uintptr_t SHOW_CAR_NEWS_RVA      = 0xeab8b0;
+    constexpr uintptr_t CAR_NEWS_STAR_UPS      = 0xa8;  // vector<int32_t> of car ids
+    // void*(context, list*, const vector<int32_t>* car ids, int kind): adds the cars of one reward.
+    constexpr uintptr_t ADD_CAR_NEWS_RVA       = 0xeaa0b0;
+    constexpr int32_t   CAR_NEWS_KIND_STAR_UP  = 1;     // 0 is a new car, 2 has parts to build
 
     // ---- Server requests ----
     // int64_t*(service, request**): every request to the server is queued here.

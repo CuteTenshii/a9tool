@@ -270,7 +270,8 @@ static void render_rewards_tab(bool& changed) {
     ImGui::SetItemTooltip("Gives your cars their next star when the main menu opens or\n"
                           "refreshes and they have enough blueprints, like the STAR UP\n"
                           "button. This uses up the blueprints and cannot be undone.\n"
-                          "Never unlocks new cars.");
+                          "Never unlocks new cars.\n"
+                          "Also skips the \"You have enough blueprints\" screen.");
     ImGui::EndDisabled();
     if (!features::star_up::available())
         ImGui::TextDisabled("Star up: not available on this game build");

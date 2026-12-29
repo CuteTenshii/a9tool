@@ -243,7 +243,8 @@ id. The career service's later slots are cheat requests, never call them. Star-u
 (`features/star_up.cpp`) are the request `UnlockUpgradeTier`, with the tier from the car's stats.
 `UnlockAssemblyStage` next to it looks like the star-up but is refused for a car you own. The
 ready check is the garage's own: blueprints owned against needed, both from the car's stats
-object. The Triumph reward screen needs no request: its CLAIM button only closes it, so `features/triumph.cpp`
+object. The "You have enough blueprints" popup lists cars by kind (`SHOW_CAR_NEWS_RVA`) and does not open
+for an empty list, so the same file leaves the star-ups out. The Triumph reward screen needs no request: its CLAIM button only closes it, so `features/triumph.cpp`
 skips it at `SHOW_TRIUMPH_REWARD_RVA`, one of four handlers `sub_14281dce0` picks from.
 The career farm (`features/farm.cpp`) presses the game's own buttons: every screen passes
 `SCREEN_OPENED_RVA`, and each click calls the handler behind the button. Opening a screen runs

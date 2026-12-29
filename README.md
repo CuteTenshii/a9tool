@@ -45,7 +45,7 @@ Proton.
 | Auto-claim event passes | The same for the passes of special events, such as "Jingle all the way". Claims when the main menu or an event's page opens, and never buys a pass. While a farm runs, the "tier unlocked" popups are skipped even with this off, because the farm would stop at them. Confirmed in game |
 | Auto-claim collector rewards | Claims the "Collector Rewards" of special events such as "Jingle all the way", given for completed conditions, when the main menu or the event's page opens. Not for Showroom events. Confirmed in game |
 | Auto-claim career map rewards | Claims the unlocked rewards between career events, such as "10 Tokens" |
-| Auto-star up cars | Gives your cars their next star when the main menu opens and they have enough blueprints, like the STAR UP button, one car at a time. Uses up the blueprints and cannot be undone. Never unlocks new cars or buys upgrades. |
+| Auto-star up cars | Gives your cars their next star when the main menu opens and they have enough blueprints, like the STAR UP button, one car at a time. Uses up the blueprints and cannot be undone. Never unlocks new cars or buys upgrades. Also skips the "You have enough blueprints" screen for star-ups; that part is not tested in game yet. |
 | Skip Triumph reward screen | Shows a short message instead of the "Triumph reward unlocked" screen, whose CLAIM button only closes it. Not confirmed in game yet |
 | Always show names on cars | Keeps the names above all other cars on during a race. The game only shows them on cars up to 3 places ahead of you and within 60 m, and fades them out with the distance |
 | Show distance on cars | Adds how far each car is from yours, in metres, below the player's name above it |
