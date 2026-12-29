@@ -674,6 +674,11 @@ bool out_of_fuel(void* car) {
     return true;
 }
 
+bool can_drive(void* car) {
+    return mem::vcall<bool>(car, offsets::LISTED_CAR_VT_OWNED) ||
+           mem::vcall<bool>(car, offsets::LISTED_CAR_VT_FREE_TRY);
+}
+
 bool may_switch_cars() { return s_mode != Mode::Career || features::farm::next_event; }
 
 enum class Tank { Fuelled, NotTriedYet, Any };
@@ -685,7 +690,7 @@ int32_t choose_car(const Screen& list, Tank tank) {
     for (uintptr_t entry = mem::read<uintptr_t>(address(list.object) + offsets::CAR_LIST_CARS_BEGIN);
          entry < end; entry += sizeof(void*)) {
         void* car = mem::read<void*>(entry);
-        if (!mem::vcall<bool>(car, offsets::LISTED_CAR_VT_OWNED)) continue;
+        if (!can_drive(car)) continue;
         const int32_t id = id_of_car(car);
         if (contains(s_refused_cars, id)) continue;
         if (tank != Tank::Any && contains(s_empty_cars, id)) continue;

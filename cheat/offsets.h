@@ -696,6 +696,7 @@ namespace offsets {
     constexpr uintptr_t CAR_LIST_CARS_END       = 0x790;
     constexpr uintptr_t LISTED_CAR_VT_ID        = 0x18;  // int32_t*(car, out)
     constexpr uintptr_t LISTED_CAR_VT_OWNED     = 0x40;  // bool(car)
+    constexpr uintptr_t LISTED_CAR_VT_FREE_TRY  = 0x90;  // bool(car): lent by the event
     constexpr uintptr_t LISTED_CAR_VT_STATS     = 0xb0;  // void**(car, out)
     constexpr uintptr_t CAR_STATS_VT_RANK       = 0xa8;  // uint16_t*(stats, out)
     constexpr uintptr_t CAR_STATS_VT_BLUEPRINTS        = 0x18; // int32_t*(stats, out): owned
