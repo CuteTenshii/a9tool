@@ -21,4 +21,13 @@ bool create(const char* name, uintptr_t base, uintptr_t rva, Fn detour, Fn* orig
     return s == MH_OK;
 }
 
+// Swaps one vtable entry. MH_DisableHook does not undo it: put the original back on unload.
+inline bool replace_slot(void** slot, void* function) {
+    DWORD protection = 0;
+    if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &protection)) return false;
+    InterlockedExchangePointer(slot, function);
+    VirtualProtect(slot, sizeof(void*), protection, &protection);
+    return true;
+}
+
 } // namespace hook

@@ -1,9 +1,7 @@
 #include "features.h"
 #include "../offsets.h"
+#include "../utils/hook.h"
 #include "../utils/hookguard.h"
-#include "../utils/log.h"
-#include "../utils/memory.h"
-#include <windows.h>
 #include <algorithm>
 #include <atomic>
 
@@ -37,14 +35,6 @@ int32_t* hk_get_balance(void* wallet, int32_t* out) {
     return result;
 }
 
-bool write_slot(void* function) {
-    DWORD protection = 0;
-    if (!VirtualProtect(s_slot, sizeof(void*), PAGE_READWRITE, &protection)) return false;
-    InterlockedExchangePointer(s_slot, function);
-    VirtualProtect(s_slot, sizeof(void*), protection, &protection);
-    return true;
-}
-
 } // namespace
 
 // The getter's code is shared with unrelated classes, so the wallet's vtable entry is
@@ -59,7 +49,7 @@ void features::wallet::install(uintptr_t base) {
     }
     o_get_balance = reinterpret_cast<GetBalance_t>(getter);
     s_slot        = reinterpret_cast<void**>(slot);
-    if (!write_slot(reinterpret_cast<void*>(hk_get_balance))) {
+    if (!hook::replace_slot(s_slot, reinterpret_cast<void*>(hk_get_balance))) {
         logger::write("[wallet] wallet vtable is not writable, balance spoof disabled\n");
         s_slot = nullptr;
         return;
@@ -69,7 +59,7 @@ void features::wallet::install(uintptr_t base) {
 
 void features::wallet::remove() {
     if (!s_slot) return;
-    if (!write_slot(reinterpret_cast<void*>(o_get_balance)))
+    if (!hook::replace_slot(s_slot, reinterpret_cast<void*>(o_get_balance)))
         logger::write("[wallet] WARNING: wallet vtable could not be restored\n");
     s_slot = nullptr;
 }
