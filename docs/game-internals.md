@@ -1,0 +1,381 @@
+# Game internals
+
+What we know about the game behind each feature: how it works, what was tried, and what to
+watch out for. Offsets named in capitals are in `cheat/offsets.h`; file paths are relative
+to `cheat/`. The project's rules are in [AGENTS.md](../AGENTS.md).
+
+- [Cars and racers](#cars-and-racers)
+- [Driving and AI](#driving-and-ai)
+- [Race goals and restarts](#race-goals-and-restarts)
+- [Rewards and claims](#rewards-and-claims)
+- [Farms](#farms)
+- [Replay](#replay)
+- [Game UI](#game-ui)
+- [Network and identity](#network-and-identity)
+- [Wallet](#wallet)
+- [Anticheat records](#anticheat-records)
+
+## Cars and racers
+
+### Finding the player
+
+The local player is the only racer with a drive controller (`RACER_DRIVE_CONTROLLER`).
+`PA_MARK` is only the fallback: it is 1 for AI cars, but 2, 3 or 4 for the player depending
+on the race.
+
+### Car interface
+
+The race features go through the car interface at `racer+0x50` (`CAR_VT_*`, `game/car.cpp`),
+not through a RacerState. Position, velocity and nitro are its getters, and nitro is refilled
+with the game's own gain call.
+
+The state serialiser's caller chain turned out to be the "raw_observations" recorder: the
+state it is handed is a copy inside a recording vector, not the live object. The hook is
+diagnostic only; `resolve()` never uses its pointer as a write target.
+
+### Invulnerability
+
+Hooks the wreck-state setter `0x47d9440`, and finds the local physics through a forwarding
+wrapper (`PHYSICS_WRAPPER_VTABLE_RVA`).
+
+### Speed hack
+
+Repeats the race step `0x5682d0` within a frame, because the AI steers once per step and
+drives badly on long ones.
+
+### Respawns
+
+They belong to the manager at `racer+0x18` (`RESPAWN_*`). Its update counts 2 s after a
+wreck, then calls its own respawn with reason 1. `features/respawn.cpp` makes that call at
+once. The respawn is only queued; the next physics step carries it out.
+
+## Driving and AI
+
+### Comparing changes
+
+The AI's times vary by up to 2 s in the same event, so compare averages, with "Log driving
+data" on. Count the `[drive] hit` and `[drive] wreck` lines too, not only the times. After
+the finish a car drives on behind the results screen, so ignore what is logged from then on.
+
+### Auto-pilot
+
+Sets the drive mode of the local player's controller (`racer+0x20`, queried with
+`DRIVE_CONTROLLER_ID`). This is the call the `EnableAutopilot` tutorial script ends in, but
+with mode 2: the script's mode 1 leaves nitro to the player. Unloading puts the old mode
+back.
+
+### Speedrun driving
+
+`features/speedrun.cpp` hooks `AI_APPLY_NITRO_RVA`, which gets the nitro level the AI wants
+on every step. Nitro fired any other way is switched off again one step later.
+
+- A shockwave (level 3) only comes from a completely full bar, and must not start in the air.
+- Plain nitro hardly adds speed.
+- The AI's steering result also says whether to drift (`AI_STEERING_DRIFT`). Speedrun driving
+  only allows that where the road turns.
+- With infinite nitro, speedrun driving also ends a burn before corners. `route::ahead`
+  follows the roads the AI has planned, and `features/corners.cpp` gets a safe speed from
+  their shape. Its cornering (28 m/s²) and coasting (5 m/s²) come from logged runs.
+
+### Rivals
+
+`features/rivals.cpp` spoils the result of the AI's steering (`AI_STEER_RVA`) for every car
+but the player's, which the same function steers on auto-pilot.
+
+### Route
+
+`features/route.cpp` hooks the AI's choice at a fork (`AI_CHOOSE_ROAD_RVA`). Unless told to
+pick at random, the AI takes the track's default road. The car's route calls the function for
+every road it plans ahead, whenever the car enters a new one.
+
+The hook compares roads by length plus 0.5 m per degree of turning, a cost fitted to the
+`[drive]` lines of 43 logged runs. A wreck adds to the road that was chosen
+(`a9tool_roads.bin`), not to the one the game has the car on, which can already be the
+neighbour.
+
+### Event items
+
+`features/pickups.cpp` steers at the items of events (gingerbread men, pizzas).
+
+- Tracks hold them as collectibles of the types `0xc` to `0xe`. An event can swap one type
+  for another, such as `0xd` for `0xc`.
+- An item is only available while the car is within 300 m.
+- The race has no list of them, so the constructor and the destructor are hooked.
+- The steering is the AI's own `AI_STEER_TO_POINT_RVA`, with the target replaced for that one
+  call.
+
+### Countdown
+
+`features/countdown.cpp` turns on the game's own skip flag (`COUNTDOWN_SKIP_FLAG_RVA`) while
+the countdown starts. Do not end the countdown later: on tracks with a start scene its update
+slot is empty and the scene runs it, and the race's skip method (vtable slot 0x18) starts the
+cars while the scene plays on.
+
+## Race goals and restarts
+
+### Goals
+
+Race goals override the end-of-race check `GOAL_MET_RVA` and the display states from
+`GOAL_LIVE_STATES_RVA`. To find them again, look for the 0x22-case switch that returns one
+race stat per case.
+
+Career races use neither. They send a RaceStats through `CAREER_FINISH_RACE_RVA` (it holds
+the string `CareerFinishRace`), and the flag shows the profile's answer. The hook there raises
+only the stats the race's goals need.
+
+- The id in that request is new for every attempt. The event id comes from the start request
+  before it (`CAREER_START_RACE_RVA`).
+- The event's definition has a vector of goals, and each goal is itself a vector of conditions
+  plus an id. Both are 0x20 bytes, so they are easy to mix up.
+
+### Restarting without paying fuel again
+
+The pause menu's restart cancels the attempt from inside `PAUSE_ASK_RESTART_RVA`, loads the
+menu and sends a new start request, which costs fuel again. `features/restart.cpp` holds both
+requests back and replays the first start's answer; the attempt id in it is the one the finish
+request sends. Daily events do the same with their own requests.
+
+A cancel may only be dropped when its callback ignores the result. Check that again when the
+log says "the cancel has to be sent".
+
+### Best time
+
+`features/best_time.cpp` restarts by itself: it opens the pause menu through the race HUD's
+slot `HUD_VT_PAUSE`, then makes the calls the game makes after its popup.
+
+- It counts the race time from the start request on, because `race_running()` takes a pause,
+  or a frame longer than 500 ms, for a new race.
+- A daily event's best time comes from the event itself (`DAILY_EVENT_VT_BEST_TIME`, in
+  microseconds).
+
+## Rewards and claims
+
+### Auto-claim
+
+Runs from `UPDATE_REWARD_BADGE_RVA`, the menu refresh that already walks every claimable
+reward on the main thread. It calls the claim services directly; they hold the strings
+`ClaimDailyTasks` and `ClaimAllMissionReward`.
+
+### Credits multiplier
+
+Hooks the end-race screen where its offer panel finishes appearing
+(`ENDRACE_PANEL_SHOWN_RVA`). Once the screen is in its claimable state, it calls the CLAIM
+button's own click handler. The needle's position decides the multiplier, so the hook stops
+the gauge and moves the needle to the best segment first.
+
+The daily limit is the server's: with the client's count (`adsReplacementRemaining`) faked,
+the offer appeared, but the claim was refused.
+
+### Card packs
+
+They run from the same menu refresh as auto-claim and send the requests themselves
+(`BUY_PACK_RVA` and the two after it), because the popups' handlers block until the server
+answers. Beware the look-alikes in those popups: the model's slots `0x30` and `0x38` only
+finish the pack tutorials.
+
+### Legend Season and event passes
+
+`features/season.cpp` uses that menu refresh too. The provider's season system hands out the
+current season, and one request claims every pending tier. **Its service also holds the request
+that buys tiers, one slot earlier.**
+
+Event passes are the same class, told apart by `SEASON_VT_EVENT`. The season system keeps them
+all in `SEASONS_LIST`.
+
+Season, event pass and Collector Rewards claims also start from the event's own pages, see
+`claims::screen_shown`.
+
+### Collector Rewards
+
+The "Collector Rewards" of special events (`features/collector.cpp`) are goals of the special
+event, listed by the daily events object (`DAILY_EVENTS_SPECIAL_BACK`).
+`A24_COLLECTOR_REWARDS_SCREEN` is unrelated: it shows the results of a Collector mode race.
+
+### Career map rewards
+
+These rewards (`features/map_rewards.cpp`, "satellites" in the game's names) belong to career
+events. The walk goes career, seasons, events, and `ClaimSatelliteReward` takes the event's id.
+**The career service's later slots are cheat requests, never call them.**
+
+### Star-ups
+
+`features/star_up.cpp` sends the request `UnlockUpgradeTier`, with the tier from the car's
+stats. `UnlockAssemblyStage` next to it looks like the star-up but is refused for a car you own.
+The ready check is the garage's own: blueprints owned against needed, both from the car's stats
+object.
+
+The "You have enough blueprints" popup lists cars by kind (`SHOW_CAR_NEWS_RVA`) and does not
+open for an empty list, so the same file leaves the star-ups out.
+
+### Triumph reward
+
+The screen needs no request: its CLAIM button only closes it. `features/triumph.cpp` skips it
+at `SHOW_TRIUMPH_REWARD_RVA`, one of four handlers `sub_14281dce0` picks from.
+
+## Farms
+
+`features/farm.cpp` presses the game's own buttons.
+
+### Screens and clicks
+
+Every screen passes `SCREEN_OPENED_RVA`, and each click calls the handler behind the button.
+Opening a screen runs a nested main loop that returns when the screen closes, so clicks are
+made while the game dispatches a message (`LOOP_DEPTH_RVA`), never from a frame hook. The
+window's own messages arrive on another thread.
+
+To find a screen's NEXT button, read its key handler in vtable slot `0xa8`.
+
+### Career
+
+The map opens a car list first, and START is on the screen after it.
+
+- The value behind `LISTED_CAR_VT_STATS` slot `0xa8` is the car's rank, not its id.
+- The car also hands out its fuel (`LISTED_CAR_VT_FUEL`), so the farm skips empty cars in the
+  list.
+- Some events lend cars you do not own ("FREE TRY", `LISTED_CAR_VT_FREE_TRY`).
+
+### Fuel, tickets and tokens
+
+Career fuel ("maintenance" in the game's names) is booked by the server when a race starts.
+Telling the client that the season pass gives unlimited fuel was tested, and the fuel still
+drained.
+
+The car selection swaps START for a "skip maintenance" button when the tank is empty. It opens
+the refill popup, which pays tokens only when it answers 0 (its token button). The free claim
+is a separate widget in it (`REFILL_CLAIM_WIDGET`), the same class as the credits multiplier's.
+
+The token buttons (`farm.cpp`, `pay`) are the only thing in this tool that spends tokens. Their
+price is read first (`game/refill_popup.cpp`) and held against the user's limit and the real
+balance, not the spoofed one. Above a price set by the server the game asks "Please confirm"
+from inside the button's handler (`SPEND_POPUP_VTABLE_RVA`).
+
+### Daily events
+
+Daily events ("TLE") use the same car list and START classes under other vtables, with a hub
+screen in place of the map. Each solo reward card on it holds its goal, which knows its
+conditions, its limit and how often it was won (`game/daily_event.cpp`).
+
+### Special events
+
+Special events (the Showroom, "Vault" in the game's names) use the same classes again, with one
+hub per stage (`game/special_event.cpp`) and their own start and finish requests. The buttons
+next to NEXT there cost tokens or start an autoplay.
+
+Daily and special event hubs both open their ticket popup in vtable slot
+`HUB_VT_REFILL_TICKETS`. It has the fuel popup's free claim widget, but stays open after a
+claim.
+
+### Events made of several races
+
+These events ("Activation") send the daily events' requests from their own hubs
+(`ACTIVATION_HUB_VTABLE_RVAS`), with the daily events' START screen and ticket popup. The two
+hubs differ only in the car list they open.
+
+## Replay
+
+The replay after a race runs in the engine: a component of the race records every car, and a
+second one plays the recording back on its own clock (`REPLAY_CLOCK_UPDATE_RVA`). The "replay"
+files named in the exe's error strings are particle effects.
+
+### Seeking, pause and speed
+
+The cars read that clock only when the replay starts and then move with the race step, so
+changing the clock alone does nothing. `features/replay.cpp` seeks by stopping the replay,
+setting the time and starting it, as the game does when it loops. Pause and speed act on the
+race step, in `features/speedhack.cpp`.
+
+### HUD, ESP and names
+
+- The race HUD stays in memory during a replay, but the game hides it
+  (`game::hud::set_visible`), and the replay screen covers the race's screen. The UI of a
+  covered screen is neither updated nor drawn: both ask `SCREEN_SHOWN_RVA`, which
+  `game/hud.cpp` answers for the HUD's screen.
+- The ESP boxes are placed with the pose of the race camera in replays, so they do not need the
+  HUD.
+- The game shows no names above cars unless the race state is 3, which it no longer is in a
+  replay, so `features/car_names.cpp` skips that condition there.
+
+## Game UI
+
+### Text labels
+
+The game's own UI can be changed: a text label's slot `LABEL_VT_SET_TEXT` takes any string made
+with `CREATE_STRING_RVA` (`game::text::set_label`). `features/result_ping.cpp` does that in the
+multiplayer results. The game spells the icons there `lattency_icon_*`; `connection_icon`
+elsewhere only means "online".
+
+### Names above cars
+
+These are the "flying HUD" in the game's names. `UPDATE_TAGS_RVA` decides every frame which
+ones show, by the position in the race and the distance; the opacity is set separately, when a
+tag is drawn. `features/car_names.cpp` overrides both. The name is written by the same "user
+info" class as in the multiplayer results, so its label takes any text too.
+
+The same update hands out the race camera, which projects world positions to the screen
+(`game/hud.cpp`). The world ESP uses it.
+
+### Platform icons
+
+The game knows every player's exact platform and shows a generic icon unless it matches your
+own (`SHOW_PLATFORM_ICON_RVA`). `features/platform_icon.cpp` loads the exact icon in place of
+the generic one, and the generic one when that fails. The file names in the `.pack` files are
+hashes, so which icons exist only shows in game.
+
+## Network and identity
+
+### Request numbering
+
+Requests to the server are numbered, and the one after a gap leaves the game stuck on "being
+synchronized with the server". Never drop one. `features/analytics.cpp` therefore sends the
+activity reports without their events.
+
+### Device ID
+
+The device ID ("HDIDFV") is a random UUID in the game's encrypted store. The store is one entry
+in Windows' Credential Manager (`Gameloft_LSS_<exe name>`) and also holds other keys, so
+`features/device_id.cpp` removes only that key. `HDIDFV.bin` is a fallback the game reads when
+the key is missing. The `deviceId` in `Documents/Gameloft/.../device_launch_info` is a different
+number.
+
+## Wallet
+
+The credits and token spoof replaces one entry in the wallet's vtable (`WALLET_VTABLE_RVA`)
+instead of hooking the getter, because the linker merged that getter with identical ones of
+unrelated classes. The entry must be put back on unload; `MH_DisableHook` does not know about
+it.
+
+## Anticheat records
+
+### Violation detector
+
+`racer+0x28` was taken for a nitro container for two builds. It is the per-car violation
+detector: its updates compare values with limits and call `0x46c5140` to record a code and a
+timestamp. The matching "nitro segments" are track sections, and the "fraction" is the car's
+position in one. Never write to any of them.
+
+`0x46c5140` is also the records' only writer, and `features/evidence.cpp` keeps it from
+recording.
+
+### Race-end requests
+
+The same file hooks `0x43f5ac00` as a second layer. It is the one serialiser every race-end
+request writes its anticheat section through: career, daily, special, party, endurance,
+gauntlet, roguelike and the championship rounds all call it. For the call, the hook points the
+section's "evidences" vector at an empty one, and logs the count it would have carried.
+
+The stats a finish request takes end in that section ("quarantineData"):
+
+| Field | Offset |
+|---|---|
+| The records | `stats+0x120` (`RACE_STATS_EVIDENCES`) |
+| "tamperedHoneyPots" | `stats+0x138` |
+| "encryptedEvidencesHash", 8 bytes | `stats+0x150` |
+
+MultiplayerSeries, Tournament, Tutorial, SplitScreen and the autoplay finishes send no
+anticheat section at all.
+
+### Left alone on purpose
+
+The profile's own "evidences" (with `evidenceThreshold` and `evidenceWeightMultiplier`) are the
+server's accumulated record mirrored back for matchmaking. No request in the game's inventory
+sends them, so they are left alone, and so are the honeypots.

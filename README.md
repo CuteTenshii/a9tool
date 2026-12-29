@@ -233,12 +233,13 @@ cheat/       the injected DLL: hooks, game structures, features, utilities
 injector/    a9inject.exe
 scripts/     build.ps1 and inject.ps1 (Windows), inject-proton.sh (Linux injection)
 tools/       Python helpers for finding offsets
-docs/        feature guide
+docs/        feature guide, notes on the game's internals
 vendor/      Dear ImGui and MinHook submodules
 ```
 
 ## Contributing
 
 [docs/feature-guide.md](docs/feature-guide.md) walks through adding a feature, from finding
-the offset to the menu control. [AGENTS.md](AGENTS.md) covers the project's rules, the
+the offset to the menu control. [docs/game-internals.md](docs/game-internals.md) describes how
+the game works behind each feature. [AGENTS.md](AGENTS.md) covers the project's rules, the
 Proton details and how to update the offsets.
