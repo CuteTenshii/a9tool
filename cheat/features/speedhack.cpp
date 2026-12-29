@@ -21,6 +21,9 @@ using RaceStep_t = int64_t(*)(void* race_mode, int64_t* delta_us);
 // Past this the frame gives up the rest of its steps: slower than asked beats frozen.
 constexpr auto kFrameBudget = std::chrono::milliseconds(25);
 
+// The AI steers once per step: any longer and it reacts too late at speed.
+constexpr int64_t kLongestStepUs = 1'000'000 / 30;
+
 constexpr ULONGLONG kReportEveryMs = 5000;
 
 // About a sixteenth of normal speed at 60 fps.
@@ -61,11 +64,15 @@ void report() {
 // The AI decides once per step, so one long step would leave it steering too rarely.
 int64_t run_steps(void* race_mode, int64_t delta_us, int64_t total_us) {
     const Clock::time_point start = Clock::now();
+    // All of the same length, because the rest could be too short for the physics.
+    const int64_t longest = std::min(delta_us, kLongestStepUs);
+    const int64_t count   = (total_us + longest - 1) / longest;
+    const int64_t length  = (total_us + count - 1) / count;
 
     int64_t result    = 0;
     int64_t remaining = total_us;
     do {
-        int64_t step = std::min(delta_us, remaining);
+        int64_t step = std::min(length, remaining);
         remaining -= step;
         ++s_totals.steps;
         result = o_race_step(race_mode, &step);
