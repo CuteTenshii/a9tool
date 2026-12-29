@@ -171,13 +171,12 @@ load Direct3D. If it reports "access denied", run it as Administrator.
 Launch the game from Steam at least once so its Proton prefix exists. Then:
 
 ```sh
-./scripts/inject-proton.sh            # the game is already running
-./scripts/inject-proton.sh --launch   # start the game, then inject
+./scripts/inject-proton.sh            # start the game if needed, then inject
 ./scripts/inject-proton.sh --dry-run  # print the command without running it
 ```
 
-The script finds the game, its prefix and its Proton version from Steam's own files. Run
-it with `--help` for the options that override them.
+The script finds the game, its prefix and its Proton version from Steam's own files. Use
+`--proton` to pick another Proton version.
 
 ## Use
 

@@ -24,8 +24,7 @@ no-runtime-DLL reason. MSVC output lands in `build/<target>/Release/`.
 
 ## Inject (Steam Proton)
 
-    ./scripts/inject-proton.sh            # game already running
-    ./scripts/inject-proton.sh --launch   # starts the game, waits up to 240 s for it
+    ./scripts/inject-proton.sh            # starts the game if needed, waits up to 240 s for it
     ./scripts/inject-proton.sh --dry-run  # prints the resolved env + command
 
 The script auto-detects appid, compat prefix, and the exact Proton build from
@@ -47,8 +46,8 @@ which the game reads its files from, and a game that is still loading then crash
 
 Never overlap two launches: a second `steam -applaunch` while the first
 instance is still booting makes the game exit on its second-instance signal
-(no crash dump, the wrappers just vanish). `--launch` therefore refuses while
-the game is running or starting. A bare `pgrep -f` also matches the reaper/bwrap
+(no crash dump, the wrappers just vanish). The script therefore only
+launches when the game is neither running nor starting. A bare `pgrep -f` also matches the reaper/bwrap
 wrappers, which embed the exe path; only the game has it as `argv[0]`, which is
 what the script's `game_running` checks. The injector then waits up to 60 s for
 the game to load its D3D12 modules. Hard-killing a live session can orphan

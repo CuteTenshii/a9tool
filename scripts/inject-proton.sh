@@ -3,16 +3,13 @@
 #
 # Runs build/injector/a9inject.exe through the game's own Proton build so it
 # lands inside the same wineserver prefix and can see the game process. Every
-# step is discovered from Steam's own files; override any of it with flags.
+# step is discovered from Steam's own files. Starts the game first if it is not
+# running yet.
 #
-# Usage: ./scripts/inject-proton.sh [--appid N] [--exe NAME] [--proton PATH]
-#                                   [--launch] [--force] [--dry-run] [--help]
+# Usage: ./scripts/inject-proton.sh [--proton PATH] [--force] [--dry-run] [--help]
 #
-#   --appid N   Steam appid (default: found by matching appmanifests)
-#   --exe NAME  Game process name (default: Asphalt9_Steam_x64_rtl.exe)
 #   --proton P  Proton launcher script, or its directory
-#   --launch    Start the game with `steam -applaunch` first
-#   --force     Skip the "game is running" pre-check
+#   --force     Inject without checking for the game or starting it
 #   --dry-run   Print the resolved environment and command, run nothing
 
 set -euo pipefail
@@ -21,23 +18,18 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 INJECTOR="$ROOT/build/injector/a9inject.exe"
 DLL="$ROOT/build/cheat/a9cheat.dll"
 
-APPID=""
 GAME_EXE="Asphalt9_Steam_x64_rtl.exe"
 PROTON_OVERRIDE=""
-LAUNCH=0
 FORCE=0
 DRY_RUN=0
 
 die() { echo "[-] $*" >&2; exit 1; }
 
-usage() { sed -n '2,16p' "${BASH_SOURCE[0]}"; exit 0; }
+usage() { sed -n '2,13p' "${BASH_SOURCE[0]}"; exit 0; }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --appid)  APPID="${2:?}"; shift 2 ;;
-        --exe)    GAME_EXE="${2:?}"; shift 2 ;;
         --proton) PROTON_OVERRIDE="${2:?}"; shift 2 ;;
-        --launch) LAUNCH=1; shift ;;
         --force)  FORCE=1; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
         --help|-h) usage ;;
@@ -74,24 +66,14 @@ done < <(sed -n 's/.*"path"[[:space:]]*"\([^"]*\)".*/\1/p' \
 # ---- Appid ----
 
 MANIFEST=""
-if [[ -z "$APPID" ]]; then
-    for lib in "${LIBRARIES[@]}"; do
-        m=$(grep -lis asphalt "$lib/steamapps/"appmanifest_*.acf 2>/dev/null | head -n1 || true)
-        if [[ -n "$m" ]]; then
-            APPID="$(basename "$m")"; APPID="${APPID#appmanifest_}"; APPID="${APPID%.acf}"
-            MANIFEST="$m"
-            break
-        fi
-    done
-    [[ -n "$APPID" ]] || die "no Steam app matching 'asphalt' in the libraries - pass --appid"
-    name=$(sed -n 's/.*"name"[[:space:]]*"\([^"]*\)".*/\1/p' "$MANIFEST" | head -n1)
-    echo "[*] Detected appid $APPID  ($name)"
-else
-    for lib in "${LIBRARIES[@]}"; do
-        m="$lib/steamapps/appmanifest_$APPID.acf"
-        [[ -f "$m" ]] && MANIFEST="$m" && break
-    done
-fi
+for lib in "${LIBRARIES[@]}"; do
+    MANIFEST=$(grep -lis asphalt "$lib/steamapps/"appmanifest_*.acf 2>/dev/null | head -n1 || true)
+    [[ -n "$MANIFEST" ]] && break
+done
+[[ -n "$MANIFEST" ]] || die "no Steam app matching 'asphalt' in the libraries - install the game first"
+APPID="$(basename "$MANIFEST" .acf)"; APPID="${APPID#appmanifest_}"
+name=$(sed -n 's/.*"name"[[:space:]]*"\([^"]*\)".*/\1/p' "$MANIFEST" | head -n1)
+echo "[*] Detected appid $APPID  ($name)"
 
 # ---- Compat prefix ----
 
@@ -145,15 +127,13 @@ echo "[*] Proton: $PROTON"
 # ---- Game install dir (for the exe sanity check and the debug log hint) ----
 
 GAME_DIR=""
-if [[ -n "$MANIFEST" ]]; then
-    installdir=$(sed -n 's/.*"installdir"[[:space:]]*"\([^"]*\)".*/\1/p' "$MANIFEST" | head -n1)
-    for lib in "${LIBRARIES[@]}"; do
-        d="$lib/steamapps/common/$installdir"
-        [[ -d "$d" ]] && GAME_DIR="$d" && break
-    done
-fi
+installdir=$(sed -n 's/.*"installdir"[[:space:]]*"\([^"]*\)".*/\1/p' "$MANIFEST" | head -n1)
+for lib in "${LIBRARIES[@]}"; do
+    d="$lib/steamapps/common/$installdir"
+    [[ -d "$d" ]] && GAME_DIR="$d" && break
+done
 if [[ -n "$GAME_DIR" && ! -f "$GAME_DIR/$GAME_EXE" ]]; then
-    echo "[!] $GAME_EXE not found in $GAME_DIR - wrong --exe name?" >&2
+    echo "[!] $GAME_EXE not found in $GAME_DIR" >&2
 fi
 
 # ---- Run ----
@@ -181,25 +161,23 @@ if [[ "$DRY_RUN" -eq 0 ]]; then
     exec 9>"$ROOT/build/.inject-proton.lock"
     flock -n 9 || die "another inject-proton.sh is still running - wait for it to finish"
 
-    if [[ "$LAUNCH" -eq 1 ]]; then
-        command -v steam >/dev/null || die "'steam' command not found for --launch"
-        # A second -applaunch makes the running game exit.
-        if game_running || steam_launch_active; then
-            die "the game is already running or starting - retry without --launch once it is up"
+    if [[ "$FORCE" -eq 0 ]] && ! game_running; then
+        # A second -applaunch makes a game that is still starting exit.
+        if steam_launch_active; then
+            echo "[*] The game is already starting"
+        else
+            command -v steam >/dev/null || die "'steam' command not found - start the game yourself, then retry"
+            echo "[*] Launching appid $APPID..."
+            # Without 9>&- a freshly started Steam would hold the lock until it quits.
+            steam -applaunch "$APPID" >/dev/null 2>&1 9>&- &
+            disown
         fi
-        echo "[*] Launching appid $APPID..."
-        # Without 9>&- a freshly started Steam would hold the lock until it quits.
-        steam -applaunch "$APPID" >/dev/null 2>&1 9>&- &
-        disown
         echo "[*] Waiting up to 240 s for $GAME_EXE..."
         waited=0
         until game_running; do
             [[ $waited -ge 240 ]] && die "$GAME_EXE did not start within 240 s"
             sleep 2; waited=$((waited + 2))
         done
-    elif [[ "$FORCE" -eq 0 ]] && ! game_running; then
-        steam_launch_active && die "$GAME_EXE is still starting - retry in a few seconds"
-        die "$GAME_EXE is not running - start the game (or pass --launch), then retry"
     fi
 fi
 
