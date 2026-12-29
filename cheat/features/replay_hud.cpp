@@ -1,4 +1,5 @@
 #define WIN32_LEAN_AND_MEAN
+#include "esp.h"
 #include "features.h"
 #include "../game/hud.h"
 #include "../game/race.h"
@@ -72,6 +73,7 @@ void update_bars(const game::CameraPose& pose) {
 void features::replay_hud::update(const game::CameraPose& pose) {
     update_race_hud();
     update_bars(pose);
+    esp::update_replay(pose);
 }
 
 void features::replay_hud::render() {

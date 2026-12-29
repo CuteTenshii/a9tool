@@ -291,7 +291,8 @@ when the replay starts and then move with the race step, so changing the clock a
 when it loops. Pause and speed act on the race step, in `features/speedhack.cpp`.
 The race HUD stays in memory during a replay, but the game hides it (`game::hud::set_visible`), and the
 replay screen covers the race's screen. The UI of a covered screen is neither updated nor drawn: both
-ask `SCREEN_SHOWN_RVA`, which `game/hud.cpp` answers for the HUD's screen.
+ask `SCREEN_SHOWN_RVA`, which `game/hud.cpp` answers for the HUD's screen. The ESP boxes are placed with
+the pose of the race camera in replays, so they do not need the HUD.
 The game shows no names above cars unless the race state is 3, which it no longer is in a replay, so
 `features/car_names.cpp` skips that condition there.
 The "replay" files named in the exe's error strings are particle effects.

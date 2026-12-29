@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include "esp.h"
+#include "features.h"
 #include "../game/hud.h"
 #include "../game/race.h"
 #include "../utils/log.h"
@@ -18,7 +19,7 @@ static void render_world();
 static void render_minimap();
 
 void features::esp::render() {
-    if (!game::race_running()) return;
+    if (!game::race_running() && !features::replay::playing()) return;
     render_world();
     render_minimap();
 }
@@ -127,11 +128,8 @@ const game::RacerSnapshot* local_racer() {
     return nullptr;
 }
 
-} // namespace
-
-void features::esp::update(void* camera) {
-    if (!world_enabled || !camera) return;
-
+template<typename Project>
+void place_boxes(Project project) {
     Box         boxes[game::MAX_RACERS];
     int         count = 0;
     const auto* local = local_racer();
@@ -139,8 +137,7 @@ void features::esp::update(void* camera) {
         if (!racer.valid || racer.isLocal || !local) continue;
         Vec2       base{}, top{};
         const Vec3 roof{racer.pos.x, racer.pos.y, racer.pos.z + kCarHeight};
-        if (!game::hud::project(camera, racer.pos, base) || !game::hud::project(camera, roof, top))
-            continue;
+        if (!project(racer.pos, base) || !project(roof, top)) continue;
         boxes[count++] = {base, base.y - top.y, math::distance(racer.pos, local->pos)};
     }
 
@@ -156,6 +153,20 @@ void features::esp::update(void* camera) {
     s_box_count  = count;
     s_boxes_time = GetTickCount64();
     ReleaseSRWLockExclusive(&s_lock);
+}
+
+} // namespace
+
+void features::esp::update(void* camera) {
+    if (!world_enabled || !camera || replay::playing()) return;
+    place_boxes([camera](const Vec3& world, Vec2& out) {
+        return game::hud::project(camera, world, out);
+    });
+}
+
+void features::esp::update_replay(const game::CameraPose& pose) {
+    if (!world_enabled || !replay::playing()) return;
+    place_boxes([&pose](const Vec3& world, Vec2& out) { return game::project(pose, world, out); });
 }
 
 static void render_world() {
