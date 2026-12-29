@@ -23,6 +23,7 @@ add_library(cheat SHARED
     features/autopilot.cpp
     features/drive_log.cpp
     features/speedrun.cpp
+    features/corners.cpp
     features/route.cpp
     features/rivals.cpp
     features/pickups.cpp

@@ -186,6 +186,9 @@ start in the air. Plain nitro hardly adds speed. `features/rivals.cpp` spoils th
 result of the AI's steering (`AI_STEER_RVA`) for every car but the player's, which the same
 function steers on auto-pilot. The steering result also says whether to drift
 (`AI_STEERING_DRIFT`), which speedrun driving only allows where the road turns.
+With infinite nitro it also ends a burn before corners: `route::ahead` follows the roads the AI has
+planned, and `features/corners.cpp` gets a safe speed from their shape. Its cornering (28 m/s²) and
+coasting (5 m/s²) come from logged runs.
 `features/route.cpp` hooks the AI's choice at a fork (`AI_CHOOSE_ROAD_RVA`): unless told to pick
 at random, the AI takes the track's default road. The car's route calls it for every road it
 plans ahead, whenever the car enters a new one. It compares roads by length plus 0.5 m per degree

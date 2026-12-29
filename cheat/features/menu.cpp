@@ -565,6 +565,7 @@ void features::menu::render() {
             ImGui::SetItemTooltip("Fires a shockwave whenever the bar is full, and does 360s in\n"
                                   "jumps to fill it. The AI alone saves most of its nitro.\n"
                                   "Drifts only where the road turns.\n"
+                                  "With Infinite nitro it stops the burn before sharp corners.\n"
                                   "Also used by the farm.");
             ImGui::EndDisabled();
             ImGui::BeginDisabled(!features::route::available() ||

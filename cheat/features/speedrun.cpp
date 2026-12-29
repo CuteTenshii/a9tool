@@ -1,4 +1,5 @@
 #include "features.h"
+#include "corners.h"
 #include "../game/car.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
@@ -42,8 +43,20 @@ constexpr int64_t kSpinMeasuredUs = 2'000'000;
 // How far the road ahead turns away from the car's course. A drift cuts the nitro off and costs
 // a quarter of the speed, and the AI keeps it up long after the corner.
 constexpr float kDriftStartAngle = 30.0f;
-constexpr float kDriftEndAngle   = 28.0f;
+constexpr float kDriftHold       = 2.0f;    // less than that keeps a drift going
 constexpr float kDegrees         = 57.29578f;
+// With infinite nitro. In logged races, refusing a fast car a drift below this angle never ended
+// badly, and above it one time in ten. Between the two speeds, in m/s, the angle shrinks.
+constexpr float kFastDriftAngle  = 20.0f;
+constexpr float kSlow            = 50.0f;
+constexpr float kFast            = 55.0f;
+// This close to a corner it is too fast for, the car needs the drift to slow down.
+constexpr float kCornerDriftAngle = 10.0f;
+constexpr float kCornerSeconds    = 1.0f;
+
+constexpr float kLookAheadMeters = 500.0f;
+// The next burn waits until the car is this much below the limit, so that nitro does not flicker.
+constexpr float kBurnAgainBelow  = 0.95f;
 
 struct Burn {
     int64_t time_us     = 0;
@@ -63,6 +76,8 @@ struct Spin {
 
 enum class Drift { None, Allowed, Blocked };
 
+enum class Road { Unknown, Clear, TooFast };
+
 // Only the steering hook uses it, for the player's car.
 struct DriftRun {
     Drift   state       = Drift::None;
@@ -76,8 +91,11 @@ bool                   s_hooked      = false;
 std::atomic<uintptr_t> s_player_car{0};
 std::atomic<int32_t>   s_burn_level{kNoBurn};
 std::atomic<bool>      s_drifting{false};
+std::atomic<Road>      s_road{Road::Unknown};
+std::atomic<float>     s_safe_speed{0.0f};
 std::atomic<int64_t>   s_time_us{0};
 DriftRun               s_drift;
+bool                   s_corner_close = false;   // only the steering hook uses it, too
 Burn                   s_burn;
 Spin                   s_spin;
 double                 s_acceleration = 0.0;
@@ -89,15 +107,21 @@ bool driving() {
            (features::autopilot::enabled || features::farm::driving());
 }
 
+// Only with infinite nitro: a burn that is cut short costs nothing then.
+bool corner_ahead() {
+    return features::nitro::enabled && s_road.load() == Road::TooFast;
+}
+
 // A shockwave started in the air lands the car too fast for the AI to steer.
 bool should_start(uintptr_t car, const game::car::Nitro& nitro) {
     if (nitro.points < nitro.max * kFull || s_drifting.load() || game::car::is_jumping(car) ||
-        features::pickups::lining_up())
+        features::pickups::lining_up() || corner_ahead())
         return false;
     return features::nitro::enabled || s_acceleration > kStartAcceleration;
 }
 
 bool should_stop(const game::car::Nitro& nitro, int32_t active) {
+    if (corner_ahead()) return true;
     // What is picked up after a shockwave would burn away as plain nitro.
     if (nitro.points <= 0.0f || (s_burn.top_level == kShockwave && active < kShockwave))
         return true;
@@ -144,6 +168,14 @@ float turn_ahead(uintptr_t driver, uintptr_t car) {
     const float y        = target.y - position.y;
     return std::abs(std::atan2(velocity.x * y - velocity.y * x,
                                velocity.x * x + velocity.y * y)) * kDegrees;
+}
+
+// The angle a drift needs at this speed.
+float drift_angle(float speed) {
+    if (!features::nitro::enabled) return kDriftStartAngle;
+    if (s_corner_close) return kCornerDriftAngle;
+    const float fast = std::clamp((speed - kSlow) / (kFast - kSlow), 0.0f, 1.0f);
+    return kDriftStartAngle + (kFastDriftAngle - kDriftStartAngle) * fast;
 }
 
 void change_drift(Drift next, float angle, float speed) {
@@ -202,6 +234,42 @@ void features::speedrun::install_hook(uintptr_t base) {
 
 bool features::speedrun::available() { return s_hooked; }
 
+void features::speedrun::look_ahead(uintptr_t driver, uintptr_t car) {
+    if (!car || car != s_player_car.load()) return;
+    if (!driving() || !features::nitro::enabled) {
+        s_road.store(Road::Unknown);
+        s_safe_speed.store(0.0f);
+        s_corner_close = false;
+        return;
+    }
+    const Vec3              velocity = game::car::velocity(car);
+    const float             speed    = length(velocity);
+    const std::vector<Vec3> path     = route::ahead(driver, game::car::position(car),
+                                                    kLookAheadMeters);
+    const corners::Limit limit = corners::limit(path, velocity);
+    const Road           last  = s_road.load();
+    const float          most  = limit.speed * (last == Road::TooFast ? kBurnAgainBelow : 1.0f);
+
+    Road road = Road::Unknown;
+    if (path.size() > 1) road = speed > most ? Road::TooFast : Road::Clear;
+    s_safe_speed.store(road != Road::Unknown && std::isfinite(limit.speed) ? limit.speed : 0.0f);
+    s_corner_close = road == Road::TooFast && speed > limit.corner_speed &&
+                     limit.distance < speed * kCornerSeconds;
+    if (road == last) return;
+    s_road.store(road);
+    if (!drive_log::enabled) return;
+    const double time = static_cast<double>(s_time_us.load()) / 1e6;
+    if (road == Road::TooFast)
+        logger::write("[speedrun] corner: t=%.2f, %.0f km/h, in %.0f m only %.0f km/h is safe\n",
+                      time, speed * 3.6f, limit.distance, limit.corner_speed * 3.6f);
+    else
+        logger::write("[speedrun] %s: t=%.2f, %.0f km/h\n",
+                      road == Road::Clear ? "road clear" : "road ahead not known", time,
+                      speed * 3.6f);
+}
+
+float features::speedrun::safe_speed() { return s_safe_speed.load(); }
+
 bool features::speedrun::filter_drift(uintptr_t driver, uintptr_t car, bool wanted) {
     const uintptr_t player = s_player_car.load();
     if (!player || car != player) return wanted;
@@ -214,9 +282,10 @@ bool features::speedrun::filter_drift(uintptr_t driver, uintptr_t car, bool want
     const float angle = wanted ? turn_ahead(driver, car) : 0.0f;
     Drift next = Drift::None;
     // Two angles, so that the car does not twitch in and out of a drift.
-    const float needed = s_drift.state == Drift::Allowed ? kDriftEndAngle : kDriftStartAngle;
+    const float speed  = length(game::car::velocity(car));
+    const float needed = drift_angle(speed) - (s_drift.state == Drift::Allowed ? kDriftHold : 0.0f);
     if (wanted) next = angle >= needed ? Drift::Allowed : Drift::Blocked;
-    if (next != s_drift.state) change_drift(next, angle, length(game::car::velocity(car)));
+    if (next != s_drift.state) change_drift(next, angle, speed);
     s_drift.angle = std::max(s_drift.angle, angle);
     return next == Drift::Allowed;
 }
@@ -229,6 +298,7 @@ void features::speedrun::tick(uintptr_t controller, uintptr_t car, int64_t delta
     if (new_race) {
         s_time_us.store(0);
         s_drifting.store(false);
+        s_road.store(Road::Unknown);
     }
     if (delta_us > 0) s_time_us += delta_us;
     if (new_race || !car || !driving() || delta_us <= 0) {

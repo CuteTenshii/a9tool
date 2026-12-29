@@ -88,6 +88,7 @@ Steering* hk_steer(uintptr_t driver, Steering* out, void* a3, void* a4) {
     Steering* const steering = o_steer(driver, out, a3, a4);
     const uintptr_t car      = game::car::from_driver(driver);
     if (!features::rivals::is_dumb(car)) {
+        features::speedrun::look_ahead(driver, car);
         const bool to_item = features::pickups::steer(driver, car, steering->steer);
         steering->drift    = features::speedrun::filter_drift(driver, car,
                                                               steering->drift && !to_item);

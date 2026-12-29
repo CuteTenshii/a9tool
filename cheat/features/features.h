@@ -97,6 +97,12 @@ namespace speedrun {
     // Call once per race step with the player's car, or 0 when there is none. Game thread only.
     void tick(uintptr_t controller, uintptr_t car, int64_t delta_us, bool new_race);
 
+    // Call with every steering decision of an AI driver, before filter_drift().
+    void look_ahead(uintptr_t driver, uintptr_t car);
+
+    // In m/s, for the corners ahead of the player's car. 0 when there is no limit or it is not known.
+    float safe_speed();
+
     // Whether the AI may drift now. Changes nothing for other cars or while turned off.
     bool filter_drift(uintptr_t driver, uintptr_t car, bool wanted);
 
@@ -112,6 +118,10 @@ namespace route {
 
     // Call once per race step with the player's car, or 0 when there is none. Game thread only.
     void tick(uintptr_t car, bool new_race);
+
+    // The road from the car on, along the way the AI has planned. Empty when it is not known.
+    // Only from the AI's steering of the player's car.
+    std::vector<Vec3> ahead(uintptr_t driver, const Vec3& position, float meters);
 
     // The player's car was wrecked; the road it was on gets a worse estimate from now on.
     void wrecked();
