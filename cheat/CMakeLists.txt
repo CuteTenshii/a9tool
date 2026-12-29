@@ -35,6 +35,7 @@ add_library(cheat SHARED
     features/underpowered.cpp
     features/hints.cpp
     features/analytics.cpp
+    features/reconnect.cpp
     features/car_names.cpp
     features/result_ping.cpp
     features/platform_icon.cpp

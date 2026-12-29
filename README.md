@@ -102,6 +102,7 @@ the screen still shows the old one, until the next update from the server.
 |---|---|
 | Block analytics | On by default: empties the reports about what you do that the game sends to its server (`SendClientTrackingEvents`). An empty report still goes out, because the game hangs when one is missing |
 | Block evidences | Always on, two layers: the violation detector's only writer is blocked, so nothing is ever recorded, and the serialiser every race-end request shares (career, daily, special, party, endurance, gauntlet, roguelike, championship) sends its "evidences" list empty besides. Each finish logs what its request carries. The "tamperedHoneyPots" next to them, and the evidences the server already holds on your profile, are not this tool's records and are left alone |
+| Reconnect | Goes back to the splash screen and connects to the server again, as Retry on the game's connection error does. Turns the farm off. Only works in the menus, not in a race. Not tested in game yet |
 | Reset device ID | Deletes the random ID that tells the game's server which device this is, after asking you to confirm. The game makes a new one when you restart it. The old ID cannot be restored, and you may have to log in again. Deleting it works in game; the new ID after a restart is not confirmed yet |
 
 ### Debugging

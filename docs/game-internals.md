@@ -329,6 +329,15 @@ Requests to the server are numbered, and the one after a gap leaves the game stu
 synchronized with the server". Never drop one. `features/analytics.cpp` therefore sends the
 activity reports without their events.
 
+### Reconnect
+
+**Not tested in game yet.**
+
+`features/reconnect.cpp` ends the session with `END_SESSION_RVA` and reason 2, the call every
+online error's popup ends in. The startup function then loops: it frees the online objects, makes
+new ones and asks for the server again. Only call it in phase `MENUS_PHASE_MENU`: the phase is 2
+until the first session starts, and 3 in a race.
+
 ### Device ID
 
 The device ID ("HDIDFV") is a random UUID in the game's encrypted store. The store is one entry

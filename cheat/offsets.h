@@ -934,6 +934,20 @@ namespace offsets {
     constexpr uintptr_t QUEUE_REQUEST_RVA      = 0x1ee1680;
     constexpr uintptr_t REQUEST_NAME           = 0x18;  // game string
 
+    // ---- Reconnect ----
+    // void(menus, reason): closes every screen. The game then starts over from the splash screen
+    // and connects again, which is what Retry on a connection error does.
+    constexpr uintptr_t END_SESSION_RVA        = 0xa291b0;
+    constexpr int32_t   END_SESSION_RESTART    = 2;  // 1 quits the game
+    // The object that runs the menus: *(app + APP_GAME) + GAME_MENUS.
+    constexpr uintptr_t APP_POINTER_RVA        = 0x6da1250;
+    constexpr uintptr_t APP_GAME               = 0x178;
+    constexpr uintptr_t GAME_MENUS             = 0xed8;
+    constexpr uintptr_t MENUS_VTABLE_RVA       = 0x62c31d8;
+    constexpr uintptr_t MENUS_ENDING           = 0x120;  // bool
+    constexpr uintptr_t MENUS_PHASE            = 0x3ac;  // int32_t: 1 ending, 2 loading, 3 race
+    constexpr int32_t   MENUS_PHASE_MENU       = 0;
+
     // ---- Replay ----
     // void*(clock, const int64_t* delta): moves the replay's time on, in microseconds.
     constexpr uintptr_t REPLAY_CLOCK_UPDATE_RVA = 0x484ddc0;

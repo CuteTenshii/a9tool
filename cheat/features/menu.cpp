@@ -70,6 +70,17 @@ static void render_device_id() {
         ImGui::TextDisabled("Device ID: not available on this game build");
 }
 
+static void render_reconnect() {
+    ImGui::BeginDisabled(!features::reconnect::ready());
+    if (ImGui::Button("Reconnect")) features::reconnect::request();
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("Goes back to the splash screen and connects to the server again.\n"
+                          "Turns the farm off. Only works in the game's menus.");
+    if (!features::reconnect::available())
+        ImGui::TextDisabled("Reconnect: not available on this game build");
+}
+
 static void render_general_tab(bool& changed) {
     ImGui::BeginDisabled(!features::garage::available());
     changed |= ImGui::Checkbox("Spoof garage level", &features::garage::enabled);
@@ -128,6 +139,8 @@ static void render_general_tab(bool& changed) {
     if (!features::analytics::available())
         ImGui::TextDisabled("Block analytics: not available on this game build");
     render_device_id();
+    ImGui::Separator();
+    render_reconnect();
 }
 
 static void render_visuals_tab(bool& changed) {

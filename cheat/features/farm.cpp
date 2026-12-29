@@ -992,6 +992,7 @@ size_t hk_loop_depth(void* loop) {
         features::restart::tick();
         features::best_time::tick_screens();
         tick();
+        features::reconnect::tick();
     }
     return depth;
 }
