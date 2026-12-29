@@ -909,6 +909,11 @@ namespace offsets {
     // upgrades: never call those.
     constexpr uintptr_t STAR_UP_RVA            = 0x1f50100;
 
+    // ---- Server requests ----
+    // int64_t*(service, request**): every request to the server is queued here.
+    constexpr uintptr_t QUEUE_REQUEST_RVA      = 0x1ee1680;
+    constexpr uintptr_t REQUEST_NAME           = 0x18;  // game string
+
     // ---- Device ID ----
     // The app object, and the way from it to the encrypted store kept in Windows' Credential
     // Manager (sub_14509ecd0 builds the last two).

@@ -5,6 +5,7 @@ add_library(cheat SHARED
     game/car.cpp
     game/collectible.cpp
     game/career.cpp
+    game/requests.cpp
     game/hud.cpp
     game/text.cpp
     game/racer_state.cpp

@@ -4,6 +4,7 @@
 #include "racer_state.h"
 #include "build_guard.h"
 #include "hud.h"
+#include "requests.h"
 #include "text.h"
 #include "../offsets.h"
 #include "../utils/memory.h"
@@ -294,6 +295,7 @@ void game::install_hooks() {
     features::collector::init(s_base);
     features::star_up::init(s_base);
     game::text::install_hook(s_base);
+    game::requests::install_hook(s_base);
     features::evidence::install_hook(s_base);
     features::claims::install_hook(s_base);
     features::multiplier::install_hook(s_base);
