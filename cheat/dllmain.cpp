@@ -9,6 +9,7 @@
 #include "game/race.h"
 #include "game/racer_state.h"
 #include "utils/crash.h"
+#include "utils/hotkeys.h"
 #include "utils/log.h"
 #include "utils/unwind.h"
 
@@ -55,7 +56,7 @@ static DWORD WINAPI main_thread(LPVOID param) {
     }
 
     logger::write("[thread] entering key loop\n");
-    while (!(GetAsyncKeyState(VK_END) & 1))
+    while (!hotkeys::consume(hotkeys::unload))
         Sleep(50);
 
     logger::write("[thread] END pressed, shutting down\n");

@@ -5,6 +5,7 @@
 #include "../game/race.h"
 #include "../utils/log.h"
 #include "../utils/hookguard.h"
+#include "../utils/hotkeys.h"
 
 #include <windows.h>
 #include <d3d12.h>
@@ -68,6 +69,9 @@ static LRESULT WINAPI hooked_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     // while a message is still inside the handler below.
     hookguard::Scope guard;
 
+    // Before ImGui, which may consume the message.
+    hotkeys::on_message(msg, wp, lp);
+
     if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp))
         return 1;
 
@@ -98,8 +102,10 @@ static void hook_wnd_proc_after_splash() {
     g_origWndProc = reinterpret_cast<WNDPROC>(
         SetWindowLongPtrW(g_hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(hooked_wnd_proc))
     );
-    if (g_origWndProc)
+    if (g_origWndProc) {
+        hotkeys::window_hooked = true;
         logger::write("[imgui] input hook installed, previous WndProc=%p\n", g_origWndProc);
+    }
 }
 
 // ---- helpers ----

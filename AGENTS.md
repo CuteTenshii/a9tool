@@ -136,8 +136,9 @@ Start every failure investigation here, not in theories.
   anything, or stays resident but inert, because a manual-mapped image cannot be unmapped.
 - INSERT toggles the menu. END unloads and releases the one-instance mutex, so injecting
   again after END is legal.
-- Known issue: `GetAsyncKeyState` polling is unreliable under Wine. If hotkeys stop
-  responding, reroute them through the WndProc subclass (installed during imgui init).
+- Hotkeys go through `utils/hotkeys.h`, fed by the WndProc subclass. Do not poll
+  `GetAsyncKeyState` in features: it is unreliable under Wine, and only serves as the
+  fallback until the subclass is installed.
 - The DLL's `[build]` log line must match `EXPECTED_*` in `offsets.h`, or the race hooks are
   skipped by design. Check this guard first after a game update.
 

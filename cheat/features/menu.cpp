@@ -9,6 +9,7 @@
 #include "../game/race.h"
 #include "../game/racer_state.h"
 #include "../game/build_guard.h"
+#include "../utils/hotkeys.h"
 #include "../utils/log.h"
 
 #include <imgui.h>
@@ -465,7 +466,7 @@ static void render_replay_controls(bool& changed) {
 }
 
 void features::menu::render() {
-    if (GetAsyncKeyState(VK_INSERT) & 1) {
+    if (hotkeys::consume(hotkeys::toggle_menu)) {
         visible = !visible;
         logger::write("[menu] INSERT: visible=%d\n", (int)visible);
     }
