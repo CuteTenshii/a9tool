@@ -204,6 +204,7 @@ void features::claims::claim_ready() {
     features::collector::claim_ready(provider, s_game_modes.load());
     features::car_unlock::claim_ready(provider);
     features::star_up::claim_ready(provider);
+    features::auto_upgrade::claim_ready(provider);
 }
 
 void features::claims::screen_shown(void* screen) {

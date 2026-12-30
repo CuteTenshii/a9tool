@@ -728,6 +728,7 @@ namespace offsets {
     constexpr uintptr_t LISTED_CAR_VTABLE_RVA   = 0x6426dd0;
     constexpr uintptr_t LISTED_CAR_IS_OWNED_RVA = 0x207f510; // what LISTED_CAR_VT_OWNED holds
     constexpr uintptr_t LISTED_CAR_VT_ID        = 0x18;  // int32_t*(car, out)
+    constexpr uintptr_t LISTED_CAR_VT_CLASS     = 0x20;  // uint8_t(car): A, B, C, D, S
     constexpr uintptr_t LISTED_CAR_VT_OWNED     = 0x40;  // bool(car)
     constexpr uintptr_t LISTED_CAR_VT_HAS_PARTS = 0x60;  // bool(car): built from parts instead
     constexpr uintptr_t LISTED_CAR_VT_UNLOCK_BLUEPRINTS = 0xf0; // void(car, optional<int>* out)
@@ -736,7 +737,15 @@ namespace offsets {
     constexpr uintptr_t CAR_STATS_VT_RANK       = 0xa8;  // uint16_t*(stats, out)
     constexpr uintptr_t CAR_STATS_VT_BLUEPRINTS        = 0x18; // int32_t*(stats, out): owned
     constexpr uintptr_t CAR_STATS_VT_BLUEPRINTS_NEEDED = 0x28; // void(stats, optional<int>* out)
-    constexpr uintptr_t CAR_STATS_VT_STAR_UP_TIER      = 0x50; // void(stats, uint8_t* out)
+    constexpr uintptr_t CAR_STATS_VT_STAR_UP_TIER      = 0x50; // void(stats, uint8_t* out): stars
+    constexpr uintptr_t CAR_STATS_VTABLE_RVA           = 0x642ca70;
+    constexpr uintptr_t CAR_STATS_VT_CAN_UPGRADE       = 0x80; // bool(stats, stat): stars allow it
+    constexpr uintptr_t CAR_STATS_VT_STAT              = 0x100; // void**(stats, out, stat)
+    // One upgradable stat: 0 top speed, 1 acceleration, 2 handling, 3 nitro.
+    constexpr uintptr_t CAR_STAT_VTABLE_RVA            = 0x642ef98;
+    constexpr uintptr_t CAR_STAT_VT_STAGE              = 0x78; // uint8_t*(stat, out)
+    // {int32_t amount, int32_t currency, bool present}*(stat, out, const uint8_t* current stage)
+    constexpr uintptr_t CAR_STAT_VT_PRICE              = 0x98;
     constexpr uintptr_t CAR_STATS_VT_NO_BLUEPRINTS     = 0xf0; // bool(stats): the game hides the count
     constexpr uintptr_t LISTED_CAR_VT_BRAND     = 0x28;  // int32_t*(car, out)
     // The fuel the car's card shows (sub_1425fea20): a red timer while refilling, else "5/6".
@@ -969,9 +978,13 @@ namespace offsets {
     constexpr uintptr_t SERVICES_VT_CARS       = 0x20;  // void(services, out)
     constexpr uintptr_t CAR_SERVICE_VT_STAR_UP = 0x20;
     // int64_t(service, const int32_t* car id, const uint8_t* tier, callback): "UnlockUpgradeTier",
-    // sent by the garage's STAR UP button (sub_142516f30). The slot after it buys upgrades:
-    // never call that.
+    // sent by the garage's STAR UP button (sub_142516f30).
     constexpr uintptr_t STAR_UP_RVA            = 0x1f50100;
+    // int64_t(service, const int32_t* car id, uint8_t stat, const uint8_t* current stage,
+    // callback): "UpgradeCarStatLevel", sent by the UPGRADE button (sub_142516000). It spends
+    // credits: check the price first.
+    constexpr uintptr_t UPGRADE_STAT_RVA            = 0x1f50ae0;
+    constexpr uintptr_t CAR_SERVICE_VT_UPGRADE_STAT = 0x28;
     // int64_t(service, const int32_t* car id, callback): "BuyCar", sent by the garage's UNLOCK CAR
     // button (sub_142500120). Only send it for a car with a blueprint price.
     constexpr uintptr_t BUY_CAR_RVA            = 0x1ebefe0;

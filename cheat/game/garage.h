@@ -24,4 +24,21 @@ void* car_stats(void* car);
 
 int32_t blueprints(void* stats);
 
+// Index into A, B, C, D, S, the game's own order.
+uint8_t car_class(void* car);
+
+int32_t stars(void* stats);
+int32_t rank(void* stats);
+
+struct Upgrade {
+    uint8_t stage;      // the current one
+    int32_t price;      // of the next stage
+    int32_t currency;   // offsets::CURRENCY_*
+};
+
+enum class UpgradeState { Unreadable, Unavailable, Ready };
+
+// Unavailable when the stat is maxed, needs more stars or has no price; only the stage is set then.
+UpgradeState next_upgrade(void* car, uint8_t stat, Upgrade& out);
+
 } // namespace game::garage

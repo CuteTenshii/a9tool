@@ -78,8 +78,10 @@ bool Request::begin(uint64_t key, const std::string& detail) {
 
 void Request::finish(bool accepted) {
     in_flight_ = false;
+    accepted_  = accepted;
     logger::write("[claims] %s: %s\n", name_, accepted ? "accepted" : "refused");
-    if (accepted) {
+    const bool silent = notice_ && !*notice_;
+    if (accepted && !silent) {
         char title[64];
         if (notice_) snprintf(title, sizeof(title), "%s", notice_);
         else         snprintf(title, sizeof(title), "%s claimed", name_);
@@ -88,6 +90,8 @@ void Request::finish(bool accepted) {
     }
     if (GetCurrentThreadId() == thread_) resume_();
 }
+
+bool Request::waiting() const { return in_flight_ && GetTickCount64() < retry_at_; }
 
 Callback::Callback(Request* request) : vtable(kCallbackVtable), request(request) {}
 

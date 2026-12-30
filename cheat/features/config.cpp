@@ -64,6 +64,22 @@ const Entry kEntries[] = {
     { "map_rewards_enabled",  Kind::Bool,  &features::map_rewards::enabled   },
     { "car_unlock_enabled",   Kind::Bool,  &features::car_unlock::enabled    },
     { "star_up_enabled",      Kind::Bool,  &features::star_up::enabled       },
+    { "auto_upgrade_enabled", Kind::Bool,  &features::auto_upgrade::enabled },
+    { "auto_upgrade_class_a", Kind::Bool,  &features::auto_upgrade::classes[0] },
+    { "auto_upgrade_class_b", Kind::Bool,  &features::auto_upgrade::classes[1] },
+    { "auto_upgrade_class_c", Kind::Bool,  &features::auto_upgrade::classes[2] },
+    { "auto_upgrade_class_d", Kind::Bool,  &features::auto_upgrade::classes[3] },
+    { "auto_upgrade_class_s", Kind::Bool,  &features::auto_upgrade::classes[4] },
+    { "auto_upgrade_top_speed", Kind::Bool, &features::auto_upgrade::stats[0] },
+    { "auto_upgrade_acceleration", Kind::Bool, &features::auto_upgrade::stats[1] },
+    { "auto_upgrade_handling", Kind::Bool, &features::auto_upgrade::stats[2] },
+    { "auto_upgrade_nitro", Kind::Bool, &features::auto_upgrade::stats[3] },
+    { "auto_upgrade_min_stars", Kind::Int, &features::auto_upgrade::min_stars },
+    { "auto_upgrade_max_stars", Kind::Int, &features::auto_upgrade::max_stars },
+    { "auto_upgrade_min_rank", Kind::Int, &features::auto_upgrade::min_rank },
+    { "auto_upgrade_max_rank", Kind::Int, &features::auto_upgrade::max_rank },
+    { "auto_upgrade_max_stage", Kind::Int, &features::auto_upgrade::max_stage },
+    { "auto_upgrade_keep_credits", Kind::Int, &features::auto_upgrade::keep_credits },
     { "skip_triumph_enabled", Kind::Bool,  &features::triumph::skip_enabled  },
     { "multiplier_enabled",   Kind::Bool,  &features::multiplier::enabled    },
     { "ignore_ads_block",     Kind::Bool,  &features::ads_block::ignore_enabled },
@@ -159,6 +175,7 @@ void features::config::load() {
                    features::rivals::MAX_DUMBNESS);
     features::wallet::clamp_amounts();
     features::garage::clamp_level();
+    features::auto_upgrade::clamp_filters();
     features::rank_spoof::clamp_rank();
 }
 

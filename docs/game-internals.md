@@ -240,6 +240,22 @@ stats. `UnlockAssemblyStage` next to it looks like the star-up but is refused fo
 The ready check is the garage's own: blueprints owned against needed, both from the car's stats
 object.
 
+### Upgrades
+
+Confirmed in game on 2026-12-30: 160 stages bought, each for the price read beforehand. The game
+raises the stage before the server answers. Stopping after a refusal is not tested yet.
+
+`features/auto_upgrade.cpp` sends `UpgradeCarStatLevel`, the request of the UPGRADE button
+(`sub_142516000`), with the stat's current stage. The car's stats object hands out one object per
+stat (`CAR_STATS_VT_STAT`), which knows its stage and the price of the next one.
+`CAR_STATS_VT_CAN_UPGRADE` is the game's own check that the stars allow another stage.
+
+**The button reads the price's currency, so never assume credits.** A stage without a price is
+skipped: the button sends the request for it without asking.
+
+Classes are numbered in the order A, B, C, D, S. A car's stars are its upgrade tier, from 1.
+Import parts are other requests (`InstallUpgradeItem`).
+
 ### "You have enough blueprints" popup
 
 It lists cars by kind (`SHOW_CAR_NEWS_RVA`) and does not open for an empty list.

@@ -542,6 +542,44 @@ namespace star_up {
     bool available();
 }
 
+namespace auto_upgrade {
+    // Buys upgrade stages with credits for the owned cars that match the filters, cheapest first.
+    extern bool enabled;
+
+    constexpr int CLASS_COUNT = 5;   // in the game's order: A, B, C, D, S
+    constexpr int STAT_COUNT  = 4;   // top speed, acceleration, handling, nitro
+    constexpr int32_t MIN_STARS = 1;
+    constexpr int32_t MAX_STARS = 6;
+
+    extern bool    classes[CLASS_COUNT];
+    extern bool    stats[STAT_COUNT];
+    extern int32_t min_stars;
+    extern int32_t max_stars;
+    extern int32_t min_rank;
+    extern int32_t max_rank;       // 0: no limit. Checked before each stage, which can pass it
+    extern int32_t max_stage;      // 0: as far as the stars allow
+    extern int32_t keep_credits;
+
+    void clamp_filters();
+    void init(uintptr_t base);
+
+    // Takes the main menu's data provider. Game thread only.
+    void claim_ready(void* provider);
+
+    // Goes on after a refused upgrade.
+    void resume();
+
+    struct Status {
+        int32_t bought;    // since the tool was loaded
+        int64_t spent;
+        bool    stopped;   // by a refused upgrade
+    };
+    Status status();
+
+    // False when the request cannot be sent on this build.
+    bool available();
+}
+
 namespace map_rewards {
     // Claims the unlocked rewards on the career map, such as "10 Tokens".
     extern bool enabled;

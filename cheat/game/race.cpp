@@ -301,6 +301,7 @@ void game::install_hooks() {
     features::collector::init(s_base);
     features::car_unlock::init(s_base);
     features::star_up::init(s_base);
+    features::auto_upgrade::init(s_base);
     features::car_news::install_hook(s_base);
     game::text::install_hook(s_base);
     game::requests::install_hook(s_base);

@@ -46,3 +46,49 @@ int32_t game::garage::blueprints(void* stats) {
     mem::vcall<void*>(stats, offsets::CAR_STATS_VT_BLUEPRINTS, &owned);
     return owned;
 }
+
+uint8_t game::garage::car_class(void* car) {
+    return mem::vcall<uint8_t>(car, offsets::LISTED_CAR_VT_CLASS);
+}
+
+int32_t game::garage::stars(void* stats) {
+    uint8_t tier[24] = {};
+    mem::vcall<void*>(stats, offsets::CAR_STATS_VT_STAR_UP_TIER, tier);
+    return tier[0];
+}
+
+int32_t game::garage::rank(void* stats) {
+    uint16_t rank = 0;
+    return *mem::vcall<uint16_t*>(stats, offsets::CAR_STATS_VT_RANK, &rank);
+}
+
+game::garage::UpgradeState game::garage::next_upgrade(void* car, uint8_t stat, Upgrade& out) {
+    struct Price {
+        int32_t amount;
+        int32_t currency;
+        bool    present;
+    };
+
+    const uintptr_t base  = mem::module_base();
+    void* const     stats = car_stats(car);
+    if (!mem::has_vtable(stats, base + offsets::CAR_STATS_VTABLE_RVA))
+        return UpgradeState::Unreadable;
+
+    const uint64_t index    = stat;
+    void*          upgraded = nullptr;
+    mem::vcall<void*>(stats, offsets::CAR_STATS_VT_STAT, &upgraded, index);
+    if (!mem::has_vtable(upgraded, base + offsets::CAR_STAT_VTABLE_RVA))
+        return UpgradeState::Unreadable;
+
+    out = {};
+    mem::vcall<void*>(upgraded, offsets::CAR_STAT_VT_STAGE, &out.stage);
+    if (!mem::vcall<bool>(stats, offsets::CAR_STATS_VT_CAN_UPGRADE, index))
+        return UpgradeState::Unavailable;
+
+    Price price{};
+    mem::vcall<void*>(upgraded, offsets::CAR_STAT_VT_PRICE, &price, &out.stage);
+    if (!price.present) return UpgradeState::Unavailable;
+    out.price    = price.amount;
+    out.currency = price.currency;
+    return UpgradeState::Ready;
+}

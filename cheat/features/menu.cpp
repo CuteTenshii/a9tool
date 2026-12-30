@@ -250,6 +250,76 @@ static void render_visuals_tab(bool& changed) {
         ImGui::TextDisabled("World ESP: not available on this game build");
 }
 
+static void render_upgrade_filters(bool& changed) {
+    using namespace features::auto_upgrade;
+    struct ClassBox { const char* label; int index; };
+    static constexpr ClassBox kClasses[] = { { "D", 3 }, { "C", 2 }, { "B", 1 }, { "A", 0 },
+                                             { "S", 4 } };
+    static const char* const kStats[] = { "Top speed", "Acceleration", "Handling", "Nitro" };
+    static_assert(IM_ARRAYSIZE(kClasses) == CLASS_COUNT);
+    static_assert(IM_ARRAYSIZE(kStats) == STAT_COUNT);
+
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Class");
+    for (const ClassBox& box : kClasses) {
+        ImGui::SameLine();
+        changed |= ImGui::Checkbox(box.label, &classes[box.index]);
+    }
+    for (int i = 0; i < STAT_COUNT; ++i) {
+        if (i % 2) ImGui::SameLine(ImGui::GetFontSize() * 10.0f);
+        changed |= ImGui::Checkbox(kStats[i], &stats[i]);
+    }
+
+    ImGui::PushItemWidth(ImGui::GetFontSize() * 9.0f);
+    ImGui::SliderInt("Fewest stars", &min_stars, MIN_STARS, MAX_STARS, "%d",
+                     ImGuiSliderFlags_AlwaysClamp);
+    if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+    max_stars = std::max(max_stars, min_stars);
+    ImGui::SliderInt("Most stars", &max_stars, MIN_STARS, MAX_STARS, "%d",
+                     ImGuiSliderFlags_AlwaysClamp);
+    if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+    min_stars = std::min(min_stars, max_stars);
+    ImGui::InputInt("Lowest rank", &min_rank, 100);
+    if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+    ImGui::InputInt("Highest rank (0 = no limit)", &max_rank, 100);
+    if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+    ImGui::SetItemTooltip("A car gets no more stages once its rank is above this. The last\n"
+                          "stage it gets can take it past the limit.");
+    ImGui::InputInt("Highest stage (0 = no limit)", &max_stage);
+    if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+    ImGui::InputInt("Credits to keep", &keep_credits, 100000);
+    if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+    ImGui::SetItemTooltip("Stops before your real balance would drop below this.");
+    ImGui::PopItemWidth();
+    clamp_filters();
+}
+
+static void render_auto_upgrade(bool& changed) {
+    using namespace features::auto_upgrade;
+    ImGui::BeginDisabled(!available());
+    if (ImGui::Checkbox("Auto-upgrade cars", &enabled)) {
+        if (enabled) resume();
+        changed = true;
+    }
+    ImGui::SetItemTooltip("Buys upgrade stages for your cars that match the filters below,\n"
+                          "cheapest first, when the main menu opens or refreshes. This spends\n"
+                          "credits and cannot be undone. Never spends tokens or uses import\n"
+                          "parts. Turn it off to change the filters.");
+    ImGui::Indent();
+    ImGui::BeginDisabled(enabled);
+    render_upgrade_filters(changed);
+    ImGui::EndDisabled();
+    const Status now = status();
+    if (now.bought)
+        ImGui::TextDisabled("Bought %d stage(s) for %lld credits", now.bought,
+                            static_cast<long long>(now.spent));
+    if (enabled && now.stopped)
+        ImGui::TextDisabled("Stopped: the game refused an upgrade. Turn it off and on to retry.");
+    ImGui::Unindent();
+    ImGui::EndDisabled();
+    if (!available()) ImGui::TextDisabled("Auto-upgrade: not available on this game build");
+}
+
 static void render_rewards_tab(bool& changed) {
     ImGui::BeginDisabled(!features::claims::available());
     changed |= ImGui::Checkbox("Auto-claim daily goals and challenges",
@@ -347,6 +417,8 @@ static void render_rewards_tab(bool& changed) {
     ImGui::EndDisabled();
     if (!features::star_up::available())
         ImGui::TextDisabled("Star up: not available on this game build");
+    ImGui::Separator();
+    render_auto_upgrade(changed);
 }
 
 static void render_career_choice(bool& changed) {

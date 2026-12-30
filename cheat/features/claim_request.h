@@ -8,6 +8,9 @@ namespace claim_request {
 // One kind of claim. Keeps it from being sent twice, or over and over when refused.
 class Request {
 public:
+    // As the notice: shows no notification.
+    static constexpr const char* NO_NOTICE = "";
+
     // resume runs on the game thread once the server has answered. The notification says
     // "<name> claimed" unless there is a notice.
     Request(const char* name, void (*resume)(), const char* notice = nullptr);
@@ -18,6 +21,12 @@ public:
 
     void finish(bool accepted);
 
+    // False again when no answer came in time.
+    bool waiting() const;
+
+    // What the server said to the last one it answered.
+    bool accepted() const { return accepted_; }
+
 private:
     const char* name_;
     void      (*resume_)();
@@ -27,6 +36,7 @@ private:
     uint64_t    key_       = 0;
     ULONGLONG   retry_at_  = 0;
     bool        in_flight_ = false;
+    bool        accepted_  = false;
 };
 
 // Stands in for the game's callback object. The game moves and destroys the one it is

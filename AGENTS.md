@@ -191,7 +191,7 @@ Sections of `docs/game-internals.md`:
 | [Cars and racers](docs/game-internals.md#cars-and-racers) | `game/car.cpp`, `racer_state`, invulnerability, nitro, speed hack, `respawn.cpp` |
 | [Driving and AI](docs/game-internals.md#driving-and-ai) | auto-pilot, `speedrun.cpp`, `corners.cpp`, `route.cpp`, `rivals.cpp`, `pickups.cpp`, `countdown.cpp` |
 | [Race goals and restarts](docs/game-internals.md#race-goals-and-restarts) | goals, `restart.cpp`, `best_time.cpp` |
-| [Rewards and claims](docs/game-internals.md#rewards-and-claims) | claims, credits multiplier, card packs, `season.cpp`, `collector.cpp`, `map_rewards.cpp`, `car_unlock.cpp`, `car_spoof.cpp`, `star_up.cpp`, `car_news.cpp`, `triumph.cpp` |
+| [Rewards and claims](docs/game-internals.md#rewards-and-claims) | claims, credits multiplier, card packs, `season.cpp`, `collector.cpp`, `map_rewards.cpp`, `car_unlock.cpp`, `car_spoof.cpp`, `star_up.cpp`, `auto_upgrade.cpp`, `car_news.cpp`, `triumph.cpp` |
 | [Farms](docs/game-internals.md#farms) | `farm.cpp`, `refill_popup.cpp`, `daily_event.cpp`, `special_event.cpp` |
 | [Replay](docs/game-internals.md#replay) | `replay.cpp`, the HUD and ESP during a replay |
 | [Game UI](docs/game-internals.md#game-ui) | `result_ping.cpp`, `car_names.cpp`, `platform_icon.cpp`, `rank_spoof.cpp`, `game/hud.cpp` |
