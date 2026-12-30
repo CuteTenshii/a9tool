@@ -350,6 +350,20 @@ own (`SHOW_PLATFORM_ICON_RVA`). `features/platform_icon.cpp` loads the exact ico
 the generic one, and the generic one when that fails. The file names in the `.pack` files are
 hashes, so which icons exist only shows in game.
 
+### Multiplayer rank
+
+The Multiplayer Series event keeps your rank as two indices, a league and a division in it. Its
+interface (`SERIES_VTABLE_RVA`) hands them out through three getters: the league object, the
+division object and the bare indices. `features/rank_spoof.cpp` replaces those three vtable
+entries, which must be put back on unload, and returns the game's own objects for another rank.
+The indices themselves stay real, because the event updates them after a race.
+
+Confirmed in game on 2026-12-30. Divisions are sorted by score, so index 0 is the lowest one,
+while division I is the highest.
+
+**Leave the score getter (slot `0x8`) alone:** the event looks the score up in a list of steps
+(slot `0xd8`), which look like the reward milestones.
+
 ## Network and identity
 
 ### Request numbering

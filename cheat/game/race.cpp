@@ -270,6 +270,7 @@ void game::install_hooks() {
     features::garage::install_hook(s_base);
     features::wallet::install(s_base);
     features::car_spoof::install(s_base);
+    features::rank_spoof::install(s_base);
     game::car::init(s_base);
     features::autopilot::init(s_base);
     features::respawn::init(s_base);

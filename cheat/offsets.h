@@ -916,6 +916,21 @@ namespace offsets {
     constexpr int32_t   CURRENCY_CREDITS       = 0;
     constexpr int32_t   CURRENCY_TOKENS        = 1;
 
+    // ---- Multiplayer rank ----
+    // The series event's interface, set by its constructor (sub_141bedd20). It keeps the current
+    // league and division as indices. The slots next to these return a second pair, left alone.
+    constexpr uintptr_t SERIES_VTABLE_RVA       = 0x63f9aa8;
+    constexpr uintptr_t SERIES_LEAGUES          = 0xa0; // vector of league pointers, Bronze first
+    constexpr uintptr_t SERIES_VT_LEAGUE        = 0x30; // void**(event, out)
+    constexpr uintptr_t SERIES_VT_DIVISION      = 0x40; // void**(event, out)
+    constexpr uintptr_t SERIES_VT_INDICES       = 0x50; // out*(event, out): league, division, present
+    constexpr uintptr_t SERIES_GET_LEAGUE_RVA   = 0x1bf2590;
+    constexpr uintptr_t SERIES_GET_DIVISION_RVA = 0x1bf24b0;
+    constexpr uintptr_t SERIES_GET_INDICES_RVA  = 0x1bf25f0;
+    constexpr uintptr_t LEAGUE_VT_DIVISIONS     = 0x40; // divisions*(league)
+    constexpr uintptr_t LEAGUE_VT_DIVISION      = 0x48; // void**(league, out, int): null past the end
+    constexpr uintptr_t DIVISIONS_VT_COUNT      = 0x50; // size_t(divisions)
+
     // ---- Star up ----
     // The object with the wallets is the garage: it also holds every car, owned or not.
     constexpr uintptr_t GARAGE_VTABLE_RVA      = 0x63f2ec8;

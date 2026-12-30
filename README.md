@@ -94,6 +94,7 @@ Every successful auto-claim shows a short message on screen.
 | Credits and token spoof | Shows balances you choose. The server keeps the real ones |
 | Garage level spoof | Makes the client read a garage level you choose |
 | Show all cars as owned | Shows every car as owned in this client. The server keeps your real cars, and the farm, auto-unlock and auto-star up still go by them. If you start a race or upgrade a car you do not own, the game sends that request to the server. Not tested in game yet |
+| Multiplayer rank spoof | Shows a league and division you choose, such as Bronze III, as your multiplayer rank. The server and other players keep seeing the real one, and your points stay real |
 
 The HUD caches the numbers it shows. A changed value can be live in the game logic while
 the screen still shows the old one, until the next update from the server.

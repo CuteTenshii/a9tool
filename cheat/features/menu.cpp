@@ -48,6 +48,44 @@ static void render_balance_spoof(const char* label, const char* amount_label,
     if (real >= 0) ImGui::TextDisabled("Real %s: %d", amount_label, real);
 }
 
+static void render_rank_spoof(bool& changed) {
+    static const char* const kLeagues[]   = { "Bronze", "Silver", "Gold", "Platinum", "Diamond",
+                                              "Champion" };
+    static const char* const kDivisions[] = { "I", "II", "III", "IV", "V" };
+    static_assert(IM_ARRAYSIZE(kLeagues) == features::rank_spoof::LEAGUE_COUNT);
+    static_assert(IM_ARRAYSIZE(kDivisions) == features::rank_spoof::MAX_DIVISION);
+
+    ImGui::BeginDisabled(!features::rank_spoof::available());
+    changed |= ImGui::Checkbox("Spoof multiplayer rank", &features::rank_spoof::enabled);
+    ImGui::SetItemTooltip("Changes the league and division this client shows. The server\n"
+                          "and other players keep seeing your real rank, and your points\n"
+                          "stay real. Screens already open may need to be reopened.\n"
+                          "Leagues limit which cars you can use, so turn this off before\n"
+                          "a race if the game offers the wrong ones.");
+    if (features::rank_spoof::enabled) {
+        ImGui::Indent();
+        changed |= ImGui::Combo("League", &features::rank_spoof::league, kLeagues,
+                                IM_ARRAYSIZE(kLeagues));
+        int division = features::rank_spoof::division - features::rank_spoof::MIN_DIVISION;
+        if (ImGui::Combo("Division", &division, kDivisions, IM_ARRAYSIZE(kDivisions))) {
+            features::rank_spoof::division = division + features::rank_spoof::MIN_DIVISION;
+            changed = true;
+        }
+        ImGui::SetItemTooltip("A league without this division shows its closest one.");
+        ImGui::Unindent();
+    }
+    ImGui::EndDisabled();
+
+    const features::rank_spoof::Rank real = features::rank_spoof::real();
+    if (!features::rank_spoof::available())
+        ImGui::TextDisabled("Multiplayer rank: not available on this game build");
+    else if (real.league >= 0 && real.league < features::rank_spoof::LEAGUE_COUNT &&
+             real.division >= features::rank_spoof::MIN_DIVISION &&
+             real.division <= features::rank_spoof::MAX_DIVISION)
+        ImGui::TextDisabled("Real rank: %s %s", kLeagues[real.league],
+                            kDivisions[real.division - features::rank_spoof::MIN_DIVISION]);
+}
+
 static void render_device_id() {
     static bool s_confirming = false;
     ImGui::BeginDisabled(!features::device_id::available());
@@ -107,6 +145,7 @@ static void render_general_tab(bool& changed) {
     ImGui::EndDisabled();
     if (!features::car_spoof::available())
         ImGui::TextDisabled("Show all cars: not available on this game build");
+    render_rank_spoof(changed);
     ImGui::BeginDisabled(!features::wallet::available());
     render_balance_spoof("Spoof credits", "Credits", features::wallet::credits,
                          features::wallet::real_credits(), changed);

@@ -51,6 +51,9 @@ const Entry kEntries[] = {
     { "garage_enabled",       Kind::Bool,  &features::garage::enabled        },
     { "garage_level",         Kind::Int,   &features::garage::level          },
     { "show_all_cars_owned",  Kind::Bool,  &features::car_spoof::enabled     },
+    { "rank_spoof_enabled",   Kind::Bool,  &features::rank_spoof::enabled    },
+    { "rank_spoof_league",    Kind::Int,   &features::rank_spoof::league     },
+    { "rank_spoof_division",  Kind::Int,   &features::rank_spoof::division   },
     { "claims_enabled",       Kind::Bool,  &features::claims::enabled        },
     { "card_packs_enabled",   Kind::Bool,  &features::packs::card_enabled    },
     { "free_pack_enabled",    Kind::Bool,  &features::packs::free_enabled    },
@@ -156,6 +159,7 @@ void features::config::load() {
                    features::rivals::MAX_DUMBNESS);
     features::wallet::clamp_amounts();
     features::garage::clamp_level();
+    features::rank_spoof::clamp_rank();
 }
 
 namespace {
