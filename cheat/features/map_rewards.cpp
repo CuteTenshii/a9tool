@@ -50,15 +50,62 @@ constexpr RewardName kCurrencyNames[] = {
     { offsets::CURRENCY_STYLE_TOKENS, "Style Token", "Style Tokens" },
 };
 
+using SetRewardState_t = void(*)(void* widget, int32_t state);
 using ClaimSatellite_t = int64_t(*)(void* service, const int32_t* id, void* callback);
 
 uintptr_t s_base = 0;
 
-Request  s_request("Career map reward", features::claims::claim_ready);
+void on_answer();
+
+Request  s_request("Career map reward", on_answer);
 Callback s_callback(&s_request);
 
 std::vector<Ready>           s_ready;
 std::map<int32_t, ULONGLONG> s_retry_at;
+void*                        s_map = nullptr;   // the map screen, which may be gone by now
+
+bool show_claimed(uintptr_t entry) {
+    void*     event     = nullptr;
+    uintptr_t item      = 0;
+    uintptr_t widget    = 0;
+    void*     drawn     = nullptr;
+    void*     animation = nullptr;
+    int32_t   state     = 0;
+    if (!mem::safe_read(entry, &item, sizeof(item)) || !item ||
+        !mem::safe_read(entry + offsets::MAP_ENTRY_REWARD, &widget, sizeof(widget)) || !widget ||
+        !mem::safe_read(entry + offsets::MAP_ENTRY_CLAIM_ANIMATION, &animation,
+                        sizeof(animation)) ||
+        !mem::safe_read(item + offsets::MAP_ITEM_EVENT, &event, sizeof(event)) ||
+        !mem::safe_read(widget + offsets::MAP_REWARD_EVENT, &drawn, sizeof(drawn)) ||
+        !mem::safe_read(widget + offsets::MAP_REWARD_STATE, &state, sizeof(state)) ||
+        drawn != event || state == offsets::MAP_REWARD_CLAIMED ||
+        !mem::has_vtable(event, s_base + offsets::CAREER_EVENT_VTABLE_RVA) ||
+        !vcall<bool>(event, offsets::EVENT_VT_SATELLITE_CLAIMED))
+        return false;
+
+    reinterpret_cast<SetRewardState_t>(s_base + offsets::MAP_REWARD_SET_STATE_RVA)(
+        reinterpret_cast<void*>(widget), offsets::MAP_REWARD_CLAIMED);
+    if (animation) vcall<void>(animation, offsets::ANIMATION_VT_TO_END);
+    return true;
+}
+
+// The map draws its rewards once and only updates the ones claimed on the map itself.
+void redraw_claimed() {
+    if (!s_base || !mem::has_vtable(s_map, s_base + offsets::MAP_SCREEN_VTABLE_RVA)) return;
+
+    const uintptr_t map   = reinterpret_cast<uintptr_t>(s_map);
+    const uintptr_t end   = mem::read<uintptr_t>(map + offsets::MAP_ITEMS_END);
+    int             drawn = 0;
+    for (uintptr_t entry = mem::read<uintptr_t>(map + offsets::MAP_ITEMS_BEGIN); entry < end;
+         entry += offsets::MAP_ITEMS_STRIDE)
+        drawn += show_claimed(entry);
+    if (drawn) logger::write("[map] %d reward(s) now shown as claimed\n", drawn);
+}
+
+void on_answer() {
+    redraw_claimed();
+    features::claims::claim_ready();
+}
 
 void log_once(bool& logged, const char* what) {
     if (!logged) logger::write("[map] %s not recognised, map rewards skipped\n", what);
@@ -149,14 +196,22 @@ void* career_service(void* provider) {
 
 void features::map_rewards::init(uintptr_t base) {
     if (!offsets::CLAIM_SATELLITE_REWARD_RVA ||
-        !mem::is_executable_address(base, base + offsets::CLAIM_SATELLITE_REWARD_RVA)) {
+        !mem::is_executable_address(base, base + offsets::CLAIM_SATELLITE_REWARD_RVA) ||
+        !mem::is_executable_address(base, base + offsets::MAP_REWARD_SET_STATE_RVA)) {
         logger::write("[map] no usable claim function on this build\n");
         return;
     }
     s_base = base;
 }
 
+void features::map_rewards::screen_shown(void* screen) {
+    if (!s_base || !mem::has_vtable(screen, s_base + offsets::MAP_SCREEN_VTABLE_RVA)) return;
+    s_map = screen;
+    redraw_claimed();
+}
+
 void features::map_rewards::collect(void* game_modes) {
+    redraw_claimed();
     s_ready.clear();
     if (!s_base || !enabled) return;
 

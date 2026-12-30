@@ -200,6 +200,12 @@ The map's label gets its text from `sub_142417be0`, which has one function per t
 the types in `offsets.h`. A card pack's name comes from the packs object (`PACKS_VT_FIND`), such
 as "Chapter 1 Card Pack" for id 72. The notification falls back to the event's number for types
 without a name, and the log line has the raw values.
+
+The game creates the map screen once and then only hides and shows it. It draws the rewards at
+creation (`sub_140bf3940`), so one claimed off the map keeps looking unclaimed until the game
+restarts. `redraw_claimed` sets those with the function the game uses. It leaves the events
+alone, because the unlock animation works on them.
+
 **The career service's later slots are cheat requests, never call them.**
 
 ### Car ownership

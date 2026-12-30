@@ -207,6 +207,7 @@ void features::claims::claim_ready() {
 }
 
 void features::claims::screen_shown(void* screen) {
+    features::map_rewards::screen_shown(screen);
     if (!s_hooked || !game::daily_event::is_activation_page(screen)) return;
 
     const uintptr_t context =

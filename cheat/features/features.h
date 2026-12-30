@@ -548,6 +548,10 @@ namespace map_rewards {
 
     void init(uintptr_t base);
 
+    // Shows rewards claimed off the map as claimed on it. Takes any screen that was just shown.
+    // Game thread only.
+    void screen_shown(void* screen);
+
     // Notes which rewards are ready. Takes the main menu's game modes object, which may not
     // outlive the menu. Game thread only.
     void collect(void* game_modes);

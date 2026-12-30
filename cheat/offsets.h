@@ -607,6 +607,7 @@ namespace offsets {
     constexpr uintptr_t EVENT_VT_SATELLITE_REWARD    = 0x50;  // optional<reward>*()
     constexpr uintptr_t EVENT_VT_HAS_SATELLITE       = 0x88;  // bool()
     constexpr uintptr_t EVENT_VT_SATELLITE_CLAIMABLE = 0x90;  // bool()
+    constexpr uintptr_t EVENT_VT_SATELLITE_CLAIMED   = 0x98;  // bool()
     // A reward. sub_142417be0 picks the text of its label by the type.
     constexpr uintptr_t REWARD_ID      = 0x00;  // int32_t: the car or currency, a byte in some types
     constexpr uintptr_t REWARD_TYPE    = 0x10;  // uint8_t, the bytes after it are not cleared
@@ -691,6 +692,16 @@ namespace offsets {
     constexpr uintptr_t MAP_ITEMS_BEGIN         = 0x370;
     constexpr uintptr_t MAP_ITEMS_END           = 0x378;
     constexpr uintptr_t MAP_ITEMS_STRIDE        = 0x30; // starts with the item
+    // The rest of an entry, null for an event without a reward.
+    constexpr uintptr_t MAP_ENTRY_REWARD        = 0x10; // the reward's widget
+    constexpr uintptr_t MAP_ENTRY_CLAIM_ANIMATION = 0x20;
+    constexpr uintptr_t ANIMATION_VT_TO_END     = 0x30; // void(animation)
+    constexpr uintptr_t MAP_REWARD_EVENT        = 0x1f0;
+    constexpr uintptr_t MAP_REWARD_STATE        = 0x240; // int32_t: 0 locked, 1 open, 2 claimed
+    constexpr int32_t   MAP_REWARD_CLAIMED      = 2;
+    // void(widget, int32_t state). sub_140bf3940 sets every reward of the map with it, but only
+    // when the map is created. The game then keeps the map until it exits.
+    constexpr uintptr_t MAP_REWARD_SET_STATE_RVA = 0xf4d3b0;
     constexpr uintptr_t MAP_SELECTED            = 0x388;
     // The map's own search for the next event (sub_140bea140) skips events that are locked
     // or have every flag, and takes one this service says yes to only when nothing else is left.
