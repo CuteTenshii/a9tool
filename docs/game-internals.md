@@ -197,8 +197,9 @@ These rewards (`features/map_rewards.cpp`, "satellites" in the game's names) bel
 events. The walk goes career, seasons, events, and `ClaimSatelliteReward` takes the event's id.
 The event's slot `0x50` returns the reward: a type, an amount and the id of the car or currency.
 The map's label gets its text from `sub_142417be0`, which has one function per type; those name
-the types in `offsets.h`. Type 9 is probably a card pack, not confirmed. The notification falls
-back to the event's number for types without a name, and the log line has the raw values.
+the types in `offsets.h`. A card pack's name comes from the packs object (`PACKS_VT_FIND`), such
+as "Chapter 1 Card Pack" for id 72. The notification falls back to the event's number for types
+without a name, and the log line has the raw values.
 **The career service's later slots are cheat requests, never call them.**
 
 ### Car ownership

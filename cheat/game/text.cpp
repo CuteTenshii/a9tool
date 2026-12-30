@@ -4,6 +4,7 @@
 #include "../utils/hookguard.h"
 #include "../utils/memory.h"
 #include <atomic>
+#include <string_view>
 
 namespace {
 
@@ -12,7 +13,7 @@ using TextId_t        = int32_t*(*)(int32_t* out, const int32_t* id);
 using CreateString_t  = void(*)(void* strings, const char* text, uintptr_t* out);
 using ReleaseString_t = void(*)(uintptr_t* string);
 
-// Longer than any car name; stops a read of something that is not a text.
+// Longer than any car or pack name; stops a read of something that is not a text.
 constexpr size_t kMaxLength = 63;
 
 FormatText_t       o_format_text = nullptr;
@@ -26,19 +27,18 @@ void* hk_format_text(void* texts, void* out, const void* description) {
     return o_format_text(texts, out, description);
 }
 
-std::string find(uintptr_t text_id_rva, int32_t object_id) {
-    void* const texts = s_texts;
-    if (!mem::has_vtable(texts, s_base + offsets::TEXTS_VTABLE_RVA)) return {};
+// The game's texts mark their line breaks with a tag.
+std::string on_one_line(std::string text) {
+    constexpr std::string_view kBreak = "<br>";
+    for (size_t at = text.find(kBreak); at != std::string::npos; at = text.find(kBreak, at))
+        text.replace(at, kBreak.size(), " ");
+    return text;
+}
 
+std::string find(uintptr_t text_id_rva, int32_t object_id) {
     int32_t id = 0;
     reinterpret_cast<TextId_t>(s_base + text_id_rva)(&id, &object_id);
-    const auto entry = mem::vcall<uintptr_t>(texts, offsets::TEXTS_VT_FIND, &id);
-    uintptr_t  string = 0;
-    if (!entry || !mem::safe_read(entry + offsets::TEXT_ENTRY_STRING, &string, sizeof(string)) ||
-        !string)
-        return {};
-
-    return mem::read_string(string + offsets::STRING_CHARS, kMaxLength);
+    return game::text::by_id(id);
 }
 
 int32_t id_from(void* car, uintptr_t slot) {
@@ -56,6 +56,19 @@ void game::text::install_hook(uintptr_t base) {
         return;
     }
     hook::create("format_text", base, offsets::FORMAT_TEXT_RVA, hk_format_text, &o_format_text);
+}
+
+std::string game::text::by_id(int32_t text_id) {
+    void* const texts = s_texts;
+    if (!mem::has_vtable(texts, s_base + offsets::TEXTS_VTABLE_RVA)) return {};
+
+    const auto entry  = mem::vcall<uintptr_t>(texts, offsets::TEXTS_VT_FIND, &text_id);
+    uintptr_t  string = 0;
+    if (!entry || !mem::safe_read(entry + offsets::TEXT_ENTRY_STRING, &string, sizeof(string)) ||
+        !string)
+        return {};
+
+    return on_one_line(mem::read_string(string + offsets::STRING_CHARS, kMaxLength));
 }
 
 std::string game::text::car_name(void* car) {

@@ -11,6 +11,9 @@ void install_hook(uintptr_t base);
 // texts could not be read. Game thread only.
 std::string car_name(void* car);
 
+// The game's text with this id, on one line. Empty when it could not be read. Game thread only.
+std::string by_id(int32_t text_id);
+
 // False when labels cannot be written on this build.
 bool can_set_labels(uintptr_t base);
 

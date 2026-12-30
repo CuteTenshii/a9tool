@@ -533,6 +533,8 @@ namespace offsets {
     constexpr uintptr_t PACKS_VT_BONUS          = 0xb8;  // void(packs, out)
     constexpr uintptr_t PACKS_VT_PREMIUM        = 0xd0;  // void(packs, out, level*, stage*)
     constexpr uintptr_t PACKS_VT_CLASSIC        = 0xd8;  // void(packs, out)
+    constexpr uintptr_t PACKS_VT_FIND           = 0xe8;  // void(packs, out, const int32_t* id): null if unknown
+    constexpr uintptr_t PACK_VT_NAME            = 0x28;  // int32_t*(pack, out): a text id
     constexpr uintptr_t PREMIUM_PACK_PRICE      = 0x88;
     constexpr uintptr_t PRICE_VT_COUNT          = 0x48;  // int()
     constexpr uintptr_t PROFILE_VT_GARAGE_LEVEL = 0x80;  // uint16_t*(profile, out)
@@ -617,6 +619,7 @@ namespace offsets {
     constexpr int32_t   REWARD_IMPORT_PARTS     = 5;
     constexpr int32_t   REWARD_WILDCARDS        = 7;
     constexpr int32_t   REWARD_OVERCLOCK_CHIPS  = 8;
+    constexpr int32_t   REWARD_CARD_PACK        = 9;
     constexpr int32_t   REWARD_REPUTATION       = 10;
     constexpr int32_t   REWARD_EPIC_WILDCARD    = 13;
     constexpr int32_t   REWARD_ULTIMATE_STAR_UP = 16;
