@@ -13,4 +13,13 @@ void init(uintptr_t base);
 // of the events.
 bool for_each_event(void* game_modes, const std::function<bool(void* event)>& visit);
 
+struct Reward {
+    uint8_t type;
+    int32_t id;
+    int32_t amount;
+};
+
+// The reward on the map behind this event. False when the event has none.
+bool map_reward(void* event, Reward& out);
+
 } // namespace game::career

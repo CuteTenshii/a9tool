@@ -602,8 +602,24 @@ namespace offsets {
     constexpr uintptr_t EVENT_DEFINITION             = 0x88;  // definition**
     constexpr uintptr_t EVENT_DEFINITION_GOALS       = 0x1c8; // vector of 0x20-byte goals
     constexpr uintptr_t EVENT_VT_ID                  = 0x0;   // int32_t*(event, out)
+    constexpr uintptr_t EVENT_VT_SATELLITE_REWARD    = 0x50;  // optional<reward>*()
     constexpr uintptr_t EVENT_VT_HAS_SATELLITE       = 0x88;  // bool()
     constexpr uintptr_t EVENT_VT_SATELLITE_CLAIMABLE = 0x90;  // bool()
+    // A reward. sub_142417be0 picks the text of its label by the type.
+    constexpr uintptr_t REWARD_ID      = 0x00;  // int32_t: the car or currency, a byte in some types
+    constexpr uintptr_t REWARD_TYPE    = 0x10;  // uint8_t, the bytes after it are not cleared
+    constexpr uintptr_t REWARD_AMOUNT  = 0x18;  // int32_t
+    constexpr uintptr_t REWARD_PRESENT = 0x28;  // bool, the optional's flag
+    constexpr int32_t   REWARD_BLUEPRINTS       = 0;
+    constexpr int32_t   REWARD_CAR_KEY          = 1;
+    constexpr int32_t   REWARD_CURRENCY         = 2;
+    constexpr int32_t   REWARD_EMOJI            = 4;
+    constexpr int32_t   REWARD_IMPORT_PARTS     = 5;
+    constexpr int32_t   REWARD_WILDCARDS        = 7;
+    constexpr int32_t   REWARD_OVERCLOCK_CHIPS  = 8;
+    constexpr int32_t   REWARD_REPUTATION       = 10;
+    constexpr int32_t   REWARD_EPIC_WILDCARD    = 13;
+    constexpr int32_t   REWARD_ULTIMATE_STAR_UP = 16;
     constexpr uintptr_t SERVICES_VT_CAREER           = 0x10;  // void(services, out)
     // int64_t(service, const int32_t* id, callback). Holds the string ClaimSatelliteReward.
     constexpr uintptr_t CLAIM_SATELLITE_REWARD_RVA        = 0x1ecc870;
@@ -915,6 +931,7 @@ namespace offsets {
     constexpr uintptr_t WALLET_CURRENCY        = 0x38;  // int32_t: 0 credits, 1 tokens
     constexpr int32_t   CURRENCY_CREDITS       = 0;
     constexpr int32_t   CURRENCY_TOKENS        = 1;
+    constexpr int32_t   CURRENCY_STYLE_TOKENS  = 14;
 
     // ---- Multiplayer rank ----
     // The series event's interface, set by its constructor (sub_141bedd20). It keeps the current

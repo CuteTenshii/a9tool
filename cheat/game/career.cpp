@@ -45,3 +45,13 @@ bool game::career::for_each_event(void* game_modes, const std::function<bool(voi
         });
     return walk != Walk::Unknown;
 }
+
+bool game::career::map_reward(void* event, Reward& out) {
+    const auto reward = mem::vcall<uintptr_t>(event, offsets::EVENT_VT_SATELLITE_REWARD);
+    bool       present = false;
+    return reward &&
+           mem::safe_read(reward + offsets::REWARD_PRESENT, &present, sizeof(present)) && present &&
+           mem::safe_read(reward + offsets::REWARD_TYPE, &out.type, sizeof(out.type)) &&
+           mem::safe_read(reward + offsets::REWARD_ID, &out.id, sizeof(out.id)) &&
+           mem::safe_read(reward + offsets::REWARD_AMOUNT, &out.amount, sizeof(out.amount));
+}
