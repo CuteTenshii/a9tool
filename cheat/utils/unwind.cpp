@@ -1,4 +1,3 @@
-#define WIN32_LEAN_AND_MEAN
 #include "unwind.h"
 #include "log.h"
 #include <windows.h>

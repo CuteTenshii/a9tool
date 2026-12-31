@@ -1,4 +1,3 @@
-#define WIN32_LEAN_AND_MEAN
 #include "esp.h"
 #include "features.h"
 #include "../game/hud.h"

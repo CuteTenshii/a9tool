@@ -1,4 +1,3 @@
-#define WIN32_LEAN_AND_MEAN
 #include "d3d12_hook.h"
 #include "../features/menu.h"
 #include "../features/features.h"

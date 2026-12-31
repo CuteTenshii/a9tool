@@ -1,4 +1,3 @@
-#define WIN32_LEAN_AND_MEAN
 #include "scanner.h"
 #include "../utils/log.h"
 #include "../utils/memory.h"

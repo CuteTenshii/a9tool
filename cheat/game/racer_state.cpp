@@ -1,4 +1,3 @@
-#define WIN32_LEAN_AND_MEAN
 #include "racer_state.h"
 #include "../offsets.h"
 #include "../utils/log.h"
