@@ -3,6 +3,8 @@
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
+#include <cstdio>
+#include <string>
 
 bool features::multiplier::enabled = false;
 
@@ -101,6 +103,21 @@ void claim(uint8_t* screen) {
     s_click(button);
 }
 
+std::string with_thousands_separators(int32_t amount) {
+    std::string text = std::to_string(amount);
+    for (size_t digits = 3; digits < text.size(); digits += 4)
+        text.insert(text.size() - digits, 1, ',');
+    return text;
+}
+
+void notify_claimed(int32_t bonus) {
+    char detail[48];
+    if (bonus > 0)
+        snprintf(detail, sizeof(detail), "+%s credits", with_thousands_separators(bonus).c_str());
+    features::notify::push(features::notify::Kind::Info, "Credits multiplier claimed",
+                           bonus > 0 ? detail : nullptr);
+}
+
 void hk_panel_shown(uint8_t* screen) {
     hookguard::Scope guard;
     const int32_t before = state_of(screen);
@@ -113,9 +130,10 @@ void hk_panel_shown(uint8_t* screen) {
 
 void hk_claim_result(uint8_t* screen, bool claimed) {
     hookguard::Scope guard;
-    logger::write("[multiplier] %s\n", claimed ? "claimed" : "not claimed");
-    if (claimed && s_claiming)
-        features::notify::push(features::notify::Kind::Info, "Credits multiplier claimed", nullptr);
+    const int32_t bonus = claimed ? field<int32_t>(screen, offsets::ENDRACE_BONUS_CREDITS) : 0;
+    if (claimed) logger::write("[multiplier] claimed, %d extra credits\n", bonus);
+    else         logger::write("[multiplier] not claimed\n");
+    if (claimed && s_claiming) notify_claimed(bonus);
     s_claiming = false;
     o_claim_result(screen, claimed);
 }

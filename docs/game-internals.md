@@ -184,6 +184,10 @@ Hooks the end-race screen where its offer panel finishes appearing
 button's own click handler. The needle's position decides the multiplier, so the hook stops
 the gauge and moves the needle to the best segment first.
 
+Once the server accepts, the panel works out the extra credits itself and the screen keeps them
+in `ENDRACE_BONUS_CREDITS`, before `ENDRACE_CLAIM_RESULT_RVA` runs. They exclude the race's own
+credits, and an offer without a needle can cap them.
+
 The daily limit is the server's: with the client's count (`adsReplacementRemaining`) faked,
 the offer appeared, but the claim was refused.
 

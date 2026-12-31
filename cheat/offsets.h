@@ -495,6 +495,8 @@ namespace offsets {
     constexpr uintptr_t ENDRACE_CLAIM_RESULT_RVA = 0x22a7b20;
     constexpr uintptr_t ENDRACE_STATE            = 0x320;
     constexpr int32_t   ENDRACE_STATE_CLAIMABLE  = 4;
+    // int32_t: the extra credits, on top of the race's own. Set just before the claim's result.
+    constexpr uintptr_t ENDRACE_BONUS_CREDITS    = 0x33c;
     constexpr uintptr_t ENDRACE_OFFER_PANEL      = 0x458;
     constexpr uintptr_t OFFER_CLAIM_BUTTON       = 0x238;
     // void(button): the button's own click handler.
