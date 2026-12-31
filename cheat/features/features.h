@@ -681,6 +681,13 @@ namespace farm {
         int32_t event_id;   // the stage in a special event, 0 in a daily event
         int32_t races;
         int32_t tokens_spent;
+        Mode     mode;
+        bool     running;
+        // GetTickCount64 times, 0 until they happen. The wait for the first race does not count.
+        uint64_t started_at;
+        uint64_t last_finish_at;
+        uint64_t ended_at;
+        char     end_reason[192];   // empty while there is no ended run to show
     };
 
     // Career: moves on to the next event with flags left to win, or repeats the first one.
@@ -704,6 +711,8 @@ namespace farm {
     bool enabled(Mode mode);
     bool enabled();
     Status status();
+    // Forgets why the last run ended.
+    void dismiss_summary();
 
     // The open daily event hub, also while a race runs above it, or null. Game thread only.
     void* event_hub();
@@ -727,6 +736,15 @@ namespace farm {
 
     // False when the screens could not be hooked on this build.
     bool available();
+}
+
+namespace farm_hud {
+    // Shows the farm's progress in a small window, also while the menu is closed.
+    extern bool enabled;
+
+    // What the farm is doing, or what it needs from you to begin.
+    const char* step(const farm::Status& status);
+    void render();
 }
 
 } // namespace features

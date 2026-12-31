@@ -58,6 +58,7 @@ add_library(cheat SHARED
     features/multiplier.cpp
     features/ads_block.cpp
     features/farm.cpp
+    features/farm_hud.cpp
     features/restart.cpp
     features/best_time.cpp
     game/daily_event.cpp

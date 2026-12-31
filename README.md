@@ -55,6 +55,7 @@ goals are looked up from the event it was started with.
 | Claim free fuel refills | Option of the auto-farms, off by default: refills an empty tank with the refill popup's free Claim button while the game still offers one, then races on with the same car. Confirmed in game |
 | Claim free ticket refills | Option of the daily and special event farms, off by default: once too few tickets are left for a race, claims more with the ticket popup's free Claim button while the game still offers one. Confirmed with daily event tickets; the Showroom popup is not tested yet |
 | Then pay with tokens | Option of the two above, off by default: once no free claim is left, spends your real tokens with the popup's token button, up to a limit per farm run (100 unless you change it). Fuel is only paid for when none of your usable cars has any. Tickets are always refilled completely, so every missing one is paid for. The farm stops, and shows the price, when a refill would go over the limit. Confirmed in game with event tickets, fuel is not tested yet |
+| Farm status window | On by default: a small window with what the farm is doing, the races, the run time, the average time per race and the tokens spent. Ignores clicks while the menu is closed; with the menu open you can drag it and stop the farm from it. When a run ends, it stays up with the reason until you close it or start another run. Not tested in game yet |
 
 ### Rewards and garage
 

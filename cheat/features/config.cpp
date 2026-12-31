@@ -98,6 +98,7 @@ const Entry kEntries[] = {
     { "farm_pay_tokens",      Kind::Bool,  &features::farm::pay_tokens       },
     { "farm_token_limit",     Kind::Int,   &features::farm::token_limit      },
     { "farm_race_limit",      Kind::Int,   &features::farm::race_limit       },
+    { "farm_hud_enabled",      Kind::Bool,  &features::farm_hud::enabled      },
     { "esp_enabled",          Kind::Bool,  &features::esp::enabled           },
     { "esp_world_enabled",    Kind::Bool,  &features::esp::world_enabled     },
     { "esp_show_distance",    Kind::Bool,  &features::esp::show_distance     },

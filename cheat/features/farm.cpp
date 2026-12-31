@@ -120,6 +120,13 @@ std::atomic<int32_t>   s_car_id{0};
 std::atomic<int32_t>   s_races{0};
 std::atomic<int32_t>   s_tokens_spent{0};
 std::atomic<DWORD>     s_game_thread{0};
+std::atomic<ULONGLONG> s_started_at{0};
+std::atomic<ULONGLONG> s_last_finish_at{0};
+
+// The game thread ends runs while the overlay reads how they ended.
+SRWLOCK   s_end_lock = SRWLOCK_INIT;
+ULONGLONG s_ended_at = 0;
+char      s_end_reason[sizeof(features::farm::Status::end_reason)] = {};
 
 uintptr_t address(const void* object) { return reinterpret_cast<uintptr_t>(object); }
 
@@ -128,18 +135,29 @@ bool contains(const std::vector<int32_t>& ids, int32_t id) {
 }
 
 void enter(Phase phase) {
-    s_phase_since = GetTickCount64();
+    const ULONGLONG now = GetTickCount64();
+    if (phase != Phase::WaitingForRace && !s_started_at) s_started_at = now;
+    s_phase_since = now;
     s_phase       = phase;
 }
 
+bool end_run(const char* reason) {
+    if (!s_enabled.exchange(false)) return false;
+    AcquireSRWLockExclusive(&s_end_lock);
+    s_ended_at = GetTickCount64();
+    snprintf(s_end_reason, sizeof(s_end_reason), "%s", reason);
+    ReleaseSRWLockExclusive(&s_end_lock);
+    return true;
+}
+
 void stop(const char* reason) {
-    if (!s_enabled.exchange(false)) return;
+    if (!end_run(reason)) return;
     logger::write("[farm] stopped after %d race(s): %s\n", s_races.load(), reason);
     features::notify::push(features::notify::Kind::Warning, "Auto-farm stopped", reason);
 }
 
 void finish(const char* detail) {
-    if (!s_enabled.exchange(false)) return;
+    if (!end_run(detail)) return;
     logger::write("[farm] finished after %d race(s): %s\n", s_races.load(), detail);
     features::notify::push(features::notify::Kind::Info, "Auto-farm finished", detail);
 }
@@ -1062,7 +1080,8 @@ bool features::farm::enabled() { return s_enabled; }
 bool features::farm::enabled(Mode mode) { return s_enabled && s_mode == mode; }
 
 void features::farm::disable() {
-    if (s_enabled.exchange(false)) logger::write("[farm] turned off\n");
+    // A run that never got to a race leaves nothing to sum up.
+    if (end_run(s_started_at ? "Turned off" : "")) logger::write("[farm] turned off\n");
 }
 
 void features::farm::set_enabled(Mode mode, bool on) {
@@ -1072,6 +1091,9 @@ void features::farm::set_enabled(Mode mode, bool on) {
     s_races     = 0;
     s_tokens_spent = 0;
     s_fresh_run = true;
+    s_event_id = 0;
+    s_started_at = 0;
+    s_last_finish_at = 0;
     enter(Phase::WaitingForRace);
     s_enabled = true;
     logger::write("[farm] turned on, waiting for a %s race\n", mode_name(mode));
@@ -1115,7 +1137,26 @@ void features::farm::log_screens(uintptr_t slot) {
 }
 
 features::farm::Status features::farm::status() {
-    return { s_phase.load(), s_event_id.load(), s_races.load(), s_tokens_spent.load() };
+    Status now{};
+    now.phase          = s_phase;
+    now.event_id       = s_event_id;
+    now.races          = s_races;
+    now.tokens_spent   = s_tokens_spent;
+    now.mode           = s_mode;
+    now.running        = s_enabled;
+    now.started_at     = s_started_at;
+    now.last_finish_at = s_last_finish_at;
+    AcquireSRWLockShared(&s_end_lock);
+    now.ended_at = s_ended_at;
+    snprintf(now.end_reason, sizeof(now.end_reason), "%s", s_end_reason);
+    ReleaseSRWLockShared(&s_end_lock);
+    return now;
+}
+
+void features::farm::dismiss_summary() {
+    AcquireSRWLockExclusive(&s_end_lock);
+    s_end_reason[0] = '\0';
+    ReleaseSRWLockExclusive(&s_end_lock);
 }
 
 bool features::farm::driving() { return s_enabled && s_phase == Phase::Racing; }
@@ -1156,6 +1197,7 @@ void features::farm::race_started(Mode mode, int32_t event_id, int32_t car_id) {
 
 void features::farm::race_finished() {
     if (!driving()) return;
+    s_last_finish_at = GetTickCount64();
     const int32_t races = ++s_races;
     logger::write("[farm] race %d finished\n", races);
     enter(Phase::Results);

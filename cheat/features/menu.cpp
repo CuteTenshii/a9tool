@@ -519,6 +519,10 @@ static void render_farm(bool& changed) {
         ImGui::TextDisabled("Auto-farm: not available on this game build");
         return;
     }
+    changed |= ImGui::Checkbox("Show farm status window", &features::farm_hud::enabled);
+    ImGui::SetItemTooltip("Shows the farm's progress in a small window, also while this menu is\n"
+                          "closed. Drag it while the menu is open. After a run it stays up with\n"
+                          "the reason the farm ended until you close it.");
     if (!enabled()) return;
 
     ImGui::Indent();
@@ -550,16 +554,16 @@ static void render_farm(bool& changed) {
     ImGui::InputInt("Races (0 = no limit)", &race_limit);
     if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
     if (race_limit < 0) race_limit = 0;
-    const Status now = status();
-    if (now.phase == Phase::WaitingForRace)
-        ImGui::TextDisabled(enabled(Mode::Career)       ? "Start a career race to begin"
-                            : enabled(Mode::DailyEvent) ? "Start a daily event race to begin"
-                                                        : "Start a special event race to begin");
-    else if (enabled(Mode::Career))
-        ImGui::TextDisabled("Event %d, races finished: %d", now.event_id, now.races);
-    else
-        ImGui::TextDisabled("Races finished: %d", now.races);
-    if (now.tokens_spent > 0) ImGui::TextDisabled("Tokens spent: %d", now.tokens_spent);
+    if (!features::farm_hud::enabled) {
+        const Status now = status();
+        if (now.phase == Phase::WaitingForRace)
+            ImGui::TextDisabled("%s", features::farm_hud::step(now));
+        else if (now.mode == Mode::Career)
+            ImGui::TextDisabled("Event %d, races finished: %d", now.event_id, now.races);
+        else
+            ImGui::TextDisabled("Races finished: %d", now.races);
+        if (now.tokens_spent > 0) ImGui::TextDisabled("Tokens spent: %d", now.tokens_spent);
+    }
     ImGui::Unindent();
 }
 
@@ -623,6 +627,7 @@ void features::menu::render() {
     features::esp::render();
     features::replay_hud::render();
     features::notify::render();
+    features::farm_hud::render();
 
     if (features::menu::show_fps) {
         ImGui::SetNextWindowSize(ImVec2(120, 36), ImGuiCond_Always);
