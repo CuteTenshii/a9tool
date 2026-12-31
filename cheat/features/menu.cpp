@@ -664,6 +664,7 @@ void features::menu::render() {
     );
 
     ImGui::Begin("a9tool", &visible, ImGuiWindowFlags_NoCollapse);
+    ImGui::PushTextWrapPos(0.0f);
 
     // A stale build is the single most likely reason for "nothing works", so say
     // it once at the top rather than leaving it to be found in the log.
@@ -1085,6 +1086,7 @@ void features::menu::render() {
         ImGui::EndTabBar();
     }
 
+    ImGui::PopTextWrapPos();
     ImGui::End();
 
     if (changed) features::config::mark_dirty();
