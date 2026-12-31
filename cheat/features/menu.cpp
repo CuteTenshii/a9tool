@@ -656,13 +656,14 @@ void features::menu::render() {
     render_replay_controls(changed);
 
     ImGui::SetNextWindowSize(ImVec2(400, 330), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(300, 200), ImVec2(FLT_MAX, FLT_MAX));
     ImGui::SetNextWindowPos(
         ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
         ImGuiCond_FirstUseEver,
         ImVec2(0.5f, 0.5f)
     );
 
-    ImGui::Begin("a9tool", &visible, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize);
+    ImGui::Begin("a9tool", &visible, ImGuiWindowFlags_NoCollapse);
 
     // A stale build is the single most likely reason for "nothing works", so say
     // it once at the top rather than leaving it to be found in the log.
