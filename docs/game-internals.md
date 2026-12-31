@@ -352,6 +352,31 @@ These events ("Activation") send the daily events' requests from their own hubs
 (`ACTIVATION_HUB_VTABLE_RVAS`), with the daily events' START screen and ticket popup. The two
 hubs differ only in the car list they open.
 
+### Multiplayer Series
+
+The farm watches the `MultiplayerSeriesStartMatchmaking`, `StartRace`, `FinishRace` and
+cancellation requests in the queue hook. It clicks GET READY, picks a fuelled car using the
+shared car-list functions and starts matchmaking. The observed result flow reaches the main
+menu after each match, then the Multiplayer hub becomes visible again.
+
+The vtables of the hub, car selection, results, promotion and end-of-series reward screens are
+recorded in `offsets.h` from the 2026-12-29 run. The car list and the START screen have the
+career's base classes, so the `CAR_LIST_*` and `CAR_SELECTION_*` offsets hold.
+
+The hub is only a frame: the button belongs to a panel in its `hub_container`, of another
+class for each kind of series (Classic, Cops and Robbers). `game/multiplayer.cpp` finds the
+panel as the game does, through the container's children and a cast by type id. The button's
+callback is a thunk to the panel's vtable slot `SERIES_PANEL_VT_PLAY`, which every kind
+overrides.
+
+A car can need a higher division than yours, even within the same league. The START screen then
+shows that division in place of the button. The series names the lowest division that allows a
+car (`SERIES_VT_CAR_DIVISION`), and the farm compares it with your real one, not the spoofed one.
+
+Promotions, the demotion popup and the rewards at the end of a series have a key handler that
+presses their only button while it is shown. The results screen's handler does something else
+while NEXT is inactive, so check the button first.
+
 ## Replay
 
 The replay after a race runs in the engine: a component of the race records every car, and a

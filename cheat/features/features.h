@@ -671,9 +671,9 @@ namespace restart {
 
 namespace farm {
     // Drives races of one kind one after another, beginning with the first one started after it
-    // is turned on.
+    // is turned on. Multiplayer begins at the hub, where the farm starts every match itself.
     // SpecialEvent also covers events made of several races, which use the daily events' requests.
-    enum class Mode { Career, DailyEvent, SpecialEvent };
+    enum class Mode { Career, DailyEvent, SpecialEvent, Multiplayer };
     enum class Phase { WaitingForRace, Racing, Results, CarSelection, Starting };
 
     struct Status {
@@ -703,6 +703,11 @@ namespace farm {
 
     // Races to finish before stopping, 0 for no limit.
     extern int32_t race_limit;
+    extern bool stop_on_promotion;
+    extern bool stop_on_series_rewards;
+    extern bool stop_at_time_enabled;
+    extern int32_t stop_at_hour;
+    extern int32_t stop_at_minute;
 
     void install_hook(uintptr_t base);
     // Turning one mode on turns the others off.
@@ -733,6 +738,9 @@ namespace farm {
     // special events pass the stage. Game thread only.
     void race_started(Mode mode, int32_t event_id, int32_t car_id);
     void race_finished();
+    void multiplayer_matchmaking_started();
+    void multiplayer_matchmaking_cancelled();
+    void multiplayer_rewards_claim_requested();
 
     // False when the screens could not be hooked on this build.
     bool available();

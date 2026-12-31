@@ -520,6 +520,9 @@ static void render_farm(bool& changed) {
                      "\"Complete all race goals\" to win them all. Only spends tokens\n"
                      "if you allow it below.");
     ImGui::EndDisabled();
+    render_farm_mode("Multiplayer Series", Mode::Multiplayer,
+                     "Open the Multiplayer Series page. The farm presses GET READY, chooses a\n"
+                     "fuelled car, drives the match, goes through the results and starts over.");
     ImGui::EndDisabled();
     if (!available()) {
         ImGui::TextDisabled("Auto-farm: not available on this game build");
@@ -536,12 +539,13 @@ static void render_farm(bool& changed) {
     changed |= ImGui::Checkbox("Claim free fuel refills", &claim_refills);
     ImGui::SetItemTooltip("Refills an empty tank with the free \"Claim\" button while the game\n"
                           "still offers one, then races on with the same car.");
-    if (!enabled(Mode::Career)) {
+    const bool show_tickets = !enabled(Mode::Career) && !enabled(Mode::Multiplayer);
+    if (show_tickets) {
         changed |= ImGui::Checkbox("Claim free ticket refills", &claim_tickets);
         ImGui::SetItemTooltip("Refills tickets with the free \"Claim\" button once too few are left\n"
                               "for a race, while the game still offers one.");
     }
-    if (claim_refills || (claim_tickets && !enabled(Mode::Career))) {
+    if (claim_refills || (claim_tickets && show_tickets)) {
         ImGui::Indent();
         changed |= ImGui::Checkbox("Then pay with tokens", &pay_tokens);
         ImGui::SetItemTooltip("Spends your real tokens once no free claim is left. Fuel: only when\n"
@@ -555,6 +559,23 @@ static void render_farm(bool& changed) {
         ImGui::SetItemTooltip("Per farm run. The farm stops before a refill that would go over it.");
         ImGui::EndDisabled();
         ImGui::Unindent();
+    }
+    if (enabled(Mode::Multiplayer)) {
+        changed |= ImGui::Checkbox("Stop on promotion", &stop_on_promotion);
+        changed |= ImGui::Checkbox("Stop after a series reward claim", &stop_on_series_rewards);
+        ImGui::SetItemTooltip("Stops when the game sends a Multiplayer Series reward claim request.");
+        changed |= ImGui::Checkbox("Stop at local time", &stop_at_time_enabled);
+        ImGui::BeginDisabled(!stop_at_time_enabled);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.0f);
+        ImGui::InputInt("Hour", &stop_at_hour);
+        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.0f);
+        ImGui::InputInt("Minute", &stop_at_minute);
+        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+        stop_at_hour   = std::clamp(stop_at_hour, 0, 23);
+        stop_at_minute = std::clamp(stop_at_minute, 0, 59);
+        ImGui::EndDisabled();
     }
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
     ImGui::InputInt("Races (0 = no limit)", &race_limit);

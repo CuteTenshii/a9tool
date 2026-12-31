@@ -26,22 +26,27 @@ const char* title(Mode mode) {
         case Mode::Career:       return "Career race";
         case Mode::DailyEvent:   return "Daily event";
         case Mode::SpecialEvent: return "Special event";
+        case Mode::Multiplayer:  return "Multiplayer Series";
     }
     return "Auto-farm";
 }
 
-const char* waiting_step(Mode mode) {
-    switch (mode) {
+const char* waiting_step(const Status& status) {
+    switch (status.mode) {
         case Mode::Career:       return "Start a career race to begin";
         case Mode::DailyEvent:   return "Start a daily event race to begin";
         case Mode::SpecialEvent: return "Start a special event race to begin";
+        case Mode::Multiplayer:
+            return status.started_at ? "Waiting for the Multiplayer Series page"
+                                     : "Open the Multiplayer Series page to begin";
     }
     return "Waiting for a race";
 }
 
 bool may_pay_tokens(Mode mode) {
     using namespace features::farm;
-    return pay_tokens && (claim_refills || (claim_tickets && mode != Mode::Career));
+    const bool uses_tickets = mode == Mode::DailyEvent || mode == Mode::SpecialEvent;
+    return pay_tokens && (claim_refills || (claim_tickets && uses_tickets));
 }
 
 void begin_row(const char* label) {
@@ -82,6 +87,10 @@ void render_numbers(const Status& status) {
     } else if (status.tokens_spent > 0) {
         count_row("Tokens spent", status.tokens_spent, 0);
     }
+    if (status.running && status.mode == Mode::Multiplayer && stop_at_time_enabled) {
+        begin_row("Stops at");
+        ImGui::Text("%02d:%02d", stop_at_hour, stop_at_minute);
+    }
 }
 
 void render_controls(const Status& status) {
@@ -101,11 +110,13 @@ void render_controls(const Status& status) {
 
 const char* features::farm_hud::step(const farm::Status& status) {
     switch (status.phase) {
-        case Phase::WaitingForRace: return waiting_step(status.mode);
+        case Phase::WaitingForRace: return waiting_step(status);
         case Phase::Racing:         return "Racing";
         case Phase::Results:        return "Going through the results";
         case Phase::CarSelection:   return "Choosing a car";
-        case Phase::Starting:       return "Starting the race";
+        case Phase::Starting:
+            return status.mode == Mode::Multiplayer ? "Waiting for the match to start"
+                                                    : "Starting the race";
     }
     return "";
 }

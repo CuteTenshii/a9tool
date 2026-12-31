@@ -65,6 +65,7 @@ add_library(cheat SHARED
     game/solo_rewards.cpp
     game/special_event.cpp
     game/refill_popup.cpp
+    game/multiplayer.cpp
     features/menu.cpp
     features/notify.cpp
     features/config.cpp

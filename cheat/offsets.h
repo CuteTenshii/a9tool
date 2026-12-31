@@ -399,6 +399,53 @@ namespace offsets {
     constexpr uintptr_t PATH_CONTENTS          = 0x08;
     constexpr uintptr_t PATH_SIZE              = 0x30;
 
+    // ---- Multiplayer Series farm ----
+    // Layouts observed in the Multiplayer Series run and matched to their constructors.
+    constexpr uintptr_t MULTIPLAYER_HUB_VTABLE_RVA = 0x6452cf8;
+    constexpr uintptr_t MULTIPLAYER_CAR_LIST_VTABLE_RVA = 0x64fd790;
+    constexpr uintptr_t MULTIPLAYER_CAR_LIST_SERIES = 0x8e0;
+    constexpr uintptr_t MULTIPLAYER_CAR_SELECTION_VTABLE_RVA = 0x650a430;
+    constexpr uintptr_t MULTIPLAYER_RESULTS_VTABLE_RVA = 0x64b76c0;
+    constexpr uintptr_t MULTIPLAYER_RESULTS_KEY_RVA = 0x2751b10;
+    constexpr uintptr_t MULTIPLAYER_RESULTS_ANIMATION = 0x5e8; // null once it has ended
+    constexpr uintptr_t MULTIPLAYER_REPUTATION_VTABLE_RVA = 0x64b6618;
+    constexpr uintptr_t MULTIPLAYER_END_SERIES_VTABLE_RVA = 0x64cb3f8;
+    constexpr uintptr_t MULTIPLAYER_PROMOTED_VTABLE_RVAS[] = {
+        0x64fbdd0, 0x64fc1f8, 0x64fc680, 0x64fcb88
+    };
+    // Key handlers that press the one button of their screen, and only while it is shown.
+    struct KeyedButton {
+        uintptr_t key_rva;
+        uintptr_t button;
+    };
+    constexpr KeyedButton MULTIPLAYER_LEAGUE_SCREENS[] = {
+        { 0x2a63b00, 0x2d0 }, { 0x2a64a40, 0x2f0 }, { 0x2a66df0, 0x2f8 }, { 0x2a69740, 0x2e0 },
+        { 0x2a61820, 0x2d0 }, // demotion
+        { 0x282e6f0, 0x2e0 }  // rewards at the end of a series
+    };
+    // The hub is only a frame. Its "hub_container" holds the panel of the series.
+    constexpr uintptr_t MULTIPLAYER_HUB_CONTAINER = 0x310;
+    // Containers and their children keep a table of int32_t offsets at + 8, counted from there.
+    constexpr uintptr_t WIDGET_BASES              = 0x08;
+    constexpr uintptr_t WIDGET_BASES_CAST         = 0x04;
+    constexpr uintptr_t WIDGET_BASES_CONTAINER    = 0x0c;
+    constexpr uintptr_t WIDGET_VT_CAST            = 0x00; // void*(widget, const uint64_t* type id)
+    constexpr uintptr_t CONTAINER_VT_CHILDREN     = 0x50; // range*(container)
+    constexpr uintptr_t RANGE_VT_BEGIN            = 0x08; // void(range, iterator* out)
+    constexpr uintptr_t RANGE_VT_END              = 0x10; // void(range, iterator* out)
+    constexpr uintptr_t ITERATOR_VT_DESTROY       = 0x00; // void*(iterator, int free memory)
+    constexpr uintptr_t ITERATOR_VT_GET           = 0x08; // void(iterator, void** child)
+    constexpr uintptr_t ITERATOR_VT_NEXT          = 0x18; // void(iterator)
+    constexpr uintptr_t ITERATOR_VT_DIFFERS       = 0x20; // bool(iterator, const iterator*)
+    constexpr size_t    ITERATOR_SIZE             = 0x30; // starts with a pointer to the object
+    constexpr uint64_t  SERIES_PANEL_TYPE_ID      = 0x1545f2abccaa3721;
+    constexpr uintptr_t SERIES_PANEL_PLAY_BUTTON  = 0x3c0; // "button_play"
+    // void(panel): that button's handler, overridden by every kind of series. Opens the car list
+    // and waits for it.
+    constexpr uintptr_t SERIES_PANEL_VT_PLAY      = 0xc0;
+    constexpr uintptr_t MAIN_MENU_SCREEN_VTABLE_RVA = 0x62cb190;
+    constexpr uintptr_t MAIN_MENU_BACKGROUND_VTABLE_RVA = 0x62d8060;
+
     // ---- Multiplayer results ----
     // void(row): fills one row of the results. The game picks the "lattency_icon_*" in it from the
     // player's latency level.
@@ -986,6 +1033,10 @@ namespace offsets {
     constexpr uintptr_t SERIES_VT_LEAGUE        = 0x30; // void**(event, out)
     constexpr uintptr_t SERIES_VT_DIVISION      = 0x40; // void**(event, out)
     constexpr uintptr_t SERIES_VT_INDICES       = 0x50; // out*(event, out): league, division, present
+    // void**(event, out, car): the lowest division that allows the car.
+    constexpr uintptr_t SERIES_VT_CAR_DIVISION   = 0x68;
+    constexpr uintptr_t SERIES_VT_FIRST_DIVISION = 0xc0; // void**(event, out): while unranked
+    constexpr uintptr_t DIVISION_VT_RANK         = 0x08; // {league, division}*(division, out)
     constexpr uintptr_t SERIES_GET_LEAGUE_RVA   = 0x1bf2590;
     constexpr uintptr_t SERIES_GET_DIVISION_RVA = 0x1bf24b0;
     constexpr uintptr_t SERIES_GET_INDICES_RVA  = 0x1bf25f0;

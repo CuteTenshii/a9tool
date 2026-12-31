@@ -99,6 +99,11 @@ const Entry kEntries[] = {
     { "farm_pay_tokens",      Kind::Bool,  &features::farm::pay_tokens       },
     { "farm_token_limit",     Kind::Int,   &features::farm::token_limit      },
     { "farm_race_limit",      Kind::Int,   &features::farm::race_limit       },
+    { "farm_stop_on_promotion", Kind::Bool, &features::farm::stop_on_promotion },
+    { "farm_stop_on_series_rewards", Kind::Bool, &features::farm::stop_on_series_rewards },
+    { "farm_stop_at_time_enabled", Kind::Bool, &features::farm::stop_at_time_enabled },
+    { "farm_stop_at_hour",     Kind::Int,   &features::farm::stop_at_hour     },
+    { "farm_stop_at_minute",   Kind::Int,   &features::farm::stop_at_minute   },
     { "farm_hud_enabled",      Kind::Bool,  &features::farm_hud::enabled      },
     { "esp_enabled",          Kind::Bool,  &features::esp::enabled           },
     { "esp_world_enabled",    Kind::Bool,  &features::esp::world_enabled     },
@@ -183,6 +188,8 @@ void features::config::load() {
         features::speedhack::velocity_multiplier = features::speedhack::MAX_MULTIPLIER;
     if (features::farm::race_limit < 0) features::farm::race_limit = 0;
     if (features::farm::token_limit < 0) features::farm::token_limit = 0;
+    features::farm::stop_at_hour = std::clamp(features::farm::stop_at_hour, 0, 23);
+    features::farm::stop_at_minute = std::clamp(features::farm::stop_at_minute, 0, 59);
     features::best_time::max_restarts =
         std::clamp(features::best_time::max_restarts, features::best_time::MIN_RESTARTS,
                    features::best_time::MAX_RESTARTS);

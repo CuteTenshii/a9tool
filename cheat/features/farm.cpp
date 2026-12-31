@@ -3,6 +3,7 @@
 #include "notify.h"
 #include "../game/daily_event.h"
 #include "../game/garage.h"
+#include "../game/multiplayer.h"
 #include "../game/race.h"
 #include "../game/refill_popup.h"
 #include "../game/special_event.h"
@@ -22,6 +23,11 @@ bool    features::farm::claim_tickets = false;
 bool    features::farm::pay_tokens = false;
 int32_t features::farm::token_limit = 100;
 int32_t features::farm::race_limit = 0;
+bool    features::farm::stop_on_promotion = false;
+bool    features::farm::stop_on_series_rewards = false;
+bool    features::farm::stop_at_time_enabled = false;
+int32_t features::farm::stop_at_hour = 23;
+int32_t features::farm::stop_at_minute = 59;
 
 namespace {
 
@@ -42,10 +48,11 @@ struct Screen {
     void*     object;
     uintptr_t vtable;
     ULONGLONG shown_at;
+    bool      visible;
 };
 
 // Which screens the farm goes through. An Activation event is made of several races.
-enum class Place { Career, DailyEvent, SpecialEvent, Activation };
+enum class Place { Career, DailyEvent, SpecialEvent, Activation, Multiplayer };
 
 struct TicketClaim {
     bool      asked;   // the farm opened the ticket popup since the last race
@@ -108,6 +115,8 @@ int32_t              s_refill_paid   = 0;   // tokens
 bool                 s_paying        = false;   // inside the handler of a token button
 TicketClaim          s_ticket_claim{};
 int32_t              s_wins_before    = -1;   // of the special event, when its last race started
+bool                 s_stop_after_race = false;
+ULONGLONG            s_ready_since     = 0;   // when GET READY was pressed, 0 before that
 
 std::atomic<bool>      s_enabled{false};
 std::atomic<bool>      s_fresh_run{false};
@@ -120,6 +129,7 @@ std::atomic<int32_t>   s_car_id{0};
 std::atomic<int32_t>   s_races{0};
 std::atomic<int32_t>   s_tokens_spent{0};
 std::atomic<DWORD>     s_game_thread{0};
+std::atomic<int32_t>   s_start_minute{0};   // of the local day
 std::atomic<ULONGLONG> s_started_at{0};
 std::atomic<ULONGLONG> s_last_finish_at{0};
 
@@ -169,6 +179,7 @@ void forget(const void* screen) {
 }
 
 bool is_clickable(const Screen& screen) {
+    if (!screen.visible) return false;
     const uintptr_t window = mem::read<uintptr_t>(address(screen.object) + offsets::SCREEN_WINDOW);
     uintptr_t       content = 0;
     return mem::safe_read(window + offsets::WINDOW_CONTENT, &content, sizeof(content)) &&
@@ -178,7 +189,8 @@ bool is_clickable(const Screen& screen) {
 void remember(void* screen, const char* what, int32_t state) {
     s_game_thread = GetCurrentThreadId();
     forget(screen);
-    s_screens.push_back({ screen, mem::read<uintptr_t>(address(screen)), GetTickCount64() });
+    s_screens.push_back({ screen, mem::read<uintptr_t>(address(screen)), GetTickCount64(),
+                          state <= offsets::SCREEN_STATE_SHOWN });
     if (s_enabled)
         logger::write("[farm] screen %s: vt=+0x%llx state=%d\n", what,
                       static_cast<unsigned long long>(s_screens.back().vtable - s_base), state);
@@ -255,6 +267,19 @@ bool is_results(const Screen& screen, bool& next_active) {
     }
     if (handler == offsets::RESULTS_EVENT_KEY_RVA) {
         next_active = button_active(screen.object, offsets::RESULTS_EVENT_NEXT);
+        return true;
+    }
+    if (handler == offsets::MULTIPLAYER_RESULTS_KEY_RVA) {
+        // The first press only ends the animation. Without one, the handler does something else
+        // when NEXT is inactive.
+        next_active =
+            mem::read<uintptr_t>(address(screen.object) + offsets::MULTIPLAYER_RESULTS_ANIMATION) ||
+            button_active(screen.object, offsets::RESULTS_DISQUALIFIED_NEXT);
+        return true;
+    }
+    for (const offsets::KeyedButton& league : offsets::MULTIPLAYER_LEAGUE_SCREENS) {
+        if (handler != league.key_rva) continue;
+        next_active = button_shown(screen.object, league.button);
         return true;
     }
     if (handler == offsets::RESULTS_REWARDS_KEY_RVA) {
@@ -372,10 +397,12 @@ void open_event(const Screen& map) {
 
 const char* mode_name(Mode mode) {
     switch (mode) {
-        case Mode::Career:     return "career";
-        case Mode::DailyEvent: return "daily event";
-        default:               return "special event";
+        case Mode::Career:      return "career";
+        case Mode::DailyEvent:  return "daily event";
+        case Mode::SpecialEvent: return "special event";
+        case Mode::Multiplayer: return "multiplayer";
     }
+    return "unknown";
 }
 
 // The free claims that replace ads. Works on any screen, they all keep the same context.
@@ -704,7 +731,7 @@ enum class Tank { Fuelled, NotTriedYet, Any };
 
 // The car the run was started with, then the strongest one. 0 when none is left.
 int32_t choose_car(const Screen& list, Tank tank) {
-    int32_t best = 0, best_rank = -1;
+    int32_t best = 0, best_rank = -1, locked = 0;
     const uintptr_t end = mem::read<uintptr_t>(address(list.object) + offsets::CAR_LIST_CARS_END);
     for (uintptr_t entry = mem::read<uintptr_t>(address(list.object) + offsets::CAR_LIST_CARS_BEGIN);
          entry < end; entry += sizeof(void*)) {
@@ -714,6 +741,10 @@ int32_t choose_car(const Screen& list, Tank tank) {
         if (contains(s_refused_cars, id)) continue;
         if (tank != Tank::Any && contains(s_empty_cars, id)) continue;
         if (id != s_car_id && !may_switch_cars()) continue;
+        if (s_place == Place::Multiplayer && game::multiplayer::car_locked(list.object, car)) {
+            ++locked;
+            continue;
+        }
         if (tank == Tank::Fuelled && out_of_fuel(car)) continue;
         if (id == s_car_id) return id;
         const int32_t rank = rank_of_car(car);
@@ -722,6 +753,7 @@ int32_t choose_car(const Screen& list, Tank tank) {
             best_rank = rank;
         }
     }
+    if (locked) logger::write("[farm] %d car(s) need a higher division\n", locked);
     return best;
 }
 
@@ -734,7 +766,8 @@ void pick_car(const Screen& list) {
     if (!car_id && features::farm::claim_refills && features::farm::pay_tokens)
         s_pay_car = car_id = choose_car(list, Tank::Any);
     if (!car_id && s_mode != Mode::Career) {
-        stop("No car this event allows has fuel left");
+        stop(s_mode == Mode::Multiplayer ? "No car your division allows has fuel left"
+                                         : "No car this event allows has fuel left");
         return;
     }
     if (!car_id && !features::farm::next_event) {
@@ -818,7 +851,14 @@ void claim_refill(const Screen& popup) {
 
 void start_race(const Screen& cars) {
     void* selected = mem::read<void*>(address(cars.object) + offsets::CAR_SELECTION_CAR);
-    if (!selected) return;
+    if (!selected) {
+        // A FREE TRY loaner the league disallows opens a preview with no selectable car. Don't
+        // sit on it until the step timeout fires: drop the car and go back for the next one.
+        if (s_place == Place::Multiplayer && s_picked_car &&
+            GetTickCount64() - cars.shown_at >= kStartWaitMs)
+            leave_car(cars, s_refused_cars, "cannot be raced in this league");
+        return;
+    }
     const int32_t car_id = id_of_car(selected);
     // The game can skip the car list and open a car by itself.
     if (!s_picked_car) {
@@ -901,8 +941,87 @@ PlaceScreens screens_of(Place place) {
         case Place::Activation:
             return { offsets::ACTIVATION_CAR_LIST_VTABLE_RVA,
                      offsets::EVENT_CAR_SELECTION_VTABLE_RVA };
+        case Place::Multiplayer:
+            return { offsets::MULTIPLAYER_CAR_LIST_VTABLE_RVA,
+                     offsets::MULTIPLAYER_CAR_SELECTION_VTABLE_RVA };
         default:
             return { offsets::VAULT_CAR_LIST_VTABLE_RVA, offsets::VAULT_CAR_SELECTION_VTABLE_RVA };
+    }
+}
+
+int32_t local_minute() {
+    SYSTEMTIME local{};
+    GetLocalTime(&local);
+    return local.wHour * 60 + local.wMinute;
+}
+
+// Counted from when the farm was turned on, so the time may be past midnight.
+bool stop_time_reached() {
+    constexpr int32_t kDay  = 24 * 60;
+    const int32_t     stop  = features::farm::stop_at_hour * 60 + features::farm::stop_at_minute;
+    const int32_t     start = s_start_minute;
+    return (local_minute() - start + kDay) % kDay >= (stop - start + kDay) % kDay;
+}
+
+void begin_run() {
+    s_played_events.clear();
+    s_empty_cars.clear();
+    s_refused_cars.clear();
+    s_picked_car     = 0;
+    s_only_car       = false;
+    s_refill_car     = 0;
+    s_refill_claimed = false;
+    s_refill_paid    = 0;
+    s_pay_car        = 0;
+    s_ticket_claim   = {};
+    s_wins_before    = -1;
+    s_ready_since    = 0;
+}
+
+// The farm picks cars before the first race is announced, so the run has to begin earlier here.
+void begin_multiplayer_run() {
+    if (s_fresh_run.exchange(false)) begin_run();
+    s_place    = Place::Multiplayer;
+    s_event_id = 0;
+    s_car_id   = 0;
+}
+
+bool stops_at_promotion(const Screen& screen) {
+    if (!features::farm::stop_on_promotion ||
+        std::find(std::begin(offsets::MULTIPLAYER_PROMOTED_VTABLE_RVAS),
+                  std::end(offsets::MULTIPLAYER_PROMOTED_VTABLE_RVAS), screen.vtable - s_base) ==
+            std::end(offsets::MULTIPLAYER_PROMOTED_VTABLE_RVAS))
+        return false;
+    finish("You were promoted in the Multiplayer Series");
+    return true;
+}
+
+void press_ready(const Screen& hub, ULONGLONG now) {
+    if (s_ready_since && now - s_ready_since < kStartWaitMs) return;
+    void* const panel = game::multiplayer::series_panel(hub.object);
+    if (!panel || !button_shown(panel, offsets::SERIES_PANEL_PLAY_BUTTON)) return;
+    logger::write("[farm] pressing GET READY\n");
+    s_ready_since = now;
+    mem::vcall<void>(panel, offsets::SERIES_PANEL_VT_PLAY);   // returns once the car list has closed
+}
+
+void enter_multiplayer(ULONGLONG now) {
+    begin_multiplayer_run();
+    forget(nullptr);
+    const auto front = std::find_if(s_screens.rbegin(), s_screens.rend(), is_clickable);
+    if (front == s_screens.rend() || now - front->shown_at < kSettleMs) return;
+    const Screen    top  = *front;
+    const uintptr_t kind = top.vtable - s_base;
+    if (kind == offsets::MULTIPLAYER_HUB_VTABLE_RVA) {
+        press_ready(top, now);
+    } else if (kind == offsets::MULTIPLAYER_CAR_LIST_VTABLE_RVA) {
+        pick_car(top);
+    } else if (kind == offsets::MULTIPLAYER_CAR_SELECTION_VTABLE_RVA) {
+        s_picked_car = 0;
+        enter(Phase::CarSelection);
+        start_race(top);
+    } else if (s_races > 0 && !stops_at_promotion(top)) {
+        press_next(top);   // a league change can also show up over the main menu
     }
 }
 
@@ -910,8 +1029,21 @@ PlaceScreens screens_of(Place place) {
 // screen arrive in the meantime. So nothing here may rely on state from before a click.
 void tick() {
     const ULONGLONG now = GetTickCount64();
-    if (!s_enabled || s_phase == Phase::WaitingForRace || now < s_next_tick) return;
+    if (!s_enabled || now < s_next_tick) return;
     s_next_tick = now + kTickMs;
+
+    if (s_mode == Mode::Multiplayer && features::farm::stop_at_time_enabled && stop_time_reached()) {
+        if (s_phase == Phase::Racing || s_phase == Phase::Starting) {
+            s_stop_after_race = true;
+        } else {
+            finish("The selected local time was reached");
+            return;
+        }
+    }
+    if (s_phase == Phase::WaitingForRace) {
+        if (s_mode == Mode::Multiplayer) enter_multiplayer(now);
+        return;
+    }
 
     const Phase phase = s_phase;
     if (phase == Phase::Racing && game::race_running()) {
@@ -925,13 +1057,15 @@ void tick() {
         stop(timeout_reason(phase));
         return;
     }
+    if (phase == Phase::Racing && s_place == Place::Multiplayer) return;
 
     forget(nullptr);
     // A screen under a popup takes no input, so the last one that does is the one in front.
     const auto front = std::find_if(s_screens.rbegin(), s_screens.rend(), is_clickable);
     if (front == s_screens.rend() || now - front->shown_at < kSettleMs) return;
     const Screen top = *front;
-
+    const uintptr_t top_rva = top.vtable - s_base;
+    if (s_place == Place::Multiplayer && stops_at_promotion(top)) return;
     // The game asks again above a certain price, from inside the token button's handler.
     if (s_paying) {
         if (top.vtable - s_base != offsets::SPEND_POPUP_VTABLE_RVA) return;
@@ -942,8 +1076,20 @@ void tick() {
 
     const Place place  = s_place;
     const bool  career = place == Place::Career;
+    if (place == Place::Multiplayer && top_rva == offsets::MULTIPLAYER_HUB_VTABLE_RVA) {
+        logger::write("[farm] back at the Multiplayer hub\n");
+        s_ready_since = 0;
+        enter(Phase::WaitingForRace);
+        return;
+    }
     if (phase == Phase::Results) {
-        if (career && is_map(top)) open_event(top);
+        if (place == Place::Multiplayer &&
+            (top_rva == offsets::MAIN_MENU_SCREEN_VTABLE_RVA ||
+             top_rva == offsets::MAIN_MENU_BACKGROUND_VTABLE_RVA)) {
+            logger::write("[farm] waiting for the Multiplayer hub to return\n");
+            s_ready_since = 0;
+            enter(Phase::WaitingForRace);
+        } else if (career && is_map(top)) open_event(top);
         else if (place == Place::DailyEvent && game::daily_event::is_hub(top.object))
             enter_daily_event(top);
         else if (place == Place::Activation && game::daily_event::is_activation_hub(top.object))
@@ -981,6 +1127,7 @@ Place place_of_race(Mode mode) {
     switch (mode) {
         case Mode::Career:       return Place::Career;
         case Mode::SpecialEvent: return Place::SpecialEvent;
+        case Mode::Multiplayer:  return Place::Multiplayer;
         default:
             return topmost(game::daily_event::is_activation_hub) ? Place::Activation
                                                                  : Place::DailyEvent;
@@ -1023,6 +1170,7 @@ void features::farm::install_hook(uintptr_t base) {
     game::daily_event::init(base);
     game::special_event::init(base);
     game::refill_popup::init(base);
+    game::multiplayer::init(base);
     for (const uintptr_t rva : { offsets::SCREEN_CLICKABLE_RVA, offsets::MAP_PLAY_CLICK_RVA,
                                  offsets::MAP_SELECT_RVA, offsets::CAR_LIST_CLICK_RVA,
                                  offsets::REPLAY_ANYWAY_CLICK_RVA,
@@ -1091,6 +1239,8 @@ void features::farm::set_enabled(Mode mode, bool on) {
     s_races     = 0;
     s_tokens_spent = 0;
     s_fresh_run = true;
+    s_stop_after_race = false;
+    s_start_minute = local_minute();
     s_event_id = 0;
     s_started_at = 0;
     s_last_finish_at = 0;
@@ -1169,17 +1319,7 @@ void features::farm::race_started(Mode mode, int32_t event_id, int32_t car_id) {
         if (s_phase != Phase::WaitingForRace) stop("A race of another kind was started");
         return;
     }
-    if (s_fresh_run.exchange(false)) {
-        s_played_events.clear();
-        s_empty_cars.clear();
-        s_refused_cars.clear();
-        s_refill_car     = 0;
-        s_refill_claimed = false;
-        s_refill_paid    = 0;
-        s_pay_car        = 0;
-        s_ticket_claim   = {};
-        s_wins_before    = -1;
-    }
+    if (s_fresh_run.exchange(false)) begin_run();
     if (s_phase == Phase::WaitingForRace) {
         s_place    = place;
         s_event_id = event_id;
@@ -1201,9 +1341,32 @@ void features::farm::race_finished() {
     const int32_t races = ++s_races;
     logger::write("[farm] race %d finished\n", races);
     enter(Phase::Results);
+    if (s_stop_after_race) {
+        s_stop_after_race = false;
+        finish("The selected local time was reached");
+        return;
+    }
     if (race_limit > 0 && races >= race_limit) {
         char detail[48];
         snprintf(detail, sizeof(detail), "%d race%s completed", races, races == 1 ? "" : "s");
         finish(detail);
     }
+}
+
+void features::farm::multiplayer_matchmaking_started() {
+    if (!s_enabled || s_mode != Mode::Multiplayer) return;
+    if (s_phase == Phase::Racing) return;
+    begin_multiplayer_run();
+    logger::write("[farm] Multiplayer matchmaking started\n");
+    enter(Phase::Starting);
+}
+
+void features::farm::multiplayer_matchmaking_cancelled() {
+    if (s_enabled && s_mode == Mode::Multiplayer && s_phase != Phase::WaitingForRace)
+        stop("Multiplayer matchmaking or the race was cancelled");
+}
+
+void features::farm::multiplayer_rewards_claim_requested() {
+    if (s_enabled && s_mode == Mode::Multiplayer && features::farm::stop_on_series_rewards)
+        finish("A Multiplayer Series reward claim request was sent");
 }
