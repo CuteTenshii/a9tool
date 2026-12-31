@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 namespace {
 
@@ -130,6 +131,8 @@ void apply(const char* key, const char* val) {
 
 } // namespace
 
+std::string features::config::window_layout;
+
 // A manual-mapped DLL has no path of its own, and the game's working directory
 // changes with how it was launched, so neither can locate the file.
 bool features::config::file_path(const char* name, char* out, size_t size) {
@@ -153,7 +156,13 @@ void features::config::load() {
 
     int count = 0;
     char line[256];
+    window_layout.clear();
     while (fgets(line, sizeof(line), f)) {
+        // The layout is the rest of the file, starting at its first [section].
+        if (!window_layout.empty() || line[0] == '[') {
+            window_layout += line;
+            continue;
+        }
         char* eq = strchr(line, '=');
         if (!eq) continue;
         *eq = '\0';
@@ -227,6 +236,7 @@ void features::config::save() {
         case Kind::Float: fprintf(f, "%s=%g\n", e.key, *static_cast<float*>  (e.ptr));         break;
         }
     }
+    fputs(window_layout.c_str(), f);
     fclose(f);
     logger::write("[config] save: ok\n");
 }

@@ -1,9 +1,13 @@
 #pragma once
 #include <cstddef>
+#include <string>
 
 namespace features::config {
     void load();
     void save();
+
+    // Window sizes and positions in ImGui's ini format, saved after the settings.
+    extern std::string window_layout;
 
     // Menu widgets call this when the user changes something. The settings then
     // get written by the next throttled flush, so a game crash no longer loses

@@ -195,8 +195,8 @@ The script finds the game, its prefix and its Proton version from Steam's own fi
 
 After `END` you can inject again without restarting the game.
 
-Settings save to `a9tool_settings.ini` in `%LOCALAPPDATA%`, within a few
-seconds of a change and again when you unload.
+Settings, window sizes and window positions save to `a9tool_settings.ini` in
+`%LOCALAPPDATA%`, within a few seconds of a change and again when you unload.
 
 ### Value scanner
 

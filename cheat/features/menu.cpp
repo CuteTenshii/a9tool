@@ -626,6 +626,11 @@ void features::menu::render() {
 
     ImGuiIO& io = ImGui::GetIO();
 
+    if (io.WantSaveIniSettings) {
+        features::config::window_layout = ImGui::SaveIniSettingsToMemory();
+        io.WantSaveIniSettings = false;
+        features::config::mark_dirty();
+    }
     features::config::flush_if_dirty();
     features::scanner::tick();
     const ImVec2 screen = ImGui::GetIO().DisplaySize;

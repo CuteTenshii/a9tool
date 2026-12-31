@@ -1,4 +1,5 @@
 #include "d3d12_hook.h"
+#include "../features/config.h"
 #include "../features/menu.h"
 #include "../features/features.h"
 #include "../game/race.h"
@@ -9,6 +10,7 @@
 #include <windows.h>
 #include <d3d12.h>
 #include <dxgi1_4.h>
+#include <string>
 #include <vector>
 #include <imgui.h>
 #include <imgui_impl_win32.h>
@@ -221,7 +223,10 @@ static void init_imgui(IDXGISwapChain3* sc) {
     // claim the keyboard whenever a window is focused, which in an overlay means
     // taking the arrow keys, space and WASD away from the game that is still
     // running underneath. The menu is driven with the mouse.
+    // ImGui would overwrite a shared file, so config saves the layout with the settings.
     io.IniFilename  = nullptr;
+    if (const std::string& layout = features::config::window_layout; !layout.empty())
+        ImGui::LoadIniSettingsFromMemory(layout.data(), layout.size());
     ImGui::StyleColorsDark();
 
     logger::write("[imgui] ImGui_ImplWin32_Init hwnd=%p\n", g_hwnd);
@@ -523,6 +528,7 @@ bool hook::d3d12::shutdown() {
         }
         if (!flush_gpu())
             logger::write("[shutdown] GPU flush timed out - releasing overlay state anyway\n");
+        features::config::window_layout = ImGui::SaveIniSettingsToMemory();
         ImGui_ImplDX12_Shutdown();
         ImGui_ImplWin32_Shutdown();
         ImGui::DestroyContext();
