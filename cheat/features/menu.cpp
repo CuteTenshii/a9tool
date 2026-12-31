@@ -680,10 +680,24 @@ void features::menu::render() {
             changed |= ImGui::Checkbox("Speed hack", &features::speedhack::enabled);
             ImGui::SetItemTooltip("Runs the whole race faster: every car, the physics\n"
                                   "and the timer. High speeds need a fast CPU; the race\n"
-                                  "slows down before the game does.");
+                                  "slows down before the game does. Speeds up the clock\n"
+                                  "too, which disqualifies you in multiplayer.");
             if (features::speedhack::enabled) {
                 ImGui::Indent();
                 ImGui::SliderFloat("Multiplier", &features::speedhack::multiplier,
+                                   features::speedhack::MIN_MULTIPLIER,
+                                   features::speedhack::MAX_MULTIPLIER, "%.1fx");
+                if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+                ImGui::Unindent();
+            }
+            changed |= ImGui::Checkbox("Speed hack (car only)",
+                                       &features::speedhack::velocity_enabled);
+            ImGui::SetItemTooltip("Raises the top speed and acceleration of your car only.\n"
+                                  "The race timer stays at 1x. Steering gets hard at high\n"
+                                  "values, so start around 1.5x.");
+            if (features::speedhack::velocity_enabled) {
+                ImGui::Indent();
+                ImGui::SliderFloat("Speed multiplier", &features::speedhack::velocity_multiplier,
                                    features::speedhack::MIN_MULTIPLIER,
                                    features::speedhack::MAX_MULTIPLIER, "%.1fx");
                 if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;

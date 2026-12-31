@@ -126,17 +126,37 @@ namespace offsets {
     constexpr uintptr_t PROTECTED_FLOAT_ENCODE_RVA = 0x2c2530; // void(ProtectedFloat*, const float*)
 
     // ---- Car physics ----
-    // view = *(car - CAR_PHYSICS_BACK); its interface sits at view + 8 + vbtable[0xc],
-    // which is the physics object + PHYSICS_IFACE_OFFSET.
+    // holder = car - *(int32_t*)(car - 4) - CAR_PHYSICS_BASE_BACK - CAR_PHYSICS_BACK, and
+    // view = *holder. The physics interface sits at view + 8 + vbtable[PHYSICS_VBTABLE_ENTRY],
+    // or a wrapper that forwards to the next view. The view at 0x2018 is another one: it
+    // only publishes a copy of the position and velocity, through entry 0x08.
+    constexpr uintptr_t CAR_PHYSICS_BASE_BACK = 0x108; // only in classes that wrap CAR_VTABLE_RVA's
     constexpr uintptr_t CAR_PHYSICS_BACK      = 0x2008;
     constexpr uintptr_t PHYSICS_VBTABLE_ENTRY = 0x0c;
-    constexpr uintptr_t PHYSICS_VTABLE_RVA    = 0x65db000;
-    constexpr uintptr_t PHYSICS_IFACE_OFFSET  = 0x3690;
-    // Forwards every call to the view stored at its interface - PHYSICS_WRAPPER_BACK.
-    constexpr uintptr_t PHYSICS_WRAPPER_VTABLE_RVA = 0x65db948;
-    constexpr uintptr_t PHYSICS_WRAPPER_BACK       = 0x78;
+    // How far before an interface with this vtable the object behind it is. The distances are
+    // what the vtable's own thunks subtract, besides the int32_t at interface - 4.
+    struct PhysicsInterface {
+        uintptr_t vtable_rva;
+        uintptr_t back;
+    };
+    constexpr PhysicsInterface PHYSICS_INTERFACES[] = { // to the physics object
+        { 0x65db000, 0x3690 }, { 0x65e04a8, 0x36f0 }, { 0x65e16b8, 0x3938 }, { 0x65e87c0, 0x36a0 }
+    };
+    constexpr PhysicsInterface PHYSICS_WRAPPERS[] = {   // to the view it forwards to
+        { 0x65db948, 0x78 }, { 0x65e0bf0, 0x80 }        // the second one is multiplayer's
+    };
     constexpr uintptr_t PHYSICS_IMPACT        = 0x15b8; // collected impacts, vt[0x10] clears them
     constexpr uintptr_t IMPACT_VT_RESET       = 0x10;
+    // The rigid body the physics step (sub_1447c88a0) moves.
+    constexpr uintptr_t PHYSICS_BODY          = 0x18;
+    constexpr uintptr_t BODY_VT_SET_VELOCITY  = 0x90; // void(body, const Vec3*), in m/s
+    constexpr uintptr_t BODY_VT_GET_VELOCITY  = 0xa0; // Vec3*(body, Vec3* out)
+    constexpr uintptr_t PHYSICS_THROTTLE      = 0x1d0; // float, below 0 for reverse
+    constexpr uintptr_t PHYSICS_WRECK_STATE   = 0x12bc; // int: 0 when not wrecked
+    // SpeedLimit*(physics, SpeedLimit* out): each step scales the body's velocity down to it.
+    constexpr uintptr_t PHYSICS_SPEED_LIMIT_RVA  = 0x47c2d70;
+    // void(physics, const float* seconds): moves the speed towards a target, once per step.
+    constexpr uintptr_t PHYSICS_SPEED_ASSIST_RVA = 0x47bb830;
 
     // int64_t(physics, int state, bool): the only writer of the wreck state at physics+0x12bc.
     constexpr uintptr_t SET_WRECK_STATE_RVA = 0x47d9440;

@@ -222,6 +222,7 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
     game::g_racer_count = idx;
     check_local_found(racers, local_found, new_race);
     features::invuln::set_local_physics(local_physics);
+    features::speedhack::set_local_car(features::replay::playing() ? 0 : local_car, local_physics);
     features::speedrun::tick(controller, local_car, delta_us, new_race);
     features::route::tick(local_car, new_race);
     features::rivals::tick(local_car, delta_us);

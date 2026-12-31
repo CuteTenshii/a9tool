@@ -35,6 +35,15 @@ float decode(uintptr_t protected_float) {
         reinterpret_cast<const ProtectedFloat*>(protected_float));
 }
 
+// The object behind an interface, or 0 when its vtable is not one of these.
+template<size_t N>
+uintptr_t behind(uintptr_t iface, uintptr_t vtable, const offsets::PhysicsInterface (&known)[N]) {
+    for (const offsets::PhysicsInterface& entry : known)
+        if (vtable == s_base + entry.vtable_rva)
+            return iface - mem::read<int32_t>(iface - sizeof(int32_t)) - entry.back;
+    return 0;
+}
+
 } // namespace
 
 void game::car::init(uintptr_t base) { s_base = base; }
@@ -128,9 +137,15 @@ bool game::car::spin(uintptr_t controller) {
 }
 
 uintptr_t game::car::physics(uintptr_t car) {
-    if (mem::read<uintptr_t>(car) != s_base + offsets::CAR_VTABLE_RVA) return 0;
-
-    uintptr_t holder = car - offsets::CAR_PHYSICS_BACK;
+    uintptr_t car_vtable = 0;
+    int32_t   to_complete = 0;
+    if (!mem::safe_read(car, &car_vtable, sizeof(car_vtable)) ||
+        !mem::safe_read(car - sizeof(to_complete), &to_complete, sizeof(to_complete)))
+        return 0;
+    // The multiplayer class contains the plain one, which then starts further back.
+    const uintptr_t wrapped = car_vtable == s_base + offsets::CAR_VTABLE_RVA
+                                  ? 0 : offsets::CAR_PHYSICS_BASE_BACK;
+    uintptr_t holder = car - to_complete - wrapped - offsets::CAR_PHYSICS_BACK;
     uintptr_t iface = 0, vtable = 0;
     // The car usually owns a forwarding wrapper around the physics that simulates it.
     for (int hop = 0; hop < 3; ++hop) {
@@ -143,17 +158,18 @@ uintptr_t game::car::physics(uintptr_t car) {
             return 0;
         iface = view + 8 + displacement;
         if (!mem::safe_read(iface, &vtable, sizeof(vtable))) return 0;
-        if (vtable == s_base + offsets::PHYSICS_VTABLE_RVA)
-            return iface - offsets::PHYSICS_IFACE_OFFSET;
-        if (vtable != s_base + offsets::PHYSICS_WRAPPER_VTABLE_RVA) break;
-        holder = iface - offsets::PHYSICS_WRAPPER_BACK;
+        if (const uintptr_t object = behind(iface, vtable, offsets::PHYSICS_INTERFACES))
+            return object;
+        holder = behind(iface, vtable, offsets::PHYSICS_WRAPPERS);
+        if (!holder) break;
     }
 
     static bool s_logged = false;
     if (!s_logged) {
         s_logged = true;
-        logger::write("[car] physics interface %p has an unexpected vtable %p\n",
-                      reinterpret_cast<void*>(iface), reinterpret_cast<void*>(vtable));
+        logger::write("[car] physics interface %p has an unexpected vtable +0x%llx\n",
+                      reinterpret_cast<void*>(iface),
+                      static_cast<unsigned long long>(vtable - s_base));
     }
     return 0;
 }

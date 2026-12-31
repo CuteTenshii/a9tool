@@ -25,6 +25,8 @@ struct Entry {
 const Entry kEntries[] = {
     { "speedhack_enabled",    Kind::Bool,  &features::speedhack::enabled     },
     { "speedhack_multiplier", Kind::Float, &features::speedhack::multiplier  },
+    { "speedhack_velocity_enabled",    Kind::Bool,  &features::speedhack::velocity_enabled    },
+    { "speedhack_velocity_multiplier", Kind::Float, &features::speedhack::velocity_multiplier },
     { "fov_enabled",          Kind::Bool,  &features::fov::enabled           },
     { "fov_percent",          Kind::Int,   &features::fov::percent           },
     { "nitro_enabled",        Kind::Bool,  &features::nitro::enabled         },
@@ -165,6 +167,10 @@ void features::config::load() {
         features::speedhack::multiplier = features::speedhack::MIN_MULTIPLIER;
     if (features::speedhack::multiplier > features::speedhack::MAX_MULTIPLIER)
         features::speedhack::multiplier = features::speedhack::MAX_MULTIPLIER;
+    if (features::speedhack::velocity_multiplier < features::speedhack::MIN_MULTIPLIER)
+        features::speedhack::velocity_multiplier = features::speedhack::MIN_MULTIPLIER;
+    if (features::speedhack::velocity_multiplier > features::speedhack::MAX_MULTIPLIER)
+        features::speedhack::velocity_multiplier = features::speedhack::MAX_MULTIPLIER;
     if (features::farm::race_limit < 0) features::farm::race_limit = 0;
     if (features::farm::token_limit < 0) features::farm::token_limit = 0;
     features::best_time::max_restarts =

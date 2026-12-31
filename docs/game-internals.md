@@ -36,12 +36,33 @@ diagnostic only; `resolve()` never uses its pointer as a write target.
 ### Invulnerability
 
 Hooks the wreck-state setter `0x47d9440`, and finds the local physics through a forwarding
-wrapper (`PHYSICS_WRAPPER_VTABLE_RVA`).
+wrapper (`PHYSICS_WRAPPERS`).
 
 ### Speed hack
 
-Repeats the race step `0x5682d0` within a frame, because the AI steers once per step and
-drives badly on long ones.
+Two modes, both in `features/speedhack.cpp`:
+
+- The original repeats the race step `0x5682d0` within a frame, because the AI steers once
+  per step and drives badly on long ones. This speeds up the physics, AI and the race timer
+  alike, which is why the clock drifts and the game is disqualified in multiplayer.
+- "Speed hack (car only)" leaves the timer at 1x and works inside the physics step
+  `0x47c88a0`. Each step asks `0x47c2d70` for the top speed and scales the velocity of the
+  rigid body (`physics+0x18`) down to it, so a velocity written from outside does not last.
+  The feature multiplies that limit for the player's car, and adds the acceleration after the
+  game's own speed assist `0x47bb830`, through the body's velocity setter.
+
+The position and velocity the car getters return are copies. Writing to them does nothing: a
+car "moved" that way at 10x covered exactly its normal distance.
+
+`game::car::physics()` follows the view at `0x2008` before the car, through vbtable entry `0x0c`.
+The view at `0x2018`, through entry `0x08`, leads to the interface that publishes those copies
+(vtable `0x6547758`). The wreck hook never sees that object, so using it breaks invulnerability
+as well.
+
+Multiplayer uses other classes on the way there. The player's car (vtable `0x65dfa48`) contains
+the plain car `0x108` bytes further back, and its forwarding wrapper is `0x65e0bf0`. The physics
+itself has four interface vtables (`PHYSICS_INTERFACES`), all in front of the same object. When
+the log says `unexpected vtable`, look at what that vtable's first thunks subtract and add it.
 
 ### Respawns
 

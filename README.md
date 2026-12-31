@@ -13,6 +13,7 @@ Proton.
 | Feature | What it does |
 |---|---|
 | Speed hack | Runs the race simulation 1x to 10x faster |
+| Speed hack (car only) | Speeds up only your car and leaves the race timer at 1x, so the clock no longer drifts and disqualifies you in multiplayer |
 | Infinite nitro | Refills your nitro whenever it drops below 90% |
 | Invulnerability | Stops collisions from wrecking your car |
 | Instant respawn | Puts your car back on the road right after a wreck; the game waits 2 seconds. Wrecks still count. |

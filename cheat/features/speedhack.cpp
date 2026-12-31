@@ -1,14 +1,19 @@
 #include "features.h"
 #include "best_time.h"
+#include "../game/car.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
 #include <windows.h>
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <cmath>
 
-bool  features::speedhack::enabled    = false;
-float features::speedhack::multiplier = 2.0f;
+bool  features::speedhack::enabled             = false;
+float features::speedhack::multiplier          = 2.0f;
+bool  features::speedhack::velocity_enabled    = false;
+float features::speedhack::velocity_multiplier = 2.0f;
 
 namespace {
 
@@ -102,14 +107,106 @@ int64_t hk_race_step(void* race_mode, int64_t* delta_us) {
         if (replay_speed <= 0.0f) return 0;
         return total > delta ? run_steps(race_mode, delta, total) : o_race_step(race_mode, &total);
     }
+
     const double  speed = std::clamp(multiplier, MIN_MULTIPLIER, MAX_MULTIPLIER);
     const int64_t total = static_cast<int64_t>(static_cast<double>(delta) * speed);
-    if (!enabled || delta <= 0 || total <= delta) return o_race_step(race_mode, delta_us);
-    return run_steps(race_mode, delta, total);
+    return (enabled && delta > 0 && total > delta)
+               ? run_steps(race_mode, delta, total)
+               : o_race_step(race_mode, delta_us);
+}
+
+struct SpeedLimit {
+    float   metres_per_second;
+    uint8_t present;
+};
+
+using SpeedLimit_t  = SpeedLimit*(*)(uintptr_t physics, SpeedLimit* out);
+using SpeedAssist_t = void(*)(uintptr_t physics, const float* seconds);
+
+// Added per unit of multiplier above 1, about what the car itself does from a standstill.
+constexpr float kExtraAcceleration = 12.0f;
+
+// Below this the direction of the velocity is mostly noise.
+constexpr float kSlowestPush = 5.0f;
+
+constexpr ULONGLONG kCarReportEveryMs = 2000;
+
+SpeedLimit_t  o_speed_limit  = nullptr;
+SpeedAssist_t o_speed_assist = nullptr;
+
+std::atomic<uintptr_t> s_local_physics{0};
+std::atomic<bool>      s_in_the_air{false};
+
+float car_factor(uintptr_t physics) {
+    using namespace features::speedhack;
+    if (!velocity_enabled || !physics ||
+        physics != s_local_physics.load(std::memory_order_relaxed))
+        return 1.0f;
+    return std::clamp(velocity_multiplier, MIN_MULTIPLIER, MAX_MULTIPLIER);
+}
+
+SpeedLimit* hk_speed_limit(uintptr_t physics, SpeedLimit* out) {
+    hookguard::Scope guard;
+    SpeedLimit* const limit = o_speed_limit(physics, out);
+    if (limit->present) limit->metres_per_second *= car_factor(physics);
+    return limit;
+}
+
+void report_car(float speed, float limit, float factor, float throttle) {
+    static ULONGLONG s_last = 0;
+    const ULONGLONG  now    = GetTickCount64();
+    if (now - s_last < kCarReportEveryMs) return;
+    s_last = now;
+    logger::write("[speedhack] car only x%.1f: %.0f km/h, limit %.0f km/h, throttle %.2f\n",
+                  factor, speed * 3.6f, limit * 3.6f, throttle);
+}
+
+// The engine alone may never reach the raised limit.
+void push(uintptr_t physics, float seconds, float factor) {
+    void* const body = mem::read<void*>(physics + offsets::PHYSICS_BODY);
+    if (!body || !std::isfinite(seconds) || seconds <= 0.0f) return;
+
+    Vec3 velocity{};
+    mem::vcall<Vec3*>(body, offsets::BODY_VT_GET_VELOCITY, &velocity);
+    const float speed = std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y +
+                                  velocity.z * velocity.z);
+    SpeedLimit limit{};
+    hk_speed_limit(physics, &limit);
+    if (!limit.present || !std::isfinite(speed)) return;
+
+    const float throttle = mem::read<float>(physics + offsets::PHYSICS_THROTTLE);
+    report_car(speed, limit.metres_per_second, factor, throttle);
+    if (throttle < 0.0f || speed < kSlowestPush || speed >= limit.metres_per_second ||
+        s_in_the_air.load(std::memory_order_relaxed) ||
+        mem::read<int32_t>(physics + offsets::PHYSICS_WRECK_STATE) != 0)
+        return;
+
+    const float faster = std::min(speed + (factor - 1.0f) * kExtraAcceleration * seconds,
+                                  limit.metres_per_second);
+    const float scale  = faster / speed;
+    const Vec3  pushed{ velocity.x * scale, velocity.y * scale, velocity.z * scale };
+    mem::vcall<void>(body, offsets::BODY_VT_SET_VELOCITY, &pushed);
+}
+
+void hk_speed_assist(uintptr_t physics, const float* seconds) {
+    hookguard::Scope guard;
+    o_speed_assist(physics, seconds);
+    const float factor = car_factor(physics);
+    if (factor > 1.0f) push(physics, *seconds, factor);
 }
 
 } // namespace
 
+void features::speedhack::set_local_car(uintptr_t car, uintptr_t physics) {
+    s_in_the_air.store(car && game::car::is_jumping(car), std::memory_order_relaxed);
+    s_local_physics.store(car ? physics : 0, std::memory_order_relaxed);
+}
+
 void features::speedhack::install_hook(uintptr_t base) {
     hook::create("race_step", base, offsets::RACE_STEP_RVA, hk_race_step, &o_race_step);
+    // Without the raised limit the push would only be scaled back.
+    if (hook::create("speed_limit", base, offsets::PHYSICS_SPEED_LIMIT_RVA, hk_speed_limit,
+                     &o_speed_limit))
+        hook::create("speed_assist", base, offsets::PHYSICS_SPEED_ASSIST_RVA, hk_speed_assist,
+                     &o_speed_assist);
 }
