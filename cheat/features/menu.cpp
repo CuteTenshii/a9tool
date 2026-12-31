@@ -491,28 +491,34 @@ static void render_best_time(bool& changed) {
     ImGui::Unindent();
 }
 
+static void render_farm_mode(const char* label, features::farm::Mode mode, const char* tooltip) {
+    const bool active = features::farm::enabled(mode);
+    // Turning on the mode that is already running would start a new run.
+    if (ImGui::RadioButton(label, active) && !active) features::farm::set_enabled(mode, true);
+    ImGui::SetItemTooltip("%s", tooltip);
+}
+
 static void render_farm(bool& changed) {
     using namespace features::farm;
+    ImGui::TextUnformatted("Auto-farm");
     ImGui::BeginDisabled(!available());
-    bool career = enabled(Mode::Career);
-    if (ImGui::Checkbox("Auto-farm career race", &career)) set_enabled(Mode::Career, career);
-    ImGui::SetItemTooltip("Start a career race with the car you want: the auto-pilot drives\n"
-                          "it, then the next one starts by itself. Unknown popups are left\n"
-                          "to you. Only spends tokens if you allow it below.");
-    bool daily = enabled(Mode::DailyEvent);
-    if (ImGui::Checkbox("Auto-farm daily event", &daily)) set_enabled(Mode::DailyEvent, daily);
-    ImGui::SetItemTooltip("Start a race in a daily event: that event is repeated until its\n"
-                          "solo rewards are won, or tickets or fuel run out. Turn on\n"
-                          "\"Complete all race goals\" to win them all. Never buys tickets.");
+    if (ImGui::RadioButton("Off", !enabled())) disable();
+    render_farm_mode("Career race", Mode::Career,
+                     "Start a career race with the car you want: the auto-pilot drives\n"
+                     "it, then the next one starts by itself. Unknown popups are left\n"
+                     "to you. Only spends tokens if you allow it below.");
+    render_farm_mode("Daily event", Mode::DailyEvent,
+                     "Start a race in a daily event: that event is repeated until its\n"
+                     "solo rewards are won, or tickets or fuel run out. Turn on\n"
+                     "\"Complete all race goals\" to win them all. Only spends tokens\n"
+                     "if you allow it below.");
     ImGui::BeginDisabled(!features::goals::special_events_available());
-    bool special = enabled(Mode::SpecialEvent);
-    if (ImGui::Checkbox("Auto-farm special event", &special))
-        set_enabled(Mode::SpecialEvent, special);
-    ImGui::SetItemTooltip("Start a race in a Showroom event, or in an event made of several\n"
-                          "races: that stage or race is repeated until its rewards are\n"
-                          "won, or tickets or fuel run out. Turn on\n"
-                          "\"Complete all race goals\" to win them all. Only spends tokens\n"
-                          "if you allow it below.");
+    render_farm_mode("Special event", Mode::SpecialEvent,
+                     "Start a race in a Showroom event, or in an event made of several\n"
+                     "races: that stage or race is repeated until its rewards are\n"
+                     "won, or tickets or fuel run out. Turn on\n"
+                     "\"Complete all race goals\" to win them all. Only spends tokens\n"
+                     "if you allow it below.");
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     if (!available()) {
