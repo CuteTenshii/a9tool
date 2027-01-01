@@ -220,7 +220,7 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
 
 static void* hk_race_setup(void* a1, void* a2) {
     hookguard::Scope guard;
-    game::g_race = static_cast<uint8_t*>(a1) - 0x4c0;
+    game::g_race = static_cast<uint8_t*>(a1) - offsets::RACE_SETUP_INTERFACE;
     logger::write("[race] hk_race_setup fired: a1=%p  g_race=%p\n", a1, game::g_race);
     return o_race_setup(a1, a2);
 }

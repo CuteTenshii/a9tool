@@ -3,6 +3,7 @@
 #include "claims.h"
 #include "wallet.h"
 #include "../game/garage.h"
+#include "../game/optional.h"
 #include "../game/text.h"
 #include "../offsets.h"
 #include "../utils/log.h"
@@ -42,7 +43,7 @@ bool can_unlock(void* car, Candidate& out) {
     if (!car || game::garage::is_owned(car) || vcall<bool>(car, offsets::LISTED_CAR_VT_PART_READY))
         return false;
 
-    game::garage::OptionalInt needed{};
+    game::OptionalInt needed{};
     vcall<void*>(car, offsets::LISTED_CAR_VT_UNLOCK_BLUEPRINTS, &needed);
     if (!needed.present || needed.value <= 0) return false;
 

@@ -4,8 +4,6 @@
 
 namespace {
 
-using GetType_t = uint8_t(*)(uintptr_t object);
-
 uintptr_t s_base = 0;
 
 uintptr_t logic_of(uintptr_t collectible) {
@@ -14,12 +12,9 @@ uintptr_t logic_of(uintptr_t collectible) {
 
 // The logic's interface and the definitions of collectibles both start with this getter.
 bool type_of(uintptr_t object, uint8_t& type) {
-    uintptr_t vtable = 0, getter = 0;
-    if (!object || !mem::safe_read(object, &vtable, sizeof(vtable)) ||
-        !mem::safe_read(vtable, &getter, sizeof(getter)) ||
-        !mem::is_executable_address(s_base, getter))
-        return false;
-    type = reinterpret_cast<GetType_t>(getter)(object);
+    void* const typed = reinterpret_cast<void*>(object);
+    if (!mem::has_methods(typed, s_base, { 0 })) return false;
+    type = mem::vcall<uint8_t>(typed, 0);
     return true;
 }
 

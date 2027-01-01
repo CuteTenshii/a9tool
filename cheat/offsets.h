@@ -29,6 +29,7 @@ namespace offsets {
     // Called once after Race construction; arg1 = race_object + 0x4c0.
     // UNRESOLVED. Only cost is that game::g_race stays null (Debug display).
     constexpr uintptr_t RACE_SETUP_RVA    = 0;
+    constexpr uintptr_t RACE_SETUP_INTERFACE = 0x4c0; // into the race: what Race::Setup gets
 
     // Per-frame Race::Update — iterates all racers, fires regardless of recording
     // state. int64_t(void* race, int64_t* deltaTicks): arg2 is an INTEGER tick

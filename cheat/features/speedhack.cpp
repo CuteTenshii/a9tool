@@ -5,6 +5,7 @@
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
+#include "../utils/math.h"
 #include <windows.h>
 #include <algorithm>
 #include <atomic>
@@ -169,8 +170,7 @@ void push(uintptr_t physics, float seconds, float factor) {
 
     Vec3 velocity{};
     mem::vcall<Vec3*>(body, offsets::BODY_VT_GET_VELOCITY, &velocity);
-    const float speed = std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y +
-                                  velocity.z * velocity.z);
+    const float speed = math::length(velocity);
     SpeedLimit limit{};
     hk_speed_limit(physics, &limit);
     if (!limit.present || !std::isfinite(speed)) return;

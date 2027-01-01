@@ -10,6 +10,7 @@
 #include "../offsets.h"
 #include "../utils/binfile.h"
 #include "../utils/log.h"
+#include "../utils/math.h"
 #include "../utils/memory.h"
 #include <windows.h>
 #include <algorithm>
@@ -209,8 +210,7 @@ void features::best_time::daily_event_starting(const void* event_id) {
 void features::best_time::tick(uintptr_t car, int64_t delta_us) {
     if (!s_racing || delta_us <= 0) return;
     if (!s_moving) {
-        const Vec3 v = game::car::velocity(car);
-        s_moving = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z) >= kMovingSpeed;
+        s_moving = math::length(game::car::velocity(car)) >= kMovingSpeed;
         if (!s_moving) return;
     }
     s_time_us += delta_us;

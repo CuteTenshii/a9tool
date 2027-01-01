@@ -6,6 +6,7 @@
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
+#include "../utils/math.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -76,9 +77,8 @@ float freedom(uintptr_t car) {
     const float x        = rival.x - player.x;
     const float y        = rival.y - player.y;
     const float z        = rival.z - player.z;
-    const float distance = std::sqrt(x * x + y * y + z * z);
-    const float speed    = std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y +
-                                     velocity.z * velocity.z);
+    const float distance = math::distance(rival, player);
+    const float speed    = math::length(velocity);
     if (speed >= kMovingSpeed &&
         (x * velocity.x + y * velocity.y + z * velocity.z) / speed < -kPassed)
         return 1.0f;

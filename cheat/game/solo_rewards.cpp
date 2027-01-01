@@ -1,27 +1,7 @@
 #include "solo_rewards.h"
+#include "optional.h"
 #include "../utils/log.h"
 #include "../utils/memory.h"
-
-namespace {
-
-struct OptionalInt {
-    int32_t value;
-    bool    present;
-};
-
-bool has_getters(uintptr_t base, uintptr_t goal, const game::solo_rewards::Layout& layout) {
-    uintptr_t vtable = 0;
-    if (!goal || !mem::safe_read(goal, &vtable, sizeof(vtable))) return false;
-    for (const uintptr_t slot : { layout.vt_conditions, layout.vt_limit, layout.vt_claimed }) {
-        uintptr_t getter = 0;
-        if (!mem::safe_read(vtable + slot, &getter, sizeof(getter)) ||
-            !mem::is_executable_address(base, getter))
-            return false;
-    }
-    return true;
-}
-
-} // namespace
 
 std::vector<void*> game::solo_rewards::goals(uintptr_t base, const void* hub, const Layout& layout) {
     constexpr uintptr_t kMaxCards = 32;
@@ -35,7 +15,8 @@ std::vector<void*> game::solo_rewards::goals(uintptr_t base, const void* hub, co
         uintptr_t card = 0, goal = 0;
         if (!mem::safe_read(entry, &card, sizeof(card)) ||
             !mem::safe_read(card + layout.card_goal, &goal, sizeof(goal)) ||
-            !has_getters(base, goal, layout)) {
+            !mem::has_methods(reinterpret_cast<const void*>(goal), base,
+                              { layout.vt_conditions, layout.vt_limit, layout.vt_claimed })) {
             logger::write("[event] a solo reward card has no readable goal\n");
             return {};
         }

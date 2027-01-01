@@ -8,6 +8,7 @@
 #include "../game/race.h"
 #include "../offsets.h"
 #include "../utils/log.h"
+#include "../utils/math.h"
 #include "../utils/memory.h"
 #include <algorithm>
 #include <cmath>
@@ -168,7 +169,7 @@ void features::drive_log::tick(uintptr_t controller, uintptr_t car, int64_t delt
     }
 
     const Vec3  v     = game::car::velocity(car);
-    const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    const float speed = math::length(v);
     if (!s_run.moving && speed < kMovingSpeed) return;
     s_run.moving = true;
 

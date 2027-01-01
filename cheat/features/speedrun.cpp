@@ -11,6 +11,7 @@
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
+#include "../utils/math.h"
 #include "../utils/memory.h"
 #include <algorithm>
 #include <atomic>
@@ -162,8 +163,6 @@ void try_spin(uintptr_t controller, uintptr_t car, const game::car::Nitro& nitro
     s_spin.lowest      = speed;
 }
 
-float length(const Vec3& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
-
 // Degrees between where the car is going and the road point the AI steers at, seen from above.
 // A half turn when that point cannot be read, which leaves the drift to the AI.
 float turn_ahead(uintptr_t driver, uintptr_t car) {
@@ -250,7 +249,7 @@ void features::speedrun::look_ahead(uintptr_t driver, uintptr_t car) {
         return;
     }
     const Vec3              velocity = game::car::velocity(car);
-    const float             speed    = length(velocity);
+    const float             speed    = math::length(velocity);
     const std::vector<Vec3> path     = route::ahead(driver, game::car::position(car),
                                                     kLookAheadMeters);
     const corners::Limit limit = corners::limit(path, velocity);
@@ -289,7 +288,7 @@ bool features::speedrun::filter_drift(uintptr_t driver, uintptr_t car, bool want
     const float angle = wanted ? turn_ahead(driver, car) : 0.0f;
     Drift next = Drift::None;
     // Two angles, so that the car does not twitch in and out of a drift.
-    const float speed  = length(game::car::velocity(car));
+    const float speed  = math::length(game::car::velocity(car));
     const float needed = drift_angle(speed) - (s_drift.state == Drift::Allowed ? kDriftHold : 0.0f);
     if (wanted) next = angle >= needed ? Drift::Allowed : Drift::Blocked;
     if (next != s_drift.state) change_drift(next, angle, speed);
@@ -301,7 +300,7 @@ void features::speedrun::tick(uintptr_t controller, uintptr_t car, int64_t delta
                               bool new_race) {
     s_player_car.store(car);
     const Vec3  v     = car ? game::car::velocity(car) : Vec3{};
-    const float speed = length(v);
+    const float speed = math::length(v);
     if (new_race) {
         s_time_us.store(0);
         s_drifting.store(false);

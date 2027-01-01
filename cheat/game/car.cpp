@@ -49,11 +49,9 @@ uintptr_t behind(uintptr_t iface, uintptr_t vtable, const offsets::PhysicsInterf
 void game::car::init(uintptr_t base) { s_base = base; }
 
 uintptr_t game::car::from_racer(uintptr_t racer) {
-    uintptr_t car = 0, vtable = 0, getter = 0;
-    if (!mem::safe_read(racer + offsets::RACER_CAR, &car, sizeof(car)) || !car ||
-        !mem::safe_read(car, &vtable, sizeof(vtable)) ||
-        !mem::safe_read(vtable + offsets::CAR_VT_POSITION, &getter, sizeof(getter)) ||
-        !mem::is_executable_address(s_base, getter))
+    uintptr_t car = 0;
+    if (!mem::safe_read(racer + offsets::RACER_CAR, &car, sizeof(car)) ||
+        !mem::has_methods(reinterpret_cast<const void*>(car), s_base, { offsets::CAR_VT_POSITION }))
         return 0;
     return car;
 }

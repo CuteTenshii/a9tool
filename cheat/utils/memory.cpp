@@ -103,6 +103,19 @@ bool mem::safe_read(uintptr_t addr, void* out, size_t len) {
                              out, len, &got) && got == len;
 }
 
+bool mem::has_methods(const void* object, uintptr_t base, std::initializer_list<uintptr_t> slots) {
+    uintptr_t vtable = 0;
+    if (!object || !safe_read(reinterpret_cast<uintptr_t>(object), &vtable, sizeof(vtable)))
+        return false;
+    for (const uintptr_t slot : slots) {
+        uintptr_t method = 0;
+        if (!safe_read(vtable + slot, &method, sizeof(method)) ||
+            !is_executable_address(base, method))
+            return false;
+    }
+    return true;
+}
+
 std::string mem::read_string(uintptr_t addr, size_t max_length) {
     std::string text;
     char        c = 0;

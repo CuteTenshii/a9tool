@@ -59,6 +59,10 @@ namespace mem {
                actual == vtable;
     }
 
+    // Safe on any pointer: tells whether the object has code of the image at base behind each of
+    // these vtable slots. Calling a method of a wrong object would jump to a wild address.
+    bool has_methods(const void* object, uintptr_t base, std::initializer_list<uintptr_t> slots);
+
     template<size_t N>
     bool has_any_vtable(const void* object, uintptr_t base, const uintptr_t (&vtable_rvas)[N]) {
         for (const uintptr_t rva : vtable_rvas)

@@ -8,6 +8,7 @@
 #include "../utils/binfile.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
+#include "../utils/math.h"
 #include "../utils/memory.h"
 #include <windows.h>
 #include <algorithm>
@@ -188,10 +189,6 @@ std::vector<Point> read_points(uintptr_t road) {
     return points;
 }
 
-float distance(const Point& a, const Point& b) {
-    return std::hypot(b.x - a.x, b.y - a.y, b.z - a.z);
-}
-
 // Seen from above, in degrees.
 float heading(const Point& from, const Point& to) {
     return std::atan2(to.y - from.y, to.x - from.x) * kDegrees;
@@ -220,7 +217,7 @@ void measure(Road& road, const std::vector<Point>& points) {
     std::vector<Point> corners{ points.front() };
     float leg = 0.0f;
     for (size_t i = 1; i < points.size(); ++i) {
-        const float step = distance(points[i - 1], points[i]);
+        const float step = math::distance(points[i - 1], points[i]);
         road.meters += step;
         leg         += step;
         if (leg >= kLegMeters) {
@@ -430,7 +427,7 @@ struct Nearest {
 Nearest nearest(const std::vector<Point>& points, const Point& position) {
     Nearest result;
     for (size_t i = 0; i < points.size(); ++i) {
-        const float meters = distance(points[i], position);
+        const float meters = math::distance(points[i], position);
         if (meters < result.meters) result = { i, meters };
     }
     return result;
@@ -532,7 +529,7 @@ std::vector<Vec3> features::route::ahead(uintptr_t driver, const Vec3& position,
     for (size_t roads = 0; road && roads < kMaxRoadsAhead; ++roads) {
         for (; index < road->points.size(); ++index) {
             const Vec3& point = road->points[index];
-            if (!path.empty()) length += distance(path.back(), point);
+            if (!path.empty()) length += math::distance(path.back(), point);
             path.push_back(point);
             if (length >= meters) return path;
         }

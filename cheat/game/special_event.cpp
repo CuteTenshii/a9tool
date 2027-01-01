@@ -22,20 +22,14 @@ uintptr_t s_base = 0;
 // Null when it could not be read.
 void* stage_of(const void* hub) {
     if (!game::special_event::is_hub(hub)) return nullptr;
-    void*     stage  = nullptr;
-    uintptr_t vtable = 0;
+    void* stage = nullptr;
     if (!mem::safe_read(reinterpret_cast<uintptr_t>(hub) + offsets::VAULT_HUB_STAGE, &stage,
                         sizeof(stage)) ||
-        !stage || !mem::safe_read(reinterpret_cast<uintptr_t>(stage), &vtable, sizeof(vtable)))
+        !mem::has_methods(stage, s_base,
+                          { offsets::VAULT_STAGE_VT_ID, offsets::VAULT_STAGE_VT_COST,
+                            offsets::VAULT_STAGE_VT_CONDITIONS, offsets::VAULT_STAGE_VT_MET,
+                            offsets::VAULT_STAGE_VT_COMPLETED }))
         return nullptr;
-    for (const uintptr_t slot : { offsets::VAULT_STAGE_VT_ID, offsets::VAULT_STAGE_VT_COST,
-                                  offsets::VAULT_STAGE_VT_CONDITIONS, offsets::VAULT_STAGE_VT_MET,
-                                  offsets::VAULT_STAGE_VT_COMPLETED }) {
-        uintptr_t getter = 0;
-        if (!mem::safe_read(vtable + slot, &getter, sizeof(getter)) ||
-            !mem::is_executable_address(s_base, getter))
-            return nullptr;
-    }
     return stage;
 }
 

@@ -13,10 +13,10 @@
 #include "../game/special_event.h"
 #include "../offsets.h"
 #include "../utils/log.h"
+#include "../utils/math.h"
 #include "../utils/memory.h"
 #include <algorithm>
 #include <atomic>
-#include <cmath>
 #include <cstdio>
 #include <iterator>
 #include <optional>
@@ -1314,10 +1314,7 @@ bool features::farm::driving() { return s_enabled && s_phase == Phase::Racing; }
 
 void features::farm::race_tick(uintptr_t car, int64_t delta_us) {
     if (!s_current_race || delta_us <= 0) return;
-    if (s_race_time_us == 0) {
-        const Vec3 v = game::car::velocity(car);
-        if (std::hypot(v.x, v.y, v.z) < kMovingSpeed) return;
-    }
+    if (s_race_time_us == 0 && math::length(game::car::velocity(car)) < kMovingSpeed) return;
     // A multiplayer race can go on after the player's finish, with the car's position at zero.
     const Vec3 position = game::car::position(car);
     if (position.x == 0.0f && position.y == 0.0f && position.z == 0.0f) return;

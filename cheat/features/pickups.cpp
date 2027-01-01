@@ -7,6 +7,7 @@
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
+#include "../utils/math.h"
 #include "../utils/memory.h"
 #include <algorithm>
 #include <atomic>
@@ -84,10 +85,6 @@ std::mutex             s_mutex;
 std::vector<Item>      s_items;
 uintptr_t              s_aimed_at  = 0;
 
-float distance(const Vec3& a, const Vec3& b) {
-    return std::hypot(b.x - a.x, b.y - a.y, b.z - a.z);
-}
-
 uintptr_t hk_create(uintptr_t self, void* a2, void* a3, void* a4, void* a5, int32_t complete) {
     hookguard::Scope guard;
     const uintptr_t collectible = o_create(self, a2, a3, a4, a5, complete);
@@ -132,7 +129,7 @@ void log_result(const Item& item, const char* result, float away) {
 
 void follow(Item& item, const Vec3& car) {
     const bool  waiting = game::collectible::can_be_picked_up(item.collectible);
-    const float away    = distance(car, game::collectible::position(item.collectible));
+    const float away    = math::distance(car, game::collectible::position(item.collectible));
     if (item.waiting && !waiting && game::collectible::picked_up(item.collectible))
         log_result(item, "picked up", away);
     item.waiting = waiting;
@@ -203,7 +200,7 @@ Aim aim_from(uintptr_t car, const Vec3& road) {
     if (busy) {
         s_aimed_at = 0;
         for (Item& item : s_items) {
-            const float away = distance(position, game::collectible::position(item.collectible));
+            const float away = math::distance(position, game::collectible::position(item.collectible));
             if (away < kCloseBy) skip(item, busy, away, 0.0f);
         }
         return {};
@@ -274,7 +271,7 @@ bool features::pickups::steer(uintptr_t driver, uintptr_t car, float& value) {
     if (!aim.collectible) return false;
 
     const Vec3  position = game::car::position(car);
-    const float length   = std::hypot(aim.offset.x, aim.offset.y, aim.offset.z);
+    const float length   = math::length(aim.offset);
     const Target item{
         { position.x + aim.offset.x, position.y + aim.offset.y, position.z + aim.offset.z },
         { aim.offset.x / length, aim.offset.y / length, aim.offset.z / length } };

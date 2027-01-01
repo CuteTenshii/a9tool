@@ -3,6 +3,7 @@
 #include "claims.h"
 #include "wallet.h"
 #include "../game/garage.h"
+#include "../game/optional.h"
 #include "../game/text.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
@@ -68,7 +69,7 @@ bool can_star_up(void* car, Candidate& out) {
     void* stats = game::garage::car_stats(car);
     if (!stats || vcall<bool>(stats, offsets::CAR_STATS_VT_NO_BLUEPRINTS)) return false;
 
-    game::garage::OptionalInt needed{};
+    game::OptionalInt needed{};
     vcall<void*>(stats, offsets::CAR_STATS_VT_BLUEPRINTS_NEEDED, &needed);
     if (!needed.present || needed.value <= 0) return false;
     const int32_t owned = game::garage::blueprints(stats);
