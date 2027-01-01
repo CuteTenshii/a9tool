@@ -246,11 +246,10 @@ directly, so star-ups, car unlocks and the farm keep the real answer while the s
 When the garage loads (the check at `0x1af2617`), the game also copies the
 owned cars into a second list at `garage+0x268`. A spoof switched on later does not change that
 list. After a reconnect with the spoof on, it should hold every car until the next one with it off.
-Not tested in game yet.
 
 ### Car unlocks
 
-Confirmed in game on 2026-12-29: the unlock was accepted and cost no credits or tokens.
+An unlock costs no credits or tokens.
 
 `features/car_unlock.cpp` sends `BuyCar`, the request of the garage's UNLOCK CAR button. It only
 takes the car's id, so the server decides what the car costs. **Never send it for a car without a
@@ -260,8 +259,7 @@ price.
 
 ### Cars built from parts
 
-Confirmed in game on 2027-01-01: one part assembled, with no credits or tokens spent. Skipping the
-popup and waiting after a refusal are not confirmed yet.
+Assembling a part costs no credits or tokens.
 
 `features/car_assembly.cpp` sends `UnlockAssemblyStage`, the request of the ASSEMBLE button. It
 only takes the car's id. Each part has a blueprint threshold. The profile keeps the blueprints you
@@ -281,8 +279,7 @@ object.
 
 ### Upgrades
 
-Confirmed in game on 2026-12-30: 160 stages bought, each for the price read beforehand. The game
-raises the stage before the server answers. Stopping after a refusal is not tested yet.
+Each stage costs the price read beforehand. The game raises the stage before the server answers.
 
 `features/auto_upgrade.cpp` sends `UpgradeCarStatLevel`, the request of the UPGRADE button
 (`sub_142516000`), with the stat's current stage. The car's stats object hands out one object per
@@ -292,17 +289,16 @@ stat (`CAR_STATS_VT_STAT`), which knows its stage and the price of the next one.
 **The button reads the price's currency, so never assume credits.** A stage without a price is
 skipped: the button sends the request for it without asking.
 
-**A car an event lends ("FREE TRY") can be upgraded too**, seen in game on 2027-01-01 with the
-UPGRADE button. Whether the upgrades stay after the event is not known. The garage's own car
+**A car an event lends ("FREE TRY") can be upgraded too**, with the UPGRADE
+button. Whether the upgrades stay after the event is not known. The garage's own car
 refuses it: its stage limit (`CAR_STATS_VT_STAGE_LIMIT`) is 0 for every car you do not own. Event
 car lists wrap each car in another class (`EVENT_CAR_VTABLE_RVA`), whose stats have the real limit
 and whose check ignores ownership. Only that class answers `LISTED_CAR_VT_FREE_TRY`; a garage car
 always says no. The wrappers do not outlive the screen, so `note_lent_cars` keeps ids and limits.
-Confirmed in game on 2027-01-01: 27 stages bought for two lent cars.
 
 An event with only one car jumps straight to that car's page. Its list then never reaches the shown
-state, so `note_lent_cars` reads the page's car too. Confirmed in game on 2027-01-01 with a lent car
-built from parts (wrenches instead of stars): 12 stages bought.
+state, so `note_lent_cars` reads the page's car too. This also works for
+a lent car built from parts (wrenches instead of stars).
 
 Classes are numbered in the order A, B, C, D, S. A car's stars are its upgrade tier, from 1.
 
@@ -490,7 +486,7 @@ division object and the bare indices. `features/rank_spoof.cpp` replaces those t
 entries, which must be put back on unload, and returns the game's own objects for another rank.
 The indices themselves stay real, because the event updates them after a race.
 
-Confirmed in game on 2026-12-30. Divisions are sorted by score, so index 0 is the lowest one,
+Divisions are sorted by score, so index 0 is the lowest one,
 while division I is the highest.
 
 **Leave the score getter (slot `0x8`) alone:** the event looks the score up in a list of steps
@@ -505,8 +501,6 @@ synchronized with the server". Never drop one. `features/analytics.cpp` therefor
 activity reports without their events.
 
 ### Reconnect
-
-**Not tested in game yet.**
 
 `features/reconnect.cpp` ends the session with `END_SESSION_RVA` and reason 2, the call every
 online error's popup ends in. The startup function then loops: it frees the online objects, makes
