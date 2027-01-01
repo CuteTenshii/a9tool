@@ -75,8 +75,11 @@ struct TokenButton {
     Click_t   click;
 };
 
-constexpr ULONGLONG kTickMs           = 500;
-constexpr ULONGLONG kSettleMs         = 2000;
+constexpr ULONGLONG kTickMs           = 100;
+constexpr ULONGLONG kPressGapMs       = 500;
+constexpr ULONGLONG kSettleMs         = 300;
+constexpr ULONGLONG kListSettleMs     = 1000;
+constexpr ULONGLONG kCarefulSettleMs  = 2000;
 constexpr ULONGLONG kMultiplierWaitMs = 6000;
 constexpr ULONGLONG kStepTimeoutMs    = 60000;
 constexpr ULONGLONG kStartWaitMs      = 6000;
@@ -1043,11 +1046,42 @@ void press_ready(const Screen& hub, ULONGLONG now) {
     mem::vcall<void>(panel, offsets::SERIES_PANEL_VT_PLAY);   // returns once the car list has closed
 }
 
+bool is_car_list(uintptr_t vtable_rva) {
+    for (const Place place : { Place::Career, Place::DailyEvent, Place::SpecialEvent,
+                               Place::Activation, Place::Multiplayer })
+        if (vtable_rva == screens_of(place).car_list) return true;
+    return false;
+}
+
+// Acting on a half-loaded price, win count or list could end the run, so those wait longer.
+ULONGLONG settle_ms(const Screen& screen) {
+    const uintptr_t kind = screen.vtable - s_base;
+    if (kind == offsets::SPEND_POPUP_VTABLE_RVA || kind == offsets::REFILL_POPUP_VTABLE_RVA ||
+        kind == offsets::EVENT_TICKET_POPUP_VTABLE_RVA ||
+        kind == offsets::VAULT_TICKET_POPUP_VTABLE_RVA ||
+        is_event_hub(Place::Activation, screen) || is_event_hub(Place::SpecialEvent, screen))
+        return kCarefulSettleMs;
+    if (is_map(screen) || is_car_list(kind) || kind == offsets::REPLAY_POPUP_VTABLE_RVA)
+        return kListSettleMs;
+    return kSettleMs;
+}
+
+// The screen in front, once it has settled. Null while there is nothing to act on.
+const Screen* settled_front(ULONGLONG now) {
+    forget(nullptr);
+    // A screen under a popup takes no input, so the last one that does is the one in front.
+    const auto front = std::find_if(s_screens.rbegin(), s_screens.rend(), is_clickable);
+    if (front == s_screens.rend()) return nullptr;
+    const ULONGLONG settle = settle_ms(*front);
+    if (now - front->shown_at < settle) return nullptr;
+    if (settle != kSettleMs) s_next_tick = now + kPressGapMs;
+    return &*front;
+}
+
 void enter_multiplayer(ULONGLONG now) {
     begin_multiplayer_run();
-    forget(nullptr);
-    const auto front = std::find_if(s_screens.rbegin(), s_screens.rend(), is_clickable);
-    if (front == s_screens.rend() || now - front->shown_at < kSettleMs) return;
+    const Screen* const front = settled_front(now);
+    if (!front) return;
     const Screen    top  = *front;
     const uintptr_t kind = top.vtable - s_base;
     if (kind == offsets::MULTIPLAYER_HUB_VTABLE_RVA) {
@@ -1127,10 +1161,10 @@ void tick() {
     }
     if (phase == Phase::Racing && s_place == Place::Multiplayer) return;
 
-    forget(nullptr);
-    // A screen under a popup takes no input, so the last one that does is the one in front.
-    const auto front = std::find_if(s_screens.rbegin(), s_screens.rend(), is_clickable);
-    if (front == s_screens.rend() || now - front->shown_at < kSettleMs) return;
+    // Every press enters a phase first, and its screen can stay clickable while it closes.
+    if (GetTickCount64() - s_phase_since < kPressGapMs) return;
+    const Screen* const front = settled_front(now);
+    if (!front) return;
     const Screen top = *front;
     const uintptr_t top_rva = top.vtable - s_base;
     if (s_place == Place::Multiplayer && stops_at_promotion(top)) return;
