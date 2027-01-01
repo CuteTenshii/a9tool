@@ -17,16 +17,22 @@ std::string by_id(int32_t text_id);
 // False when strings of the game cannot be made on this build.
 bool can_make_strings(uintptr_t base);
 
-// A string of the game with this text, released at the end. Game thread only.
+// The same for strings that a function of the game makes.
+bool can_release_strings(uintptr_t base);
+
+// A string of the game, released at the end. Game thread only.
 class String {
 public:
+    // Empty, for a function of the game to fill through out().
+    String() = default;
     explicit String(const std::string& text);
     ~String();
     String(const String&) = delete;
     String& operator=(const String&) = delete;
 
     // 0 when it could not be made.
-    uintptr_t get() const { return m_string; }
+    uintptr_t  get() const { return m_string; }
+    uintptr_t* out() { return &m_string; }
 
 private:
     uintptr_t m_string = 0;

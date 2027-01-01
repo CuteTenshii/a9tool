@@ -82,7 +82,11 @@ std::string game::text::car_name(void* car) {
 
 bool game::text::can_make_strings(uintptr_t base) {
     return mem::is_executable_address(base, base + offsets::CREATE_STRING_RVA) &&
-           mem::is_executable_address(base, base + offsets::RELEASE_STRING_RVA);
+           can_release_strings(base);
+}
+
+bool game::text::can_release_strings(uintptr_t base) {
+    return mem::is_executable_address(base, base + offsets::RELEASE_STRING_RVA);
 }
 
 game::text::String::String(const std::string& text) {

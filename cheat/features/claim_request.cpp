@@ -1,5 +1,6 @@
 #include "claim_request.h"
 #include "notify.h"
+#include "../game/text.h"
 #include "../offsets.h"
 #include "../utils/hookguard.h"
 #include "../utils/log.h"
@@ -17,25 +18,22 @@ using claim_request::Callback;
 
 // Only the game knows how to print the reason inside an error.
 void log_refusal(const uint8_t* result) {
-    using PrintError_t    = void*(*)(const void* error, uintptr_t* out);
-    using ReleaseString_t = void(*)(uintptr_t* string);
+    using PrintError_t = void*(*)(const void* error, uintptr_t* out);
 
     uint8_t         has_error = 0;
     const uintptr_t base      = mem::module_base();
     const uintptr_t print     = base + offsets::PRINT_ERROR_RVA;
-    const uintptr_t release   = base + offsets::RELEASE_STRING_RVA;
     if (!mem::safe_read(reinterpret_cast<uintptr_t>(result) + offsets::CLAIM_RESULT_HAS_ERROR,
                         &has_error, sizeof(has_error)) ||
         has_error != 1 || !mem::is_executable_address(base, print) ||
-        !mem::is_executable_address(base, release))
+        !game::text::can_release_strings(base))
         return;
 
-    uintptr_t text = 0;
-    reinterpret_cast<PrintError_t>(print)(result + offsets::CLAIM_RESULT_ERROR, &text);
-    if (!text) return;
+    game::text::String text;
+    reinterpret_cast<PrintError_t>(print)(result + offsets::CLAIM_RESULT_ERROR, text.out());
+    if (!text.get()) return;
     logger::write("[claims] refused: %s\n",
-                  mem::read_string(text + offsets::STRING_CHARS, kMaxErrorLength).c_str());
-    reinterpret_cast<ReleaseString_t>(release)(&text);
+                  mem::read_string(text.get() + offsets::STRING_CHARS, kMaxErrorLength).c_str());
 }
 
 void callback_invoke(Callback* self, const uint8_t* result) {
