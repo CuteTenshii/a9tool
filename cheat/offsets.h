@@ -828,6 +828,14 @@ namespace offsets {
     constexpr uintptr_t CAR_STAT_VT_STAGE              = 0x78; // uint8_t*(stat, out)
     // {int32_t amount, int32_t currency, bool present}*(stat, out, const uint8_t* current stage)
     constexpr uintptr_t CAR_STAT_VT_PRICE              = 0x98;
+    // Import parts of one rarity: 0 uncommon, 1 rare, 2 epic.
+    constexpr uintptr_t CAR_STAT_VT_FREE_PART_SLOTS    = 0xb0; // int32_t*(stat, out, rarity)
+    constexpr uintptr_t CAR_STAT_VT_PARTS_OWNED        = 0xb8; // the same, without wildcards
+    constexpr uintptr_t CAR_STAT_VT_PARTS_APPLIED      = 0xc0; // the same
+    constexpr uintptr_t CAR_STAT_VT_CAN_APPLY_PART     = 0xc8; // bool(stat, rarity)
+    constexpr uintptr_t CAR_STAT_VT_PART_PRICE         = 0xe8; // like the stage's, (stat, out, rarity)
+    // bool(stat, rarity, uint8_t* tier, int32_t* part id): the first free slot
+    constexpr uintptr_t CAR_STAT_VT_NEXT_PART_SLOT     = 0xf8;
     constexpr uintptr_t CAR_STATS_VT_NO_BLUEPRINTS     = 0xf0; // bool(stats): the game hides the count
     constexpr uintptr_t LISTED_CAR_VT_BRAND     = 0x28;  // int32_t*(car, out)
     // The fuel the car's card shows (sub_1425fea20): a red timer while refilling, else "5/6".
@@ -1071,6 +1079,11 @@ namespace offsets {
     // credits: check the price first.
     constexpr uintptr_t UPGRADE_STAT_RVA            = 0x1f50ae0;
     constexpr uintptr_t CAR_SERVICE_VT_UPGRADE_STAT = 0x28;
+    // int64_t(service, const int32_t* car id, uint8_t stat, const uint8_t* tier, const int32_t*
+    // part id, bool wildcard, callback): "InstallUpgradeItem", sent by the APPLY button through the
+    // garage (sub_141af4160). The next slot sends the same name for another purpose: not understood.
+    constexpr uintptr_t APPLY_PART_RVA              = 0x1ef5ea0;
+    constexpr uintptr_t CAR_SERVICE_VT_APPLY_PART   = 0x38;
     // int64_t(service, const int32_t* car id, callback): "BuyCar", sent by the garage's UNLOCK CAR
     // button (sub_142500120). Only send it for a car with a blueprint price.
     constexpr uintptr_t BUY_CAR_RVA            = 0x1ebefe0;

@@ -295,6 +295,26 @@ static void render_upgrade_filters(bool& changed) {
     ImGui::SetItemTooltip("Also upgrades cars an event lends you. Open the event's car list\n"
                           "or the car's page once after starting the game, so the tool\n"
                           "knows them. You may lose these upgrades when the event ends.");
+
+    ImGui::BeginDisabled(!parts_available());
+    changed |= ImGui::Checkbox("Apply import parts", &apply_parts);
+    ImGui::SetItemTooltip("Applies the import parts you have to your own cars that match the\n"
+                          "filters, once no stage can be bought. The car with the highest rank\n"
+                          "comes first, because cars share uncommon and rare parts. This uses\n"
+                          "up the parts and costs credits. Never uses wildcard parts.");
+    ImGui::BeginDisabled(!apply_parts);
+    static const char* const kRarities[] = { "Uncommon", "Rare", "Epic" };
+    static_assert(IM_ARRAYSIZE(kRarities) == PART_RARITY_COUNT);
+    ImGui::Indent();
+    for (int i = 0; i < PART_RARITY_COUNT; ++i) {
+        if (i) ImGui::SameLine();
+        changed |= ImGui::Checkbox(kRarities[i], &part_rarities[i]);
+    }
+    ImGui::Unindent();
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+    if (available() && !parts_available())
+        ImGui::TextDisabled("Import parts: not available on this game build");
     clamp_filters();
 }
 
@@ -303,11 +323,13 @@ static void render_upgrade_idle(const features::auto_upgrade::Status& now) {
     switch (now.idle) {
         case Idle::None: break;
         case Idle::NoCars: ImGui::TextDisabled("No car matches the filters"); break;
-        case Idle::NoStage:
-            ImGui::TextDisabled("No matching car has a stage to buy");
+        case Idle::NothingToBuy:
+            ImGui::TextDisabled(features::auto_upgrade::apply_parts
+                                    ? "No matching car has a stage to buy or a part to apply"
+                                    : "No matching car has a stage to buy");
             break;
         case Idle::CreditLimit:
-            ImGui::TextDisabled("Waiting: the next stage costs %d, you have %d and keep %d",
+            ImGui::TextDisabled("Waiting: the next upgrade costs %d, you have %d and keep %d",
                                 now.price, now.balance, features::auto_upgrade::keep_credits);
             break;
         case Idle::NoBalance: ImGui::TextDisabled("Your credits could not be read"); break;
@@ -323,16 +345,15 @@ static void render_auto_upgrade(bool& changed) {
     }
     ImGui::SetItemTooltip("Buys upgrade stages for your cars that match the filters below,\n"
                           "cheapest first, when the main menu opens or refreshes. This spends\n"
-                          "credits and cannot be undone. Never spends tokens or uses import\n"
-                          "parts. Turn it off to change the filters.");
+                          "credits and cannot be undone. Never spends tokens. Turn it off to\n"
+                          "change the filters.");
     ImGui::Indent();
     ImGui::BeginDisabled(enabled);
     render_upgrade_filters(changed);
     ImGui::EndDisabled();
     const Status now = status();
-    if (now.bought)
-        ImGui::TextDisabled("Bought %d stage(s) for %lld credits", now.bought,
-                            static_cast<long long>(now.spent));
+    if (now.bought || now.parts)
+        ImGui::TextDisabled("So far: %s", describe(now.bought, now.parts, now.spent).c_str());
     if (enabled && now.stopped)
         ImGui::TextDisabled("Stopped: the game refused an upgrade. Turn it off and on to retry.");
     else if (enabled)

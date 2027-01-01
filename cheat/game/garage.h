@@ -55,6 +55,22 @@ enum class UpgradeState { Unreadable, Unavailable, Ready };
 UpgradeState next_upgrade(void* car, uint8_t stat, Upgrade& out,
                           std::optional<uint8_t> lent_stage_limit = std::nullopt);
 
+constexpr uint8_t PART_RARITY_COUNT = 3;   // uncommon, rare, epic
+
+struct Part {
+    uint8_t rarity;
+    uint8_t tier;      // of the slot it goes into
+    int32_t id;
+    int32_t applied;   // parts of this rarity the stat has already
+    int32_t price;
+    int32_t currency;  // offsets::CURRENCY_*
+};
+
+enum class PartState { Unreadable, NoSlot, NoPart, Ready };
+
+// The import part the APPLY button would use next. Leaves wildcard parts out.
+PartState next_part(void* car, uint8_t stat, uint8_t rarity, Part& out);
+
 // A car an event lends ("FREE TRY") that the game lets you upgrade.
 struct LentCar {
     int32_t id;

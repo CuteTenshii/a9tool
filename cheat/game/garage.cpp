@@ -11,6 +11,12 @@ constexpr ptrdiff_t kMaxCars = 4096;
 
 constexpr uint64_t kStatCount = 4;
 
+struct Price {
+    int32_t amount;
+    int32_t currency;
+    bool    present;
+};
+
 constexpr uintptr_t kCarLists[] = {
     offsets::CAR_LIST_VTABLE_RVA,
     offsets::EVENT_CAR_LIST_VTABLE_RVA,
@@ -55,6 +61,21 @@ bool can_upgrade_any(void* stats) {
     for (uint64_t stat = 0; stat < kStatCount; ++stat)
         if (mem::vcall<bool>(stats, offsets::CAR_STATS_VT_CAN_UPGRADE, stat)) return true;
     return false;
+}
+
+// Null unless the car's stats are laid out as expected.
+void* upgraded_stat(void* stats, uint64_t stat) {
+    const uintptr_t base = mem::module_base();
+    if (!mem::has_vtable(stats, base + offsets::CAR_STATS_VTABLE_RVA)) return nullptr;
+    void* upgraded = nullptr;
+    mem::vcall<void*>(stats, offsets::CAR_STATS_VT_STAT, &upgraded, stat);
+    return mem::has_vtable(upgraded, base + offsets::CAR_STAT_VTABLE_RVA) ? upgraded : nullptr;
+}
+
+int32_t count_parts(void* upgraded, uintptr_t slot, uint64_t rarity) {
+    int32_t count = 0;
+    mem::vcall<void*>(upgraded, slot, &count, rarity);
+    return count;
 }
 
 } // namespace
@@ -138,22 +159,10 @@ int32_t game::garage::rank(void* stats) {
 
 game::garage::UpgradeState game::garage::next_upgrade(void* car, uint8_t stat, Upgrade& out,
                                                  std::optional<uint8_t> lent_stage_limit) {
-    struct Price {
-        int32_t amount;
-        int32_t currency;
-        bool    present;
-    };
-
-    const uintptr_t base  = mem::module_base();
-    void* const     stats = car_stats(car);
-    if (!mem::has_vtable(stats, base + offsets::CAR_STATS_VTABLE_RVA))
-        return UpgradeState::Unreadable;
-
     const uint64_t index    = stat;
-    void*          upgraded = nullptr;
-    mem::vcall<void*>(stats, offsets::CAR_STATS_VT_STAT, &upgraded, index);
-    if (!mem::has_vtable(upgraded, base + offsets::CAR_STAT_VTABLE_RVA))
-        return UpgradeState::Unreadable;
+    void* const    stats    = car_stats(car);
+    void* const    upgraded = upgraded_stat(stats, index);
+    if (!upgraded) return UpgradeState::Unreadable;
 
     out = {};
     mem::vcall<void*>(upgraded, offsets::CAR_STAT_VT_STAGE, &out.stage);
@@ -168,6 +177,30 @@ game::garage::UpgradeState game::garage::next_upgrade(void* car, uint8_t stat, U
     out.price    = price.amount;
     out.currency = price.currency;
     return UpgradeState::Ready;
+}
+
+game::garage::PartState game::garage::next_part(void* car, uint8_t stat, uint8_t rarity, Part& out) {
+    void* const upgraded = upgraded_stat(car_stats(car), stat);
+    if (!upgraded) return PartState::Unreadable;
+
+    const uint64_t kind = rarity;
+    out         = {};
+    out.rarity  = rarity;
+    out.applied = count_parts(upgraded, offsets::CAR_STAT_VT_PARTS_APPLIED, kind);
+    if (count_parts(upgraded, offsets::CAR_STAT_VT_FREE_PART_SLOTS, kind) <= 0)
+        return PartState::NoSlot;
+    if (count_parts(upgraded, offsets::CAR_STAT_VT_PARTS_OWNED, kind) <= 0)
+        return PartState::NoPart;
+
+    Price price{};
+    if (!mem::vcall<bool>(upgraded, offsets::CAR_STAT_VT_CAN_APPLY_PART, kind) ||
+        !mem::vcall<bool>(upgraded, offsets::CAR_STAT_VT_NEXT_PART_SLOT, kind, &out.tier, &out.id))
+        return PartState::NoSlot;
+    mem::vcall<void*>(upgraded, offsets::CAR_STAT_VT_PART_PRICE, &price, kind);
+    if (!price.present) return PartState::Unreadable;
+    out.price    = price.amount;
+    out.currency = price.currency;
+    return PartState::Ready;
 }
 
 std::vector<game::garage::LentCar> game::garage::read_lent_cars(void* screen) {

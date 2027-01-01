@@ -305,7 +305,23 @@ state, so `note_lent_cars` reads the page's car too. Confirmed in game on 2027-0
 built from parts (wrenches instead of stars): 12 stages bought.
 
 Classes are numbered in the order A, B, C, D, S. A car's stars are its upgrade tier, from 1.
-Import parts are other requests (`InstallUpgradeItem`).
+
+### Import parts
+
+Epic parts are not tested in game yet.
+
+The APPLY button sends `InstallUpgradeItem` (`APPLY_PART_RVA`) through the garage's slot `0x228`
+(`sub_141af4160`), which takes the slot's tier and part id from the stat object
+(`CAR_STAT_VT_NEXT_PART_SLOT`). The stat object also knows the parts owned, the free slots at the
+current stage and the price.
+
+Uncommon parts fit every car and rare ones every car of a class, both per stat. Epic parts belong to
+one car. The request's flag uses a wildcard in place of an epic part, so auto-upgrade always sends
+false. `CAR_STAT_VT_CAN_APPLY_PART` counts wildcards as owned parts: check
+`CAR_STAT_VT_PARTS_OWNED` too. It refuses cars you do not own, so lent cars get no parts.
+
+**Never use the car service's slot `0x40` for this.** It sends a request of the same name, and what
+it does differently is not known.
 
 ### "You have enough blueprints" popup
 
