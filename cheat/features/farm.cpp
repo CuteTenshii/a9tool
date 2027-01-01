@@ -1,6 +1,7 @@
 #include "features.h"
 #include "best_time.h"
 #include "notify.h"
+#include "../game/car.h"
 #include "../game/daily_event.h"
 #include "../game/garage.h"
 #include "../game/multiplayer.h"
@@ -13,6 +14,7 @@
 #include "../utils/hookguard.h"
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <iterator>
 #include <optional>
@@ -87,6 +89,7 @@ constexpr ULONGLONG kStepTimeoutMs    = 60000;
 constexpr ULONGLONG kStartWaitMs      = 6000;
 constexpr ULONGLONG kRefillWaitMs     = 10000;
 constexpr int32_t   kMaxHubRetries    = 3;
+constexpr float     kMovingSpeed      = 2.0f;   // m/s: skips the countdown
 
 ScreenOpened_t  o_screen_opened  = nullptr;
 ScreenClosing_t o_screen_closing = nullptr;
@@ -149,6 +152,7 @@ std::atomic<DWORD>     s_game_thread{0};
 std::atomic<int32_t>   s_start_minute{0};   // of the local day
 std::atomic<ULONGLONG> s_started_at{0};
 std::atomic<ULONGLONG> s_last_finish_at{0};
+std::atomic<int64_t>   s_race_time_us{0};
 
 // The game thread ends runs while the overlay reads how they ended.
 SRWLOCK   s_end_lock = SRWLOCK_INIT;
@@ -1450,6 +1454,7 @@ features::farm::Status features::farm::status() {
     now.running        = s_enabled;
     now.started_at     = s_started_at;
     now.last_finish_at = s_last_finish_at;
+    now.race_time_us   = s_race_time_us;
     AcquireSRWLockShared(&s_end_lock);
     now.ended_at = s_ended_at;
     snprintf(now.end_reason, sizeof(now.end_reason), "%s", s_end_reason);
@@ -1465,10 +1470,23 @@ void features::farm::dismiss_summary() {
 
 bool features::farm::driving() { return s_enabled && s_phase == Phase::Racing; }
 
+void features::farm::race_tick(uintptr_t car, int64_t delta_us) {
+    if (!s_current_race || delta_us <= 0) return;
+    if (s_race_time_us == 0) {
+        const Vec3 v = game::car::velocity(car);
+        if (std::hypot(v.x, v.y, v.z) < kMovingSpeed) return;
+    }
+    // A multiplayer race can go on after the player's finish, with the car's position at zero.
+    const Vec3 position = game::car::position(car);
+    if (position.x == 0.0f && position.y == 0.0f && position.z == 0.0f) return;
+    s_race_time_us += delta_us;
+}
+
 void features::farm::race_started(Mode mode, int32_t event_id, int32_t car_id) {
     const Place place = place_of_race(mode);
     if (place == Place::Activation) mode = Mode::SpecialEvent;
     s_current_race = CurrentRace{ mode, place, event_id, car_id };
+    s_race_time_us = 0;
     if (s_enabled) join_race(*s_current_race);
 }
 

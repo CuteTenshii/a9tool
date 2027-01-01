@@ -217,6 +217,7 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
             controller    = mem::read<uintptr_t>(racer_addr + offsets::RACER_DRIVE_CONTROLLER);
             features::drive_log::tick(controller, car, delta_us, new_race);
             features::best_time::tick(car, delta_us);
+            features::farm::race_tick(car, delta_us);
         }
     }
     game::g_racer_count = idx;

@@ -73,6 +73,9 @@ void duration_row(const char* label, uint64_t ms) {
 void render_numbers(const Status& status) {
     using namespace features::farm;
     count_row("Races", status.races, race_limit);
+    // Before the farm's first race the clock can still hold one that was driven by hand.
+    if (status.running && (status.phase == Phase::Racing || status.races > 0))
+        duration_row("Race time", static_cast<uint64_t>(status.race_time_us / 1000));
     if (status.started_at) {
         const uint64_t end = status.running ? GetTickCount64() : status.ended_at;
         if (end >= status.started_at) duration_row("Run time", end - status.started_at);

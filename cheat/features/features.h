@@ -721,6 +721,8 @@ namespace farm {
         uint64_t started_at;
         uint64_t last_finish_at;
         uint64_t ended_at;
+        // On the race's own clock, kept after the finish until the next race starts.
+        int64_t  race_time_us;
         char     end_reason[192];   // empty while there is no ended run to show
     };
 
@@ -767,6 +769,9 @@ namespace farm {
 
     // The current race belongs to the farm, so the auto-pilot should drive it.
     bool driving();
+
+    // Call once per race step with the player's car. Game thread only.
+    void race_tick(uintptr_t car, int64_t delta_us);
 
     // Reported by the race requests. Daily events have no number and pass 0,
     // special events pass the stage. Game thread only.
