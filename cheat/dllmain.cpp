@@ -1,6 +1,7 @@
 #include <windows.h>
 #include "hooks/d3d12_hook.h"
 #include "features/best_time.h"
+#include "features/encounters.h"
 #include "features/scanner.h"
 #include "features/config.h"
 #include "features/features.h"
@@ -39,6 +40,7 @@ static DWORD WINAPI main_thread(LPVOID param) {
     // loading after init leaves a window where it reads half-written ones.
     features::config::load();
     features::best_time::load();
+    features::encounters::load();
     logger::write("[thread] config loaded\n");
 
     logger::write("[thread] calling hook::d3d12::init\n");

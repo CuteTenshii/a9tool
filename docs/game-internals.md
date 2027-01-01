@@ -540,20 +540,23 @@ Requests to the server are numbered, and the one after a gap leaves the game stu
 synchronized with the server". Never drop one. `features/analytics.cpp` therefore sends the
 activity reports without their events.
 
-### Reconnect
+### Players in a race
 
-`features/reconnect.cpp` ends the session with `END_SESSION_RVA` and reason 2, the call every
-online error's popup ends in. The startup function then loops: it frees the online objects, makes
-new ones and asks for the server again. Only call it in phase `MENUS_PHASE_MENU`: the phase is 2
-until the first session starts, and 3 in a race.
+Every racer of a multiplayer race comes in its own message (`READ_RACER_RVA`), just after
+`MultiplayerSeriesStartRace` is sent. It has the car, what looks like its rank, the name and 16
+bytes that identify the account: the player's own stayed the same after a restart and with
+another car. They are a hash of an account name (`HASH_RACER_ACCOUNT_RVA`), so they cannot be
+turned back into it. `features/encounters.cpp` counts
+races by them.
 
-### Device ID
+The player objects of the UI only give the name, so the notes next to names are found by name
+among the racers of that race, and left out when two share it.
 
-The device ID ("HDIDFV") is a random UUID in the game's encrypted store. The store is one entry
-in Windows' Credential Manager (`Gameloft_LSS_<exe name>`) and also holds other keys, so
-`features/device_id.cpp` removes only that key. `HDIDFV.bin` is a fallback the game reads when
-the key is missing. The `deviceId` in `Documents/Gameloft/.../device_launch_info` is a different
-number.
+`FILL_OPPONENT_RVA` writes the names on the loading screen. The notes there work in game, and the
+`[encounters] loading screen` log lines show how many racers were known at that point.
+
+Private lobbies and tournaments also send a list of users with a `federationId` and an
+`anubisCredential` (read at `0x3f18270`). The Multiplayer Series does not use it.
 
 ## Wallet
 

@@ -11,6 +11,7 @@
 #include "../utils/log.h"
 #include "../utils/hookguard.h"
 #include "../features/best_time.h"
+#include "../features/encounters.h"
 #include "../features/features.h"
 #include <MinHook.h>
 #include <windows.h>
@@ -228,6 +229,7 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
     features::route::tick(local_car, new_race);
     features::rivals::tick(local_car, delta_us);
     features::pickups::tick(local_car, new_race);
+    features::encounters::race_tick();
 
     return result;
 }
@@ -273,6 +275,7 @@ void game::install_hooks() {
     features::wallet::install(s_base);
     features::car_spoof::install(s_base);
     features::rank_spoof::install(s_base);
+    features::encounters::install_hook(s_base);
     game::car::init(s_base);
     features::autopilot::init(s_base);
     features::respawn::init(s_base);

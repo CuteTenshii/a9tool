@@ -478,6 +478,10 @@ namespace offsets {
     constexpr uintptr_t RESULT_ROW_PLAYER    = 0x18;
     constexpr uintptr_t RESULT_ROW_USER_INFO = 0xa8;
     constexpr uintptr_t USER_INFO_NAME_LABEL = 0x08;
+    // void(widget, opponent): fills one opponent of the multiplayer loading screen. The opponent
+    // starts with the name, a string*.
+    constexpr uintptr_t FILL_OPPONENT_RVA    = 0x2b5c410;
+    constexpr uintptr_t OPPONENT_USER_INFO   = 0x1d0; // see USER_INFO_NAME_LABEL
     constexpr uintptr_t LABEL_VT_SET_TEXT    = 0x10; // void(label, string*): shown as it is
     // Entries of the player's virtual base table, relative to the player.
     constexpr uintptr_t PLAYER_INFO_ENTRY    = 0x0c;
@@ -1109,6 +1113,23 @@ namespace offsets {
     constexpr int32_t   CURRENCY_CREDITS       = 0;
     constexpr int32_t   CURRENCY_TOKENS        = 1;
     constexpr int32_t   CURRENCY_STYLE_TOKENS  = 14;
+
+    // ---- Multiplayer race messages ----
+    constexpr uintptr_t READ_RACER_RVA            = 0x44b5cb0; // bool(stream, racer)
+    constexpr uintptr_t RACER_MESSAGE_CAR         = 0x00;      // uint32_t, car id
+    constexpr uintptr_t RACER_MESSAGE_RANK        = 0x04;      // uint16_t, looks like the car rank
+    // The same for a player in every session, whatever the car.
+    constexpr uintptr_t RACER_MESSAGE_ACCOUNT      = 0x06;
+    constexpr size_t    RACER_MESSAGE_ACCOUNT_SIZE = 16;
+    constexpr uintptr_t RACER_MESSAGE_NAME        = 0x18;      // string*, at most 64 characters
+    // id*(id* out, string* name): makes the 16 bytes above, a hash. When a race starts, the game
+    // calls it for each player the server announced, to find which racer is which.
+    constexpr uintptr_t HASH_RACER_ACCOUNT_RVA    = 0x44a99d0;
+    constexpr uintptr_t MATCH_RACER_RETURN_RVA    = 0x16aa770;
+    // The hashed name sits in the announced player, which starts with the federation ID.
+    constexpr uintptr_t ANNOUNCED_PLAYER_NAME     = 0x10;
+    constexpr uintptr_t ANNOUNCED_PLAYER_USER     = 0x00;      // string*
+    constexpr uintptr_t ANNOUNCED_PLAYER_HAS_USER = 0x08;      // bool
 
     // ---- Multiplayer rank ----
     // The series event's interface, set by its constructor (sub_141bedd20). It keeps the current

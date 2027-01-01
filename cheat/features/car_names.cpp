@@ -1,3 +1,4 @@
+#include "encounters.h"
 #include "features.h"
 #include "../game/hud.h"
 #include "../game/text.h"
@@ -25,13 +26,14 @@ constexpr size_t kMaxTags = 32;
 // Longer than any player name; stops a read of something that is not a text.
 constexpr size_t kMaxNameLength = 127;
 // Every new text is laid out again, and a number that changes every frame is hard to read.
-constexpr ULONGLONG kDistanceIntervalMs = 100;
-constexpr int       kNoDistance         = -1;
+constexpr ULONGLONG kDetailsIntervalMs = 100;
+constexpr int       kNoDistance        = -1;
 
-struct ShownDistance {
-    void*     label  = nullptr;
-    int       metres = kNoDistance;
-    ULONGLONG time   = 0;
+struct ShownDetails {
+    void*       label  = nullptr;
+    int         metres = kNoDistance;
+    std::string note;
+    ULONGLONG   time   = 0;
 };
 
 SetVisible_t o_set_visible = nullptr;
@@ -44,7 +46,7 @@ bool         s_can_write   = false;
 void*  s_forced[kMaxTags] = {};
 size_t s_forced_count     = 0;
 
-ShownDistance s_distances[kMaxTags];
+ShownDetails s_details[kMaxTags];
 
 void* own_car(uintptr_t hud) {
     void* const holder = mem::read<void*>(hud + offsets::HUD_LOCAL_PLAYER);
@@ -126,16 +128,19 @@ uintptr_t name_widget(uintptr_t tag) {
     return 0;
 }
 
-std::string player_name(uintptr_t widget) {
-    const uintptr_t player = mem::read<uintptr_t>(widget + offsets::NAME_TAG_PLAYER);
-    if (!player) return {};
-    const auto* string = mem::vcall<const uintptr_t*>(
-        interface_of(player, offsets::PLAYER_INFO_ENTRY), offsets::PLAYER_INFO_VT_NAME);
+std::string name_of(void* player_info) {
+    const auto* string = mem::vcall<const uintptr_t*>(player_info, offsets::PLAYER_INFO_VT_NAME);
     return string && *string ? mem::read_string(*string + offsets::STRING_CHARS, kMaxNameLength)
                              : std::string();
 }
 
-void show_distance(uintptr_t tag, ShownDistance& shown, int metres) {
+std::string player_name(uintptr_t widget) {
+    const uintptr_t player = mem::read<uintptr_t>(widget + offsets::NAME_TAG_PLAYER);
+    return player ? name_of(interface_of(player, offsets::PLAYER_INFO_ENTRY)) : std::string();
+}
+
+// `restore` puts the game's own text back at once.
+void show_details(uintptr_t tag, ShownDetails& shown, int metres, bool restore) {
     const uintptr_t widget = name_widget(tag);
     const uintptr_t user_info =
         widget ? mem::read<uintptr_t>(widget + offsets::NAME_TAG_USER_INFO) : 0;
@@ -143,23 +148,28 @@ void show_distance(uintptr_t tag, ShownDistance& shown, int metres) {
         user_info ? mem::read<void*>(user_info + offsets::USER_INFO_NAME_LABEL) : nullptr;
     if (!label) return;
 
-    const ULONGLONG now      = GetTickCount64();
-    const bool      too_soon = metres != kNoDistance && now - shown.time < kDistanceIntervalMs;
-    if (shown.label == label && (shown.metres == metres || too_soon)) return;
-    // A label that never got a distance still has the game's own text.
-    if (shown.label != label && metres == kNoDistance) return;
+    const ULONGLONG now       = GetTickCount64();
+    const bool      new_label = shown.label != label;
+    if (!restore && !new_label && now - shown.time < kDetailsIntervalMs) return;
 
     const std::string name = player_name(widget);
     if (name.empty()) return;
-    if (!shown.label) logger::write("[car names] first distance: %d m\n", metres);
-    game::ui::set_text(
-        label, metres == kNoDistance ? name : name + "\n" + std::to_string(metres) + " m");
-    shown = {label, metres, now};
+    const std::string note = restore ? std::string() : features::encounters::note(name);
+    const bool unchanged   = new_label ? metres == kNoDistance && note.empty()
+                                       : metres == shown.metres && note == shown.note;
+    shown = {label, metres, note, now};
+    if (unchanged) return;
+
+    std::string text = name;
+    if (metres != kNoDistance) text += "\n" + std::to_string(metres) + " m";
+    if (!note.empty()) text += "\n" + note;
+    game::ui::set_text(label, text);
 }
 
-void update_distances(uintptr_t hud) {
-    static bool s_written = false;
-    const bool  enabled   = features::car_names::distance_enabled;
+void update_details(uintptr_t hud) {
+    static bool s_written     = false;
+    const bool  with_distance = features::car_names::distance_enabled;
+    const bool  enabled       = with_distance || features::encounters::enabled;
     if (!s_can_write || (!enabled && !s_written)) return;
 
     void* const  cars = mem::vcall<void*>(race_of(hud), offsets::RACE_VIEW_VT_CARS);
@@ -170,12 +180,20 @@ void update_distances(uintptr_t hud) {
         const uintptr_t tag = tag_at(hud, i);
         if (!car || car == own) continue;
         if (!enabled)
-            show_distance(tag, s_distances[i], kNoDistance);
+            show_details(tag, s_details[i], kNoDistance, true);
         else if (mem::vcall<bool>(interface_of(tag, offsets::TAG_VIEW_ENTRY),
                                   offsets::TAG_VIEW_VT_VISIBLE))
-            show_distance(tag, s_distances[i], metres_between(car, own));
+            show_details(tag, s_details[i], with_distance ? metres_between(car, own) : kNoDistance,
+                         false);
     }
     s_written = enabled;
+}
+
+void report_own_name(uintptr_t hud) {
+    void* const car = own_car(hud);
+    if (!car) return;
+    const std::string name = name_of(car);
+    if (!name.empty()) features::encounters::set_own_name(name);
 }
 
 void hk_set_visible(void* tag_view, bool visible) {
@@ -211,7 +229,8 @@ void features::car_names::before_hud_update(uintptr_t hud) {
 
 void features::car_names::after_hud_update(uintptr_t hud) {
     s_forced_count = 0;
-    update_distances(hud);
+    update_details(hud);
+    if (features::encounters::needs_own_name()) report_own_name(hud);
 }
 
 bool features::car_names::available() { return s_hooked && game::hud::available(); }

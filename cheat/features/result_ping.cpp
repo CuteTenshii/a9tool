@@ -1,3 +1,4 @@
+#include "encounters.h"
 #include "features.h"
 #include "../game/text.h"
 #include "../game/ui.h"
@@ -42,22 +43,29 @@ std::string player_name(uintptr_t row) {
                              : std::string();
 }
 
-void show_name(uintptr_t row, const std::string& text) {
+void* name_label(uintptr_t row) {
     const uintptr_t user_info = mem::read<uintptr_t>(row + offsets::RESULT_ROW_USER_INFO);
-    if (user_info)
-        game::ui::set_text(mem::read<void*>(user_info + offsets::USER_INFO_NAME_LABEL), text);
+    return user_info ? mem::read<void*>(user_info + offsets::USER_INFO_NAME_LABEL) : nullptr;
 }
 
 void hk_fill_row(uintptr_t row) {
     hookguard::Scope guard;
     o_fill_row(row);
-    if (!features::result_ping::enabled) return;
+    const bool with_ping = features::result_ping::enabled;
+    if (!with_ping && !features::encounters::enabled) return;
 
-    const int64_t     ping = ping_ms(row);
     const std::string name = player_name(row);
-    logger::write("[result ping] %lld ms, name %s\n", static_cast<long long>(ping),
-                  name.empty() ? "missing" : "found");
-    if (ping >= 0 && !name.empty()) show_name(row, name + "  " + std::to_string(ping) + " ms");
+    const int64_t     ping = with_ping ? ping_ms(row) : -1;
+    if (with_ping)
+        logger::write("[result ping] %lld ms, name %s\n", static_cast<long long>(ping),
+                      name.empty() ? "missing" : "found");
+    if (name.empty()) return;
+
+    std::string details;
+    if (ping >= 0) details += "  " + std::to_string(ping) + " ms";
+    const std::string note = features::encounters::note(name);
+    if (!note.empty()) details += "  (" + note + ")";
+    if (!details.empty()) game::ui::set_text(name_label(row), name + details);
 }
 
 } // namespace
