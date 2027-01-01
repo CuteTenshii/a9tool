@@ -83,6 +83,7 @@ const Entry kEntries[] = {
     { "auto_upgrade_max_rank", Kind::Int, &features::auto_upgrade::max_rank },
     { "auto_upgrade_max_stage", Kind::Int, &features::auto_upgrade::max_stage },
     { "auto_upgrade_keep_credits", Kind::Int, &features::auto_upgrade::keep_credits },
+    { "auto_upgrade_include_lent", Kind::Bool, &features::auto_upgrade::include_lent },
     { "skip_triumph_enabled", Kind::Bool,  &features::triumph::skip_enabled  },
     { "multiplier_enabled",   Kind::Bool,  &features::multiplier::enabled    },
     { "ignore_ads_block",     Kind::Bool,  &features::ads_block::ignore_enabled },

@@ -240,6 +240,9 @@ void hk_screen_state(void* screen, int32_t state) {
     remember(screen, "changed", state);
     o_screen_state(screen, state);
     if (state == offsets::SCREEN_STATE_SHOWN) features::claims::screen_shown(screen);
+    // Lists can still be filling when shown, so they are read again on the way out.
+    if (state == offsets::SCREEN_STATE_SHOWN || state == offsets::SCREEN_STATE_LEAVING)
+        features::auto_upgrade::note_lent_cars(screen);
 }
 
 void hk_screen_closing(void* screen) {

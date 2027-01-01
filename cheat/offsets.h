@@ -805,11 +805,16 @@ namespace offsets {
     constexpr uintptr_t LISTED_CAR_VT_UNLOCK_BLUEPRINTS = 0xf0; // void(car, optional<int>* out)
     constexpr uintptr_t LISTED_CAR_VT_FREE_TRY  = 0x90;  // bool(car): lent by the event
     constexpr uintptr_t LISTED_CAR_VT_STATS     = 0xb0;  // void**(car, out)
+    // Event car lists wrap each car in this class, which alone knows whether it is lent.
+    constexpr uintptr_t EVENT_CAR_VTABLE_RVA       = 0x63cf2e0;
+    constexpr uintptr_t EVENT_CAR_STATS_VTABLE_RVA = 0x63fa908; // same slots as the car's stats
     constexpr uintptr_t CAR_STATS_VT_RANK       = 0xa8;  // uint16_t*(stats, out)
     constexpr uintptr_t CAR_STATS_VT_BLUEPRINTS        = 0x18; // int32_t*(stats, out): owned
     constexpr uintptr_t CAR_STATS_VT_BLUEPRINTS_NEEDED = 0x28; // void(stats, optional<int>* out)
     constexpr uintptr_t CAR_STATS_VT_STAR_UP_TIER      = 0x50; // void(stats, uint8_t* out): stars
     constexpr uintptr_t CAR_STATS_VTABLE_RVA           = 0x642ca70;
+    // uint8_t*(stats, out): the stage the stars allow. A car you do not own always has 0.
+    constexpr uintptr_t CAR_STATS_VT_STAGE_LIMIT       = 0x70;
     constexpr uintptr_t CAR_STATS_VT_CAN_UPGRADE       = 0x80; // bool(stats, stat): stars allow it
     constexpr uintptr_t CAR_STATS_VT_STAT              = 0x100; // void**(stats, out, stat)
     // One upgradable stat: 0 top speed, 1 acceleration, 2 handling, 3 nitro.

@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 // The cars of the player's garage. Game thread only.
@@ -39,6 +40,18 @@ struct Upgrade {
 enum class UpgradeState { Unreadable, Unavailable, Ready };
 
 // Unavailable when the stat is maxed, needs more stars or has no price; only the stage is set then.
-UpgradeState next_upgrade(void* car, uint8_t stat, Upgrade& out);
+// The game refuses every car you do not own, so a lent one needs its stage limit.
+UpgradeState next_upgrade(void* car, uint8_t stat, Upgrade& out,
+                          std::optional<uint8_t> lent_stage_limit = std::nullopt);
+
+// A car an event lends ("FREE TRY") that the game lets you upgrade.
+struct LentCar {
+    int32_t id;
+    uint8_t stage_limit;
+};
+
+// Takes any screen; empty unless it is a car list or a car's page. A list fills up after it is
+// first shown.
+std::vector<LentCar> read_lent_cars(void* screen);
 
 } // namespace game::garage

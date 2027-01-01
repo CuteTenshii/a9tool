@@ -569,6 +569,7 @@ namespace auto_upgrade {
     extern int32_t max_rank;       // 0: no limit. Checked before each stage, which can pass it
     extern int32_t max_stage;      // 0: as far as the stars allow
     extern int32_t keep_credits;
+    extern bool    include_lent;   // cars an event lends ("FREE TRY"), once seen on a screen
 
     void clamp_filters();
     void init(uintptr_t base);
@@ -576,13 +577,22 @@ namespace auto_upgrade {
     // Takes the main menu's data provider. Game thread only.
     void claim_ready(void* provider);
 
+    // Remembers the lent cars of a car list or a car's page. Takes any screen. Game thread only.
+    void note_lent_cars(void* screen);
+
     // Goes on after a refused upgrade.
     void resume();
+
+    // Why the last check bought nothing.
+    enum class Idle { None, NoCars, NoStage, CreditLimit, NoBalance };
 
     struct Status {
         int32_t bought;    // since the tool was loaded
         int64_t spent;
         bool    stopped;   // by a refused upgrade
+        Idle    idle;
+        int32_t price;     // of the stage the credit limit holds back
+        int32_t balance;   // the real one
     };
     Status status();
 

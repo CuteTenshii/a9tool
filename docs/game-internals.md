@@ -278,6 +278,18 @@ stat (`CAR_STATS_VT_STAT`), which knows its stage and the price of the next one.
 **The button reads the price's currency, so never assume credits.** A stage without a price is
 skipped: the button sends the request for it without asking.
 
+**A car an event lends ("FREE TRY") can be upgraded too**, seen in game on 2027-01-01 with the
+UPGRADE button. Whether the upgrades stay after the event is not known. The garage's own car
+refuses it: its stage limit (`CAR_STATS_VT_STAGE_LIMIT`) is 0 for every car you do not own. Event
+car lists wrap each car in another class (`EVENT_CAR_VTABLE_RVA`), whose stats have the real limit
+and whose check ignores ownership. Only that class answers `LISTED_CAR_VT_FREE_TRY`; a garage car
+always says no. The wrappers do not outlive the screen, so `note_lent_cars` keeps ids and limits.
+Confirmed in game on 2027-01-01: 27 stages bought for two lent cars.
+
+An event with only one car jumps straight to that car's page. Its list then never reaches the shown
+state, so `note_lent_cars` reads the page's car too. Confirmed in game on 2027-01-01 with a lent car
+built from parts (wrenches instead of stars): 12 stages bought.
+
 Classes are numbered in the order A, B, C, D, S. A car's stars are its upgrade tier, from 1.
 Import parts are other requests (`InstallUpgradeItem`).
 

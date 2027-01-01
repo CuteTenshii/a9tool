@@ -1,12 +1,61 @@
 #include "garage.h"
 #include "../offsets.h"
 #include "../utils/memory.h"
+#include <algorithm>
 #include <cstddef>
 
 namespace {
 
 // Far above any real count; stops a walk over a vector that is not one.
 constexpr ptrdiff_t kMaxCars = 4096;
+
+constexpr uint64_t kStatCount = 4;
+
+constexpr uintptr_t kCarLists[] = {
+    offsets::CAR_LIST_VTABLE_RVA,
+    offsets::EVENT_CAR_LIST_VTABLE_RVA,
+    offsets::ACTIVATION_CAR_LIST_VTABLE_RVA,
+    offsets::VAULT_CAR_LIST_VTABLE_RVA,
+    offsets::MULTIPLAYER_CAR_LIST_VTABLE_RVA,
+};
+constexpr uintptr_t kCarPages[] = {
+    offsets::CAR_SELECTION_VTABLE_RVA,
+    offsets::EVENT_CAR_SELECTION_VTABLE_RVA,
+    offsets::VAULT_CAR_SELECTION_VTABLE_RVA,
+    offsets::MULTIPLAYER_CAR_SELECTION_VTABLE_RVA,
+};
+
+template<size_t N>
+bool is_any_of(void* screen, const uintptr_t (&vtables)[N]) {
+    return std::any_of(std::begin(vtables), std::end(vtables), [&](uintptr_t rva) {
+        return mem::has_vtable(screen, mem::module_base() + rva);
+    });
+}
+
+// The cars of a car list, or the one a car's page is about.
+std::vector<void*> cars_on(void* screen) {
+    const auto address = reinterpret_cast<uintptr_t>(screen);
+    if (is_any_of(screen, kCarPages)) {
+        void* car = nullptr;
+        if (!mem::safe_read(address + offsets::CAR_SELECTION_CAR, &car, sizeof(car)) || !car)
+            return {};
+        return { car };
+    }
+    if (!is_any_of(screen, kCarLists)) return {};
+
+    static_assert(offsets::CAR_LIST_CARS_END == offsets::CAR_LIST_CARS_BEGIN + sizeof(void*));
+    void** range[2] = {};
+    if (!mem::safe_read(address + offsets::CAR_LIST_CARS_BEGIN, range, sizeof(range)) ||
+        range[1] < range[0] || range[1] - range[0] > kMaxCars)
+        return {};
+    return { range[0], range[1] };
+}
+
+bool can_upgrade_any(void* stats) {
+    for (uint64_t stat = 0; stat < kStatCount; ++stat)
+        if (mem::vcall<bool>(stats, offsets::CAR_STATS_VT_CAN_UPGRADE, stat)) return true;
+    return false;
+}
 
 } // namespace
 
@@ -62,7 +111,8 @@ int32_t game::garage::rank(void* stats) {
     return *mem::vcall<uint16_t*>(stats, offsets::CAR_STATS_VT_RANK, &rank);
 }
 
-game::garage::UpgradeState game::garage::next_upgrade(void* car, uint8_t stat, Upgrade& out) {
+game::garage::UpgradeState game::garage::next_upgrade(void* car, uint8_t stat, Upgrade& out,
+                                                 std::optional<uint8_t> lent_stage_limit) {
     struct Price {
         int32_t amount;
         int32_t currency;
@@ -82,8 +132,10 @@ game::garage::UpgradeState game::garage::next_upgrade(void* car, uint8_t stat, U
 
     out = {};
     mem::vcall<void*>(upgraded, offsets::CAR_STAT_VT_STAGE, &out.stage);
-    if (!mem::vcall<bool>(stats, offsets::CAR_STATS_VT_CAN_UPGRADE, index))
-        return UpgradeState::Unavailable;
+    const bool allowed = lent_stage_limit
+                             ? out.stage < *lent_stage_limit
+                             : mem::vcall<bool>(stats, offsets::CAR_STATS_VT_CAN_UPGRADE, index);
+    if (!allowed) return UpgradeState::Unavailable;
 
     Price price{};
     mem::vcall<void*>(upgraded, offsets::CAR_STAT_VT_PRICE, &price, &out.stage);
@@ -91,4 +143,22 @@ game::garage::UpgradeState game::garage::next_upgrade(void* car, uint8_t stat, U
     out.price    = price.amount;
     out.currency = price.currency;
     return UpgradeState::Ready;
+}
+
+std::vector<game::garage::LentCar> game::garage::read_lent_cars(void* screen) {
+    std::vector<LentCar> lent;
+    const uintptr_t      base = mem::module_base();
+    for (void* const car : cars_on(screen)) {
+        if (!mem::has_vtable(car, base + offsets::EVENT_CAR_VTABLE_RVA) ||
+            !mem::vcall<bool>(car, offsets::LISTED_CAR_VT_FREE_TRY))
+            continue;
+        void* const stats = car_stats(car);
+        if (!mem::has_vtable(stats, base + offsets::EVENT_CAR_STATS_VTABLE_RVA) ||
+            !can_upgrade_any(stats))
+            continue;
+        uint8_t limit = 0;
+        mem::vcall<void*>(stats, offsets::CAR_STATS_VT_STAGE_LIMIT, &limit);
+        lent.push_back({ car_id(car), limit });
+    }
+    return lent;
 }

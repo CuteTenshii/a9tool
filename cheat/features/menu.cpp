@@ -291,7 +291,27 @@ static void render_upgrade_filters(bool& changed) {
     if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
     ImGui::SetItemTooltip("Stops before your real balance would drop below this.");
     ImGui::PopItemWidth();
+    changed |= ImGui::Checkbox("Include FREE TRY cars", &include_lent);
+    ImGui::SetItemTooltip("Also upgrades cars an event lends you. Open the event's car list\n"
+                          "or the car's page once after starting the game, so the tool\n"
+                          "knows them. You may lose these upgrades when the event ends.");
     clamp_filters();
+}
+
+static void render_upgrade_idle(const features::auto_upgrade::Status& now) {
+    using features::auto_upgrade::Idle;
+    switch (now.idle) {
+        case Idle::None: break;
+        case Idle::NoCars: ImGui::TextDisabled("No car matches the filters"); break;
+        case Idle::NoStage:
+            ImGui::TextDisabled("No matching car has a stage to buy");
+            break;
+        case Idle::CreditLimit:
+            ImGui::TextDisabled("Waiting: the next stage costs %d, you have %d and keep %d",
+                                now.price, now.balance, features::auto_upgrade::keep_credits);
+            break;
+        case Idle::NoBalance: ImGui::TextDisabled("Your credits could not be read"); break;
+    }
 }
 
 static void render_auto_upgrade(bool& changed) {
@@ -315,6 +335,8 @@ static void render_auto_upgrade(bool& changed) {
                             static_cast<long long>(now.spent));
     if (enabled && now.stopped)
         ImGui::TextDisabled("Stopped: the game refused an upgrade. Turn it off and on to retry.");
+    else if (enabled)
+        render_upgrade_idle(now);
     ImGui::Unindent();
     ImGui::EndDisabled();
     if (!available()) ImGui::TextDisabled("Auto-upgrade: not available on this game build");
