@@ -705,6 +705,33 @@ namespace offsets {
     // optional<int>*(season, out): the event a special pass belongs to, empty for the
     // Legend Season. The flag is at +4.
     constexpr uintptr_t SEASON_VT_EVENT          = 0x20;
+    constexpr uintptr_t SEASON_TIERS             = 0x288; // vector of tier pointers
+    constexpr uintptr_t TIER_VTABLE_RVA          = 0x642bbd0;
+    constexpr uintptr_t TIER_TRACKS[]            = { 0x48, 0x50 }; // free, paid
+    constexpr uintptr_t TRACK_VTABLE_RVA         = 0x642ef08;
+    constexpr uintptr_t TRACK_REWARDS            = 0x38;  // pointer to a vector of rewards
+    // uint8_t. SEASON_VT_CLAIMABLE looks for these two values on both tracks.
+    constexpr uintptr_t TRACK_STATE              = 0x40;
+    constexpr uint8_t   TRACK_CLAIMABLE          = 1;
+    constexpr uint8_t   TRACK_CLAIMABLE_OTHER    = 2;
+    // A tier's reward. sub_14147bba0 picks its picture by the type, and the functions next to
+    // it pick the name. Types 10 to 12 are bonuses of the pass itself.
+    constexpr uintptr_t TIER_REWARD_STRIDE       = 0x1e0;
+    constexpr uintptr_t TIER_REWARD_ID           = 0x00;  // int32_t: the car, currency or pack
+    constexpr uintptr_t TIER_REWARD_TYPE         = 0x1d0; // uint8_t
+    constexpr uintptr_t TIER_REWARD_AMOUNT       = 0x1d8; // int32_t
+    constexpr uint8_t   TIER_REWARD_BLUEPRINTS       = 0;
+    constexpr uint8_t   TIER_REWARD_CAR_KEY          = 1;
+    constexpr uint8_t   TIER_REWARD_CURRENCY         = 2;
+    constexpr uint8_t   TIER_REWARD_DECAL            = 3;
+    constexpr uint8_t   TIER_REWARD_EMOJI            = 4;
+    constexpr uint8_t   TIER_REWARD_IMPORT_PARTS     = 5;
+    constexpr uint8_t   TIER_REWARD_WILDCARDS        = 7;
+    constexpr uint8_t   TIER_REWARD_OVERCLOCK_CHIPS  = 8;
+    constexpr uint8_t   TIER_REWARD_CARD_PACK        = 9;
+    constexpr uint8_t   TIER_REWARD_EPIC_WILDCARD    = 14;
+    constexpr uint8_t   TIER_REWARD_VIP_POINTS       = 15;
+    constexpr uint8_t   TIER_REWARD_ULTIMATE_STAR_UP = 17;
 
     // ---- Career ----
     // The round nodes between events. The game calls them satellites, and each belongs to

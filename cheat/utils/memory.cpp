@@ -116,6 +116,12 @@ bool mem::has_methods(const void* object, uintptr_t base, std::initializer_list<
     return true;
 }
 
+bool mem::read_range(uintptr_t vector, uintptr_t stride, uintptr_t max_count, Range& range) {
+    return safe_read(vector, &range, sizeof(range)) && range.end >= range.begin &&
+           (range.end - range.begin) % stride == 0 &&
+           (range.end - range.begin) / stride <= max_count;
+}
+
 std::string mem::read_string(uintptr_t addr, size_t max_length) {
     std::string text;
     char        c = 0;

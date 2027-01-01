@@ -210,6 +210,13 @@ that buys tiers, one slot earlier.**
 Event passes are the same class, told apart by `SEASON_VT_EVENT`. The season system keeps them
 all in `SEASONS_LIST`.
 
+The server's answer to a claim does not say what was won, so `features/season_rewards.cpp` reads
+the tiers that are ready just before the request goes out. Each tier in `SEASON_TIERS` has a free
+and a paid track with a state and a list of rewards. The reward types have their own numbers
+(`TIER_REWARD_*`). Types 6, 13, 16 and 18 are not identified and count as "more", like the pass
+bonuses 10 to 12; the `[season] reward` log lines have their raw values. That the first field of a
+card pack is its id is an assumption. **The list is not tested in game yet.**
+
 The season missions come in episodes (`SEASON_EPISODES`), and each has one reward. The CLAIM
 button shows at state 1 and "claimed" at 2. It sends `CLAIM_EPISODE_RVA` with the episode's id,
 which starts at 0 while the page counts from 1. The reward for finishing every episode has its own

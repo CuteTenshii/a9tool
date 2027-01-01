@@ -55,6 +55,7 @@ add_library(cheat SHARED
     features/claims.cpp
     features/packs.cpp
     features/season.cpp
+    features/season_rewards.cpp
     features/map_rewards.cpp
     features/collector.cpp
     features/car_unlock.cpp

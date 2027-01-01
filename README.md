@@ -68,7 +68,7 @@ it was started with.
 | Auto-claim card packs | Claims the Premium Pack when it is free and the Bonus Packs you have left. Never spends tokens |
 | Auto-claim free pack | Claims the Classic Pack once its timer has run out |
 | Auto-claim VIP pack | Claims the free daily pack of your VIP level once its timer has run out |
-| Auto-claim Legend Season | Claims the season tiers you have reached, like the CLAIM NOW button. Skips the "tier unlocked" popup and never buys tiers |
+| Auto-claim Legend Season | Claims the season tiers you have reached, like the CLAIM NOW button. The message lists what you got. Skips the "tier unlocked" popup and never buys tiers |
 | Auto-claim event passes | The same for the passes of special events, such as "Jingle all the way". Claims when the main menu or an event's page opens, and never buys a pass. While a farm runs, the "tier unlocked" popups are skipped even with this off, because the farm would stop at them. |
 | Auto-claim season missions | Claims the Legend Season's reward for each completed mission episode, like the CLAIM button under SEASON MISSIONS, and the one for completing all episodes (that last one is not tested in game yet) |
 | Auto-claim collector rewards | Claims the "Collector Rewards" of special events such as "Jingle all the way", given for completed conditions, when the main menu or the event's page opens. Not for Showroom events. |

@@ -4,6 +4,7 @@
 #include "../game/text.h"
 #include "../offsets.h"
 #include "../utils/memory.h"
+#include <cstring>
 #include <vector>
 
 namespace {
@@ -33,11 +34,17 @@ constexpr RewardName kCurrencyNames[] = {
     { offsets::CURRENCY_STYLE_TOKENS, "Style Token", "Style Tokens" },
 };
 
+// The message holds 191 characters; this leaves room for ", N more".
+constexpr size_t kMaxListLength = 175;
+
+std::string counted(const char* one, const char* many, int32_t amount) {
+    return amount > 1 ? std::to_string(amount) + " " + many : one;
+}
+
 template<size_t N>
 std::string counted(const RewardName (&names)[N], int32_t type, int32_t amount) {
     for (const RewardName& name : names)
-        if (name.type == type)
-            return amount > 1 ? std::to_string(amount) + " " + name.many : name.one;
+        if (name.type == type) return counted(name.one, name.many, amount);
     return {};
 }
 
@@ -75,4 +82,40 @@ std::string features::reward_names::describe(void* provider, const game::career:
         if (!car.empty()) text += " for " + car;
     }
     return text;
+}
+
+void features::reward_names::RewardList::add(const game::career::Reward& reward) {
+    for (auto& known : rewards_) {
+        if (known.type != reward.type || known.id != reward.id) continue;
+        known.amount += reward.amount;
+        return;
+    }
+    rewards_.push_back(reward);
+}
+
+void features::reward_names::RewardList::add(const char* one, const char* many, int32_t amount) {
+    for (auto& known : named_) {
+        if (strcmp(known.one, one) != 0) continue;
+        known.amount += amount;
+        return;
+    }
+    named_.push_back({ one, many, amount });
+}
+
+std::string features::reward_names::RewardList::text(void* provider) const {
+    std::string list;
+    int         more   = unknown_;
+    const auto  append = [&](const std::string& text) {
+        const std::string separator = list.empty() ? "" : ", ";
+        if (text.empty() || list.size() + separator.size() + text.size() > kMaxListLength)
+            ++more;
+        else
+            list += separator + text;
+    };
+    for (const auto& reward : rewards_) append(describe(provider, reward));
+    for (const auto& named : named_) append(counted(named.one, named.many, named.amount));
+
+    if (!more) return list;
+    return list.empty() ? std::to_string(more) + (more > 1 ? " rewards" : " reward")
+                        : list + ", " + std::to_string(more) + " more";
 }

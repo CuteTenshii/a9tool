@@ -2,6 +2,7 @@
 #include "claim_request.h"
 #include "claims.h"
 #include "farm.h"
+#include "season_rewards.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
@@ -18,6 +19,7 @@ bool features::season::missions_enabled     = false;
 namespace {
 
 using namespace claim_request;
+using features::season_rewards::pending_rewards;
 using mem::vcall;
 
 constexpr ULONGLONG kRetryAfterMs = 60 * 1000;
@@ -145,7 +147,7 @@ void claim_legend_season(void* provider) {
     if (!claimable) return;
 
     void* service = tier_service(provider);
-    if (!service || !s_request.begin(0)) return;
+    if (!service || !s_request.begin(0, pending_rewards(provider, season))) return;
 
     logger::write("[season] claiming the pending rewards\n");
     send_claim(service, season, s_callback);
@@ -172,7 +174,9 @@ void claim_event_passes(void* provider) {
     if (!next) return;
 
     void* service = tier_service(provider);
-    if (!service || !s_pass_request.begin(static_cast<uint32_t>(next->event))) return;
+    if (!service || !s_pass_request.begin(static_cast<uint32_t>(next->event),
+                                          pending_rewards(provider, next->season)))
+        return;
 
     s_pass_retry_at[next->event] = now + kRetryAfterMs;
     logger::write("[season] claiming the pass rewards of event %d\n", next->event);

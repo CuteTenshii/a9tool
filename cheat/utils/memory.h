@@ -78,6 +78,16 @@ namespace mem {
         return out;
     }
 
+    // The memory of one of the game's vectors.
+    struct Range {
+        uintptr_t begin = 0;
+        uintptr_t end   = 0;
+    };
+
+    // False when it is not a vector of at most max_count elements of this size. An empty vector
+    // is valid and may have null pointers.
+    bool read_range(uintptr_t vector, uintptr_t stride, uintptr_t max_count, Range& range);
+
     // Dereference a pointer chain: base → [+off0] → [+off1] → ... read<T>(+offN)
     template<typename T>
     T read_chain(uintptr_t base, std::initializer_list<uintptr_t> offsets) {
