@@ -1,5 +1,4 @@
 #include "best_time.h"
-#include "config.h"
 #include "farm.h"
 #include "notify.h"
 #include "restart.h"
@@ -9,6 +8,7 @@
 #include "../game/screens.h"
 #include "../offsets.h"
 #include "../utils/binfile.h"
+#include "../utils/data_file.h"
 #include "../utils/log.h"
 #include "../utils/math.h"
 #include "../utils/memory.h"
@@ -72,7 +72,7 @@ void save_times() {
         file.put(target.time_ms);
         file.put(target.typed);
     }
-    if (!features::config::file_path(kFileName, path, sizeof(path)) || !file.save(path, kFileFormat))
+    if (!data_file::path(kFileName, path, sizeof(path)) || !file.save(path, kFileFormat))
         logger::write("[best] the times could not be saved\n");
 }
 
@@ -188,7 +188,7 @@ void confirm_restart(void* pause_screen) {
 void features::best_time::load() {
     char path[MAX_PATH];
     binfile::Reader file;
-    if (!config::file_path(kFileName, path, sizeof(path)) || !file.load(path, kFileFormat)) return;
+    if (!data_file::path(kFileName, path, sizeof(path)) || !file.load(path, kFileFormat)) return;
 
     std::lock_guard<std::mutex> lock(s_mutex);
     std::string event;

@@ -1,11 +1,11 @@
 #include "encounters.h"
-#include "config.h"
 #include "../game/race.h"
 #include "../game/text.h"
 #include "../game/ui.h"
 #include "../offsets.h"
 #include "../utils/binfile.h"
 #include "../utils/caller.h"
+#include "../utils/data_file.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
 #include <algorithm>
@@ -102,8 +102,7 @@ void save() {
         file.put(known.player.user);
     }
     char path[MAX_PATH];
-    if (!features::config::file_path(kFileName, path, sizeof(path)) ||
-        !file.save(path, kFileFormat))
+    if (!data_file::path(kFileName, path, sizeof(path)) || !file.save(path, kFileFormat))
         logger::write("[encounters] the players could not be saved\n");
 }
 
@@ -229,7 +228,7 @@ void hk_fill_opponent(uintptr_t widget, const uintptr_t* opponent) {
 void features::encounters::load() {
     char            path[MAX_PATH];
     binfile::Reader file;
-    if (!config::file_path(kFileName, path, sizeof(path))) return;
+    if (!data_file::path(kFileName, path, sizeof(path))) return;
     const bool with_users = file.load(path, kFileFormat);
     if (!with_users && !file.load(path, kFormatWithoutUsers)) return;
 

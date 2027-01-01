@@ -1,5 +1,4 @@
 #pragma once
-#include <cstddef>
 #include <string>
 
 namespace features::config {
@@ -16,7 +15,4 @@ namespace features::config {
 
     // Called once per rendered frame; writes at most once every few seconds.
     void flush_if_dirty();
-
-    // Path of a file kept next to the settings; false when there is no usable folder.
-    bool file_path(const char* name, char* out, size_t size);
 }

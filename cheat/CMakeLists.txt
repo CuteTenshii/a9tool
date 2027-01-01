@@ -96,6 +96,7 @@ add_library(cheat SHARED
     utils/memory.cpp
     utils/math.cpp
     utils/binfile.cpp
+    utils/data_file.cpp
     utils/crash.cpp
 )
 

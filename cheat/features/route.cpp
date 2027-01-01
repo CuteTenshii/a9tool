@@ -1,11 +1,11 @@
 #include "route.h"
-#include "config.h"
 #include "drive_log.h"
 #include "pickups.h"
 #include "speedrun.h"
 #include "../game/car.h"
 #include "../offsets.h"
 #include "../utils/binfile.h"
+#include "../utils/data_file.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
 #include "../utils/math.h"
@@ -133,7 +133,7 @@ History& history_of(uint64_t key) {
 void load_history() {
     char path[MAX_PATH];
     binfile::Reader file;
-    if (!features::config::file_path(kFileName, path, sizeof(path)) || !file.load(path, kFileFormat))
+    if (!data_file::path(kFileName, path, sizeof(path)) || !file.load(path, kFileFormat))
         return;
     History h{};
     s_history.clear();
@@ -150,7 +150,7 @@ void save_history() {
         file.put(h.drives);
         file.put(h.wrecks);
     }
-    if (!features::config::file_path(kFileName, path, sizeof(path)) || !file.save(path, kFileFormat))
+    if (!data_file::path(kFileName, path, sizeof(path)) || !file.save(path, kFileFormat))
         logger::write("[route] the wrecks could not be saved\n");
 }
 

@@ -42,6 +42,7 @@
 #include "star_up.h"
 #include "underpowered.h"
 #include "wallet.h"
+#include "../utils/data_file.h"
 #include "../utils/log.h"
 #include <windows.h>
 #include <algorithm>
@@ -199,19 +200,9 @@ void apply(const char* key, const char* val) {
 
 std::string features::config::window_layout;
 
-// A manual-mapped DLL has no path of its own, and the game's working directory
-// changes with how it was launched, so neither can locate the file.
-bool features::config::file_path(const char* name, char* out, size_t size) {
-    const DWORD len = GetEnvironmentVariableA("LOCALAPPDATA", out, static_cast<DWORD>(size));
-    if (len == 0 || len + 2 + strlen(name) > size) return false;
-    out[len] = '\\';
-    strcpy(out + len + 1, name);
-    return true;
-}
-
 void features::config::load() {
     char path[MAX_PATH];
-    if (!file_path(kFileName, path, sizeof(path))) { logger::write("[config] load: LOCALAPPDATA is unusable\n"); return; }
+    if (!data_file::path(kFileName, path, sizeof(path))) { logger::write("[config] load: LOCALAPPDATA is unusable\n"); return; }
     logger::write("[config] load: %s\n", path);
 
     FILE* f = fopen(path, "r");
@@ -288,7 +279,7 @@ void features::config::flush_if_dirty() {
 
 void features::config::save() {
     char path[MAX_PATH];
-    if (!file_path(kFileName, path, sizeof(path))) { logger::write("[config] save: LOCALAPPDATA is unusable\n"); return; }
+    if (!data_file::path(kFileName, path, sizeof(path))) { logger::write("[config] save: LOCALAPPDATA is unusable\n"); return; }
     logger::write("[config] save: %s\n", path);
 
     FILE* f = fopen(path, "w");
