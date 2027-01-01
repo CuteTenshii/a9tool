@@ -1,6 +1,7 @@
 #include "features.h"
 #include "best_time.h"
 #include "notify.h"
+#include "player_profile.h"
 #include "../game/car.h"
 #include "../game/daily_event.h"
 #include "../game/garage.h"
@@ -1121,15 +1122,20 @@ bool is_checked_slowly(const Screen& screen) {
            kind == offsets::VAULT_TICKET_POPUP_VTABLE_RVA;
 }
 
-// The screen in front, once it has settled. Null while there is nothing to act on.
-const Screen* settled_front(ULONGLONG now) {
+const Screen* front() {
     forget(nullptr);
     if (std::any_of(s_screens.begin(), s_screens.end(), is_changing)) return nullptr;
     // A screen under a popup takes no input, so the last one that does is the one in front.
-    const auto front = std::find_if(s_screens.rbegin(), s_screens.rend(), is_clickable);
-    if (front == s_screens.rend() || !shown_for(*front, settle_ms(*front))) return nullptr;
+    const auto screen = std::find_if(s_screens.rbegin(), s_screens.rend(), is_clickable);
+    return screen == s_screens.rend() ? nullptr : &*screen;
+}
+
+// The screen in front, once it has settled. Null while there is nothing to act on.
+const Screen* settled_front(ULONGLONG now) {
+    const Screen* const front = ::front();
+    if (!front || !shown_for(*front, settle_ms(*front))) return nullptr;
     if (is_checked_slowly(*front)) s_next_tick = now + kSlowTickMs;
-    return &*front;
+    return front;
 }
 
 void enter_multiplayer(ULONGLONG now) {
@@ -1317,6 +1323,7 @@ size_t hk_loop_depth(void* loop) {
         features::best_time::tick_screens();
         tick();
         features::reconnect::tick();
+        features::player_profile::tick();
     }
     return depth;
 }
@@ -1414,6 +1421,11 @@ void* features::farm::event_hub() {
 }
 
 void* features::farm::special_event_hub() { return topmost(game::special_event::is_hub); }
+
+void* features::farm::front_screen() {
+    const Screen* const screen = front();
+    return screen ? screen->object : nullptr;
+}
 
 void* features::farm::clickable_screen(uintptr_t slot, uintptr_t function_rva, uint64_t shown_ms) {
     forget(nullptr);

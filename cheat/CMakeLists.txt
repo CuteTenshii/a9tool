@@ -35,6 +35,7 @@ add_library(cheat SHARED
     features/car_spoof.cpp
     features/rank_spoof.cpp
     features/encounters.cpp
+    features/player_profile.cpp
     features/garage.cpp
     features/goals.cpp
     features/underpowered.cpp

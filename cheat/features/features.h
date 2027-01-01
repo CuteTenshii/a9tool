@@ -389,7 +389,10 @@ namespace reconnect {
     // False when the game's function was not found on this build.
     bool available();
 
-    // True while the game is in its menus, the only place it can be done from.
+    // The game is in its menus: no race, and no loading screen before one.
+    bool in_menus();
+
+    // True while it can be done, which is only in the menus.
     bool ready();
     void request();
 
@@ -759,6 +762,10 @@ namespace farm {
     void* event_hub();
     // The same for the hub of a special event's stage.
     void* special_event_hub();
+
+    // The screen in front, or null while it takes no input or another one opens or closes.
+    // Game thread only.
+    void* front_screen();
 
     // Writes the open screens to the log, front to back, with what decides if they are clickable.
     void log_screens(uintptr_t slot);

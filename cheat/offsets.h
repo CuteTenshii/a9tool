@@ -1194,6 +1194,26 @@ namespace offsets {
     constexpr uintptr_t QUEUE_REQUEST_RVA      = 0x1ee1680;
     constexpr uintptr_t REQUEST_NAME           = 0x18;  // game string
 
+    // ---- Player profile ----
+    // A screen's router opens other screens over it. Some screens have it at a fixed place, the
+    // others in a virtual base. A getter in its vtable reads the screen's context.
+    constexpr uintptr_t ROUTER_VT_CONTEXT          = 0x28;
+    constexpr uintptr_t SCREEN_ROUTER              = 0x2a0;
+    constexpr uintptr_t ROUTER_CONTEXT_RVA         = 0x54cef0;
+    constexpr uintptr_t SCREEN_BASES               = 0x08;
+    constexpr uintptr_t SCREEN_BASES_ROUTER        = 0x20; // int32_t, from SCREEN_BASES
+    constexpr uintptr_t BASE_ROUTER_CONTEXT_RVA    = 0x6904e0; // behind an adjusting jump
+    constexpr uintptr_t CONTEXT_USERS              = 0x148; // null without a session
+    constexpr uintptr_t USERS_VTABLE_RVA           = 0x6250798;
+    // user**(users, user** out, const credential*): adds the user when unknown, and keeps it.
+    constexpr uintptr_t USERS_VT_GET               = 0x18;
+    constexpr int32_t   CREDENTIAL_FEDERATION      = 1;
+    // void*(router, result* out, user**, const int32_t* origin): returns once it is closed.
+    constexpr uintptr_t OPEN_PROFILE_RVA           = 0xc05ed0;
+    constexpr int32_t   PROFILE_ORIGIN_LEADERBOARD = 0;
+    constexpr uintptr_t DESTROY_PROFILE_RESULT_RVA = 0x540f20; // void(result*)
+    constexpr size_t    PROFILE_RESULT_SIZE        = 0x180;
+
     // ---- Reconnect ----
     // void(menus, reason): closes every screen. The game then starts over from the splash screen
     // and connects again, which is what Retry on a connection error does.

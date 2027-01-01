@@ -558,6 +558,35 @@ among the racers of that race, and left out when two share it.
 Private lobbies and tournaments also send a list of users with a `federationId` and an
 `anubisCredential` (read at `0x3f18270`). The Multiplayer Series does not use it.
 
+### Player profiles
+
+The game finds a user by a credential, a type and a string. Type 1 is the federation ID. The server
+announces it for each player when a race starts, and the game matches those players to the racers by
+the hash above (`MATCH_RACER_RETURN_RVA`). `features/encounters.cpp` saves the federation ID there,
+so players met before it did so have none until they are met again.
+
+`features/player_profile.cpp` opens a profile the way a leaderboard does: it gets the user from
+`CONTEXT_USERS`, then calls `OPEN_PROFILE_RVA` with the router of the screen in front. The router is
+at `SCREEN_ROUTER` in some screens and in a virtual base in the others, the main menu's included;
+its context getter tells whether it was found. This works in game. The users belong to the session
+and must not be kept. The call only returns once the profile is closed and runs the message loop
+meanwhile, so the DLL cannot unload until then and stays inert instead.
+
+### Reconnect
+
+`features/reconnect.cpp` ends the session with `END_SESSION_RVA` and reason 2, the call every
+online error's popup ends in. The startup function then loops: it frees the online objects, makes
+new ones and asks for the server again. Only call it in phase `MENUS_PHASE_MENU`: the phase is 2
+until the first session starts, and 3 in a race.
+
+### Device ID
+
+The device ID ("HDIDFV") is a random UUID in the game's encrypted store. The store is one entry
+in Windows' Credential Manager (`Gameloft_LSS_<exe name>`) and also holds other keys, so
+`features/device_id.cpp` removes only that key. `HDIDFV.bin` is a fallback the game reads when
+the key is missing. The `deviceId` in `Documents/Gameloft/.../device_launch_info` is a different
+number.
+
 ## Wallet
 
 The credits and token spoof replaces one entry in the wallet's vtable (`WALLET_VTABLE_RVA`)

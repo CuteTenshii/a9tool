@@ -91,7 +91,7 @@ Every successful auto-claim shows a short message on screen.
 | Always show names on cars | Keeps the names above all other cars on during a race. The game only shows them on cars up to 3 places ahead of you and within 60 m, and fades them out with the distance |
 | Show distance on cars | Adds how far each car is from yours, in metres, below the player's name above it |
 | Show ping in race results | Adds each player's ping in milliseconds next to the name in the results of a multiplayer race. The game only shows a colored icon for it |
-| Remember players | Counts your multiplayer races with each player and when you last met, even if they change their name. Shows it, such as "met 3x, 2 days ago", next to the name on the loading screen, above the cars and in the results. The Players tab lists everyone you have met. Kept only on your PC |
+| Remember players | Counts your multiplayer races with each player and when you last met, even if they change their name. Shows it, such as "met 3x, 2 days ago", next to the name on the loading screen, above the cars and in the results. The Players tab lists everyone you have met and can open their profile in the game, once you have raced them with this version. Kept only on your PC |
 | Show real platform icons | Shows which platform each player is on (Android, Xbox, PlayStation and so on) instead of just mobile, PC or console. Icons this version of the game does not have stay generic |
 | Replay controls | A window with a time bar, pause and speeds from 0.1x to 4x, shown with the menu while the replay after a race plays. It can also show the game's race HUD with the names above cars, and the other cars' nitro. |
 

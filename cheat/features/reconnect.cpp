@@ -41,15 +41,16 @@ void features::reconnect::init(uintptr_t base) {
 
 bool features::reconnect::available() { return s_end_session != nullptr; }
 
+bool features::reconnect::in_menus() { return s_in_menu; }
+
 bool features::reconnect::ready() { return available() && s_in_menu && !s_requested; }
 
 void features::reconnect::request() { s_requested = true; }
 
 void features::reconnect::tick() {
-    if (!available()) return;
     void* const menus = menus_to_leave();
     s_in_menu = menus != nullptr;
-    if (!s_requested.exchange(false)) return;
+    if (!available() || !s_requested.exchange(false)) return;
     if (!menus) {
         logger::write("[reconnect] cancelled, the game has left its menus\n");
         return;

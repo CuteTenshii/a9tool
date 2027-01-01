@@ -4,6 +4,7 @@
 #include "encounters.h"
 #include "esp.h"
 #include "notify.h"
+#include "player_profile.h"
 #include "scanner.h"
 #include "features.h"
 #include "../game/hud.h"
@@ -200,16 +201,41 @@ static void render_player_id(const std::string& id) {
     ImGui::SetItemTooltip("%s\nClick to copy.", id.c_str());
 }
 
+// Null when the profile can be opened.
+static const char* why_no_profile(const features::encounters::Player& player) {
+    using features::player_profile::State;
+    switch (features::player_profile::state()) {
+        case State::Unavailable: return "Not available on this game build.";
+        case State::NotInMenus:  return "Only works in the game's menus.";
+        case State::FarmRunning: return "Turn the farm off first.";
+        case State::Opening:     return "Opening a profile...";
+        case State::Ready:       break;
+    }
+    return player.user.empty() ? "Works after your next race with this player." : nullptr;
+}
+
+static void render_profile_button(const features::encounters::Player& player) {
+    const char* const problem = why_no_profile(player);
+    ImGui::PushID(player.id.c_str());
+    ImGui::BeginDisabled(problem != nullptr);
+    if (ImGui::SmallButton("Profile")) features::player_profile::request(player.user);
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", problem ? problem : "Opens this player's profile in the game.");
+    ImGui::PopID();
+}
+
 static void render_players(const char* id, const std::vector<features::encounters::Player>& players,
                            float height) {
     constexpr ImGuiTableFlags kFlags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH |
                                        ImGuiTableFlags_ScrollY;
-    if (!ImGui::BeginTable(id, 4, kFlags, ImVec2(0.0f, height))) return;
+    if (!ImGui::BeginTable(id, 5, kFlags, ImVec2(0.0f, height))) return;
     ImGui::TableSetupScrollFreeze(0, 1);
     ImGui::TableSetupColumn("Player", ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableSetupColumn("ID", ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableSetupColumn("Races", ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableSetupColumn("Last met", ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableSetupColumn("##profile", ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableHeadersRow();
 
     ImGuiListClipper clipper;
@@ -227,6 +253,8 @@ static void render_players(const char* id, const std::vector<features::encounter
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(
                 player.races ? features::encounters::format_age(player.last_met).c_str() : "never");
+            ImGui::TableNextColumn();
+            render_profile_button(player);
         }
     }
     ImGui::EndTable();

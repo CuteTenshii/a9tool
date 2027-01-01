@@ -12,6 +12,7 @@
 #include "../utils/hookguard.h"
 #include "../features/best_time.h"
 #include "../features/encounters.h"
+#include "../features/player_profile.h"
 #include "../features/features.h"
 #include <MinHook.h>
 #include <windows.h>
@@ -295,6 +296,7 @@ void game::install_hooks() {
     features::hints::install_hook(s_base);
     features::analytics::install_hook(s_base);
     features::reconnect::init(s_base);
+    features::player_profile::init(s_base);
     game::hud::install_hook(s_base);
     features::car_names::install_hook(s_base);
     features::result_ping::install_hook(s_base);
