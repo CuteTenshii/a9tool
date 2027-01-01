@@ -533,9 +533,22 @@ namespace car_unlock {
     bool available();
 }
 
+namespace car_assembly {
+    // Assembles the ready parts of cars built from parts, one after another.
+    extern bool enabled;
+
+    void init(uintptr_t base);
+
+    // Takes the main menu's data provider. Game thread only.
+    void claim_ready(void* provider);
+
+    // False when the request cannot be sent on this build.
+    bool available();
+}
+
 namespace car_news {
-    // Leaves the cars that car_unlock and star_up handle out of the "You have enough blueprints"
-    // popup.
+    // Leaves the cars that car_unlock, car_assembly and star_up handle out of the "You have enough
+    // blueprints" and "Part ready to build" popup.
     void install_hook(uintptr_t base);
 }
 

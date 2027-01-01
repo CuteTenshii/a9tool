@@ -66,6 +66,7 @@ const Entry kEntries[] = {
     { "collector_enabled",    Kind::Bool,  &features::collector::enabled     },
     { "map_rewards_enabled",  Kind::Bool,  &features::map_rewards::enabled   },
     { "car_unlock_enabled",   Kind::Bool,  &features::car_unlock::enabled    },
+    { "car_assembly_enabled", Kind::Bool,  &features::car_assembly::enabled  },
     { "star_up_enabled",      Kind::Bool,  &features::star_up::enabled       },
     { "auto_upgrade_enabled", Kind::Bool,  &features::auto_upgrade::enabled },
     { "auto_upgrade_class_a", Kind::Bool,  &features::auto_upgrade::classes[0] },

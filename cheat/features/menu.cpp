@@ -429,6 +429,15 @@ static void render_rewards_tab(bool& changed) {
     ImGui::EndDisabled();
     if (!features::car_unlock::available())
         ImGui::TextDisabled("Car unlock: not available on this game build");
+    ImGui::BeginDisabled(!features::car_assembly::available());
+    changed |= ImGui::Checkbox("Auto-assemble cars", &features::car_assembly::enabled);
+    ImGui::SetItemTooltip("Assembles cars built from parts, one part at a time, when the\n"
+                          "main menu opens or refreshes and a part is ready, like the\n"
+                          "ASSEMBLE button.\n"
+                          "Also skips the \"Part ready to build\" screen.");
+    ImGui::EndDisabled();
+    if (!features::car_assembly::available())
+        ImGui::TextDisabled("Car assembly: not available on this game build");
     ImGui::BeginDisabled(!features::star_up::available());
     changed |= ImGui::Checkbox("Auto-star up cars", &features::star_up::enabled);
     ImGui::SetItemTooltip("Gives your cars their next star when the main menu opens or\n"

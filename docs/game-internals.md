@@ -258,6 +258,20 @@ blueprint price** (`LISTED_CAR_VT_UNLOCK_BLUEPRINTS`), which may be sold for cre
 The ready check is the game's own (`sub_1412ddb30`): not owned, and as many blueprints as the
 price.
 
+### Cars built from parts
+
+Confirmed in game on 2027-01-01: one part assembled, with no credits or tokens spent. Skipping the
+popup and waiting after a refusal are not confirmed yet.
+
+`features/car_assembly.cpp` sends `UnlockAssemblyStage`, the request of the ASSEMBLE button. It
+only takes the car's id. Each part has a blueprint threshold. The profile keeps the blueprints you
+own and `unlockedAssemblyBlueprints`, the threshold of the last part assembled. The game's own
+ready check (`LISTED_CAR_VT_PART_READY`) is whether your blueprints reach the next threshold, so it
+turns false again after each part unless the next one is ready too. It does not tell whether a car
+is built from parts at all.
+
+Whether the last part also unlocks the car is not known yet.
+
 ### Star-ups
 
 `features/star_up.cpp` sends the request `UnlockUpgradeTier`, with the tier from the car's
@@ -296,9 +310,9 @@ Import parts are other requests (`InstallUpgradeItem`).
 ### "You have enough blueprints" popup
 
 It lists cars by kind (`SHOW_CAR_NEWS_RVA`) and does not open for an empty list.
-`features/car_news.cpp` leaves out the kinds that car unlocks and star-ups handle. The popup's
-button (`sub_142610dc0`) sends a different request for each kind: `BuyCar` for a new car,
-`UnlockUpgradeTier` for a star-up, `UnlockAssemblyStage` for a car built from parts.
+`features/car_news.cpp` leaves out the kinds that car unlocks, car assembly and star-ups handle.
+The popup's button (`sub_142610dc0`) sends a different request for each kind: `BuyCar` for a new
+car, `UnlockUpgradeTier` for a star-up, `UnlockAssemblyStage` for a car built from parts.
 
 ### Triumph reward
 

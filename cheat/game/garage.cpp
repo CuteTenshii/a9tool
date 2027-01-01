@@ -96,6 +96,31 @@ int32_t game::garage::blueprints(void* stats) {
     return owned;
 }
 
+bool game::garage::is_part_ready(void* car) {
+    return mem::vcall<bool>(car, offsets::LISTED_CAR_VT_PART_READY);
+}
+
+std::optional<game::garage::AssemblyProgress> game::garage::assembly_progress(void* car) {
+    struct Found {
+        uintptr_t entry;
+        bool      present;
+    };
+    using FindProfileCar_t = Found*(*)(void* profile, Found* out, const int32_t* car_id);
+
+    const uintptr_t base = mem::module_base();
+    if (!mem::has_vtable(car, base + offsets::LISTED_CAR_VTABLE_RVA)) return std::nullopt;
+    void* const profile =
+        mem::read<void*>(reinterpret_cast<uintptr_t>(car) + offsets::LISTED_CAR_PROFILE);
+    if (!profile) return std::nullopt;
+
+    const int32_t id = car_id(car);
+    Found         found{};
+    reinterpret_cast<FindProfileCar_t>(base + offsets::FIND_PROFILE_CAR_RVA)(profile, &found, &id);
+    if (!found.present) return std::nullopt;
+    return AssemblyProgress{ mem::read<int32_t>(found.entry + offsets::PROFILE_CAR_BLUEPRINTS),
+                             mem::read<int32_t>(found.entry + offsets::PROFILE_CAR_ASSEMBLED) };
+}
+
 uint8_t game::garage::car_class(void* car) {
     return mem::vcall<uint8_t>(car, offsets::LISTED_CAR_VT_CLASS);
 }

@@ -50,6 +50,7 @@ add_library(cheat SHARED
     features/map_rewards.cpp
     features/collector.cpp
     features/car_unlock.cpp
+    features/car_assembly.cpp
     features/star_up.cpp
     features/auto_upgrade.cpp
     features/car_news.cpp

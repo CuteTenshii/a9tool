@@ -25,6 +25,17 @@ void* car_stats(void* car);
 
 int32_t blueprints(void* stats);
 
+// Whether the next part of a car built from parts can be assembled.
+bool is_part_ready(void* car);
+
+struct AssemblyProgress {
+    int32_t blueprints;
+    int32_t assembled;  // how many of them the assembled parts took
+};
+
+// Empty when the player has no data on the car.
+std::optional<AssemblyProgress> assembly_progress(void* car);
+
 // Index into A, B, C, D, S, the game's own order.
 uint8_t car_class(void* car);
 

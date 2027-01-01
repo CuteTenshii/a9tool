@@ -56,7 +56,7 @@ void log_balances(void* provider, const char* when) {
 // The same check as the game's "ready to unlock" label. A car without a blueprint price may be
 // sold for credits or tokens, and the request would buy it.
 bool can_unlock(void* car, Candidate& out) {
-    if (!car || game::garage::is_owned(car) || vcall<bool>(car, offsets::LISTED_CAR_VT_HAS_PARTS))
+    if (!car || game::garage::is_owned(car) || vcall<bool>(car, offsets::LISTED_CAR_VT_PART_READY))
         return false;
 
     game::garage::OptionalInt needed{};

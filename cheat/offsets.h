@@ -801,7 +801,13 @@ namespace offsets {
     constexpr uintptr_t LISTED_CAR_VT_ID        = 0x18;  // int32_t*(car, out)
     constexpr uintptr_t LISTED_CAR_VT_CLASS     = 0x20;  // uint8_t(car): A, B, C, D, S
     constexpr uintptr_t LISTED_CAR_VT_OWNED     = 0x40;  // bool(car)
-    constexpr uintptr_t LISTED_CAR_VT_HAS_PARTS = 0x60;  // bool(car): built from parts instead
+    // bool(car): a part can be assembled now. Always false for a car that is not built from parts.
+    constexpr uintptr_t LISTED_CAR_VT_PART_READY = 0x60;
+    constexpr uintptr_t LISTED_CAR_PROFILE      = 0x308;
+    // {entry*, bool found}*(profile, out, const int32_t* car id): the player's data on a car.
+    constexpr uintptr_t FIND_PROFILE_CAR_RVA    = 0x3836ca0;
+    constexpr uintptr_t PROFILE_CAR_BLUEPRINTS  = 0x118; // int32_t
+    constexpr uintptr_t PROFILE_CAR_ASSEMBLED   = 0x120; // int32_t: "unlockedAssemblyBlueprints"
     constexpr uintptr_t LISTED_CAR_VT_UNLOCK_BLUEPRINTS = 0xf0; // void(car, optional<int>* out)
     constexpr uintptr_t LISTED_CAR_VT_FREE_TRY  = 0x90;  // bool(car): lent by the event
     constexpr uintptr_t LISTED_CAR_VT_STATS     = 0xb0;  // void**(car, out)
@@ -1069,15 +1075,21 @@ namespace offsets {
     // button (sub_142500120). Only send it for a car with a blueprint price.
     constexpr uintptr_t BUY_CAR_RVA            = 0x1ebefe0;
     constexpr uintptr_t CAR_SERVICE_VT_BUY     = 0x10;
+    // int64_t(service, const int32_t* car id, callback): "UnlockAssemblyStage", sent by the
+    // ASSEMBLE button (sub_142610dc0).
+    constexpr uintptr_t ASSEMBLE_PART_RVA       = 0x1f4fde0;
+    constexpr uintptr_t CAR_SERVICE_VT_ASSEMBLE = 0x18;
     // result*(rewards, result* out): what follows new rewards. Opens the "You have enough
     // blueprints" popup for the cars it lists, and nothing when the list stays empty.
     constexpr uintptr_t SHOW_CAR_NEWS_RVA      = 0xeab8b0;
     constexpr uintptr_t CAR_NEWS_NEW_CARS      = 0x90;  // vector<int32_t> of car ids
     constexpr uintptr_t CAR_NEWS_STAR_UPS      = 0xa8;  // vector<int32_t> of car ids
+    constexpr uintptr_t CAR_NEWS_PARTS         = 0xc0;  // vector<int32_t> of car ids
     // void*(context, list*, const vector<int32_t>* car ids, int kind): adds the cars of one reward.
     constexpr uintptr_t ADD_CAR_NEWS_RVA       = 0xeaa0b0;
     constexpr int32_t   CAR_NEWS_KIND_NEW_CAR  = 0;
-    constexpr int32_t   CAR_NEWS_KIND_STAR_UP  = 1;     // 2 has parts to build
+    constexpr int32_t   CAR_NEWS_KIND_STAR_UP  = 1;
+    constexpr int32_t   CAR_NEWS_KIND_PART     = 2;
 
     // ---- Server requests ----
     // int64_t*(service, request**): every request to the server is queued here.

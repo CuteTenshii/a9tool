@@ -19,13 +19,20 @@ bool skips(int32_t kind) {
         return features::car_unlock::enabled && features::car_unlock::available();
     case offsets::CAR_NEWS_KIND_STAR_UP:
         return features::star_up::enabled && features::star_up::available();
+    case offsets::CAR_NEWS_KIND_PART:
+        return features::car_assembly::enabled && features::car_assembly::available();
     default:
         return false;
     }
 }
 
 const char* name_of(int32_t kind) {
-    return kind == offsets::CAR_NEWS_KIND_NEW_CAR ? "new car" : "star-up";
+    switch (kind) {
+    case offsets::CAR_NEWS_KIND_NEW_CAR: return "new car";
+    case offsets::CAR_NEWS_KIND_STAR_UP: return "star-up";
+    case offsets::CAR_NEWS_KIND_PART:    return "car part";
+    default:                             return "unknown";
+    }
 }
 
 // Makes a vector of the game look empty for a while. The game still owns and frees it.
@@ -53,6 +60,7 @@ void* hk_show_news(uintptr_t rewards, void* out) {
     hookguard::Scope guard;
     const HiddenList new_cars(rewards + offsets::CAR_NEWS_NEW_CARS, offsets::CAR_NEWS_KIND_NEW_CAR);
     const HiddenList star_ups(rewards + offsets::CAR_NEWS_STAR_UPS, offsets::CAR_NEWS_KIND_STAR_UP);
+    const HiddenList parts(rewards + offsets::CAR_NEWS_PARTS, offsets::CAR_NEWS_KIND_PART);
     return o_show_news(rewards, out);
 }
 
