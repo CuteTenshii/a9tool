@@ -5,7 +5,15 @@
 // The race HUD of the game, updated once per frame on the game's own thread.
 namespace game::hud {
 
-void install_hook(uintptr_t base);
+// Run on the game's own thread.
+struct Callbacks {
+    void (*before_update)(uintptr_t hud);
+    void (*after_update)(uintptr_t hud);
+    // Whether the HUD stays on while another screen covers the race's. Any thread.
+    bool (*keep_shown)();
+};
+
+void install_hooks(uintptr_t base, const Callbacks& callbacks);
 
 // False when the HUD could not be hooked on this build.
 bool available();

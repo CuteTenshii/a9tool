@@ -1,8 +1,4 @@
 #include "hud.h"
-#include "../features/car_names.h"
-#include "../features/esp.h"
-#include "../features/replay.h"
-#include "../features/replay_hud.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
@@ -23,6 +19,9 @@ static_assert(offsetof(Projection, valid) == offsets::HUD_PROJECTION_VALID);
 UpdateHud_t    o_update_hud    = nullptr;
 UpdateScreen_t o_update_screen = nullptr;
 IsShown_t      o_is_shown      = nullptr;
+
+game::hud::Callbacks s_callbacks{};
+
 bool        s_hooked     = false;
 uintptr_t   s_base       = 0;
 uintptr_t   s_hud        = 0; // game thread only
@@ -44,10 +43,9 @@ void hk_update_hud(uintptr_t hud) {
     s_hud = hud;
     if (s_updating_screen)
         s_hud_handle = mem::read<uintptr_t>(s_updating_screen + offsets::SCREEN_HANDLE);
-    features::car_names::before_hud_update(hud);
+    s_callbacks.before_update(hud);
     o_update_hud(hud);
-    features::car_names::after_hud_update(hud);
-    features::esp::update(game::hud::camera(hud));
+    s_callbacks.after_update(hud);
 }
 
 void* hk_update_screen(uintptr_t screen, void* time, void* delta) {
@@ -62,17 +60,17 @@ void* hk_update_screen(uintptr_t screen, void* time, void* delta) {
 
 bool hk_is_shown(uintptr_t handle) {
     hookguard::Scope guard;
-    // The replay screen covers the race's, and the UI of a covered one is not updated or drawn.
-    return o_is_shown(handle) || (handle == s_hud_handle && features::replay_hud::enabled &&
-                                  features::replay::playing());
+    // The UI of a covered screen is not updated or drawn.
+    return o_is_shown(handle) || (handle == s_hud_handle && s_callbacks.keep_shown());
 }
 
 } // namespace
 
-void game::hud::install_hook(uintptr_t base) {
-    s_base   = base;
-    s_hooked = hook::create("update_hud", base, offsets::UPDATE_TAGS_RVA, hk_update_hud,
-                            &o_update_hud);
+void game::hud::install_hooks(uintptr_t base, const Callbacks& callbacks) {
+    s_base      = base;
+    s_callbacks = callbacks;
+    s_hooked    = hook::create("update_hud", base, offsets::UPDATE_TAGS_RVA, hk_update_hud,
+                               &o_update_hud);
     hook::create("update_screen", base, offsets::SCREEN_UPDATE_RVA, hk_update_screen,
                  &o_update_screen);
     hook::create("screen_shown", base, offsets::SCREEN_SHOWN_RVA, hk_is_shown, &o_is_shown);

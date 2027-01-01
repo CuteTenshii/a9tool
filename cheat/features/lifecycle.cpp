@@ -16,6 +16,7 @@
 #include "device_id.h"
 #include "drive_log.h"
 #include "encounters.h"
+#include "esp.h"
 #include "evidence.h"
 #include "farm.h"
 #include "fov.h"
@@ -33,6 +34,7 @@
 #include "rank_spoof.h"
 #include "reconnect.h"
 #include "replay.h"
+#include "replay_hud.h"
 #include "respawn.h"
 #include "restart.h"
 #include "result_ping.h"
@@ -90,6 +92,14 @@ void on_race_step(const game::RaceStep& step) {
     pickups::tick(step.car, step.new_race);
     encounters::race_tick();
 }
+
+void after_hud_update(uintptr_t hud) {
+    car_names::after_hud_update(hud);
+    esp::update(game::hud::camera(hud));
+}
+
+// The replay screen covers the race's.
+bool keep_hud_shown() { return replay_hud::enabled && replay::playing(); }
 
 void on_screen_changing(const game::screens::Screen& screen, const char* what) {
     farm::screen_changed(screen.vtable, what, screen.state);
@@ -156,7 +166,8 @@ void features::lifecycle::install() {
     game::menus::init(base);
     reconnect::init(base);
     player_profile::init(base);
-    game::hud::install_hook(base);
+    game::hud::install_hooks(base, { car_names::before_hud_update, after_hud_update,
+                                     keep_hud_shown });
     car_names::install_hook(base);
     result_ping::install_hook(base);
     platform_icon::install_hook(base);
