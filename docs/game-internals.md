@@ -304,6 +304,11 @@ Opening a screen runs a nested main loop that returns when the screen closes, so
 made while the game dispatches a message (`LOOP_DEPTH_RVA`), never from a frame hook. The
 window's own messages arrive on another thread.
 
+A screen under a popup takes input again as soon as the popup starts to leave (state 3), up to a
+second before it is gone (state 4). A click in that time is not safe: RACE opened a car list that
+closed at once, and after START the loading screen never appeared. So the farm waits until no
+screen is changing.
+
 To find a screen's NEXT button, read its key handler in vtable slot `0xa8`.
 
 ### Taking over a running race

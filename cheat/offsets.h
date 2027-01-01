@@ -718,7 +718,9 @@ namespace offsets {
     // ---- Career farm ----
     // void(screen, options*): every screen calls it just before it takes over the input.
     constexpr uintptr_t SCREEN_OPENED_RVA    = 0x9e3970;
-    constexpr int32_t   SCREEN_STATE_SHOWN   = 2;  // 1 appearing, 3 leaving, 4 hidden
+    constexpr int32_t   SCREEN_STATE_APPEARING = 1;
+    constexpr int32_t   SCREEN_STATE_SHOWN     = 2;
+    constexpr int32_t   SCREEN_STATE_LEAVING   = 3;  // 4 once it is hidden
     // void(screen, state): runs when a screen is covered or shown again, without the above.
     constexpr uintptr_t SCREEN_STATE_RVA     = 0x9e3ec0;
     // void(screen): every screen's result ends up here when it closes.

@@ -49,7 +49,7 @@ struct Screen {
     void*     object;
     uintptr_t vtable;
     ULONGLONG shown_at;
-    bool      visible;
+    int32_t   state;
 };
 
 // Which screens the farm goes through. An Activation event is made of several races.
@@ -81,6 +81,7 @@ constexpr ULONGLONG kPressGapMs       = 500;
 constexpr ULONGLONG kSettleMs         = 300;
 constexpr ULONGLONG kListSettleMs     = 1000;
 constexpr ULONGLONG kTrustMs          = 2000;
+constexpr ULONGLONG kMaxTransitionMs  = 3000;
 constexpr ULONGLONG kMultiplierWaitMs = 6000;
 constexpr ULONGLONG kStepTimeoutMs    = 60000;
 constexpr ULONGLONG kStartWaitMs      = 6000;
@@ -195,7 +196,7 @@ void forget(const void* screen) {
 }
 
 bool is_clickable(const Screen& screen) {
-    if (!screen.visible) return false;
+    if (screen.state > offsets::SCREEN_STATE_SHOWN) return false;
     const uintptr_t window = mem::read<uintptr_t>(address(screen.object) + offsets::SCREEN_WINDOW);
     uintptr_t       content = 0;
     return mem::safe_read(window + offsets::WINDOW_CONTENT, &content, sizeof(content)) &&
@@ -210,11 +211,19 @@ bool shown_for(const Screen& screen, ULONGLONG ms) {
 // to end the run or spend tokens.
 bool is_trusted(const Screen& screen) { return shown_for(screen, kTrustMs); }
 
+// The game drops a click made while another screen opens or closes, or starts a broken race.
+bool is_changing(const Screen& screen) {
+    if (!shown_for(screen, kSettleMs)) return true;
+    const bool moving = screen.state == offsets::SCREEN_STATE_APPEARING ||
+                        screen.state == offsets::SCREEN_STATE_LEAVING;
+    return moving && !shown_for(screen, kMaxTransitionMs);
+}
+
 void remember(void* screen, const char* what, int32_t state) {
     s_game_thread = GetCurrentThreadId();
     forget(screen);
     s_screens.push_back({ screen, mem::read<uintptr_t>(address(screen)), GetTickCount64(),
-                          state <= offsets::SCREEN_STATE_SHOWN });
+                          state });
     if (s_enabled)
         logger::write("[farm] screen %s: vt=+0x%llx state=%d\n", what,
                       static_cast<unsigned long long>(s_screens.back().vtable - s_base), state);
@@ -737,7 +746,7 @@ bool is_event_hub(Place place, const Screen& screen) {
 
 // The hub can stay in front after its button was pressed, or come back without a race.
 void retry_hub() {
-    if (GetTickCount64() - s_phase_since < kStartWaitMs) return;
+    if (GetTickCount64() - s_phase_since < kTrustMs) return;
     if (s_hub_retries >= kMaxHubRetries) {
         stop("The event keeps returning to its page without a race");
         return;
@@ -1102,6 +1111,7 @@ bool is_checked_slowly(const Screen& screen) {
 // The screen in front, once it has settled. Null while there is nothing to act on.
 const Screen* settled_front(ULONGLONG now) {
     forget(nullptr);
+    if (std::any_of(s_screens.begin(), s_screens.end(), is_changing)) return nullptr;
     // A screen under a popup takes no input, so the last one that does is the one in front.
     const auto front = std::find_if(s_screens.rbegin(), s_screens.rend(), is_clickable);
     if (front == s_screens.rend() || !shown_for(*front, settle_ms(*front))) return nullptr;
