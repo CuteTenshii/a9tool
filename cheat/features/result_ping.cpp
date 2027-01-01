@@ -16,6 +16,8 @@ using FillRow_t = void(*)(uintptr_t row);
 // Longer than any player name; stops a read of something that is not a text.
 constexpr size_t  kMaxNameLength     = 127;
 constexpr int64_t kMicrosecondsPerMs = 1000;
+// Fits "2002 ms" in the results font. The row is empty for almost two icon widths to the left.
+constexpr float   kExtraLeft         = 1.25f;
 
 FillRow_t o_fill_row = nullptr;
 bool      s_hooked   = false;
@@ -36,6 +38,8 @@ int64_t ping_ms(uintptr_t row) {
     return microseconds > 0 ? microseconds / kMicrosecondsPerMs : -1;
 }
 
+std::string ping_text(int64_t ping) { return std::to_string(ping) + " ms"; }
+
 std::string player_name(uintptr_t row) {
     const auto* string = mem::vcall<const uintptr_t*>(
         player_interface(row, offsets::PLAYER_INFO_ENTRY), offsets::PLAYER_INFO_VT_NAME);
@@ -48,21 +52,38 @@ void* name_label(uintptr_t row) {
     return user_info ? mem::read<void*>(user_info + offsets::USER_INFO_NAME_LABEL) : nullptr;
 }
 
+// Shows the ping where the game has its latency icon. Without a ping the icon stays.
+bool show_in_ping_column(uintptr_t row, int64_t ping) {
+    // The game shows another icon when the latency changes, so the text always goes with this one.
+    void* const place = mem::read<void*>(row + offsets::RESULT_ROW_LATENCY_ICONS[0]);
+    if (ping < 0) {
+        game::ui::hide_text_instead(place);
+        return false;
+    }
+    if (!game::ui::show_text_instead(place, name_label(row), ping_text(ping), kExtraLeft))
+        return false;
+    for (const uintptr_t icon : offsets::RESULT_ROW_LATENCY_ICONS)
+        game::ui::set_visible(mem::read<void*>(row + icon), false);
+    return true;
+}
+
 void hk_fill_row(uintptr_t row) {
     hookguard::Scope guard;
     o_fill_row(row);
-    const bool with_ping = features::result_ping::enabled;
+    const bool    with_ping = features::result_ping::enabled;
+    const int64_t ping      = with_ping ? ping_ms(row) : -1;
+    const bool    in_column = show_in_ping_column(row, ping);
     if (!with_ping && !features::encounters::enabled) return;
 
     const std::string name = player_name(row);
-    const int64_t     ping = with_ping ? ping_ms(row) : -1;
     if (with_ping)
-        logger::write("[result ping] %lld ms, name %s\n", static_cast<long long>(ping),
-                      name.empty() ? "missing" : "found");
+        logger::write("[result ping] %lld ms, name %s, %s\n", static_cast<long long>(ping),
+                      name.empty() ? "missing" : "found",
+                      in_column ? "in the ping column" : "not in the ping column");
     if (name.empty()) return;
 
     std::string details;
-    if (ping >= 0) details += "  " + std::to_string(ping) + " ms";
+    if (ping >= 0 && !in_column) details += "  " + ping_text(ping);
     const std::string note = features::encounters::note(name);
     if (!note.empty()) details += "  (" + note + ")";
     if (!details.empty()) game::ui::set_text(name_label(row), name + details);

@@ -355,7 +355,8 @@ static void render_visuals_tab(bool& changed) {
     ImGui::EndDisabled();
     ImGui::BeginDisabled(!features::result_ping::available());
     changed |= ImGui::Checkbox("Show ping in race results", &features::result_ping::enabled);
-    ImGui::SetItemTooltip("Adds each player's ping next to the name after a multiplayer race.");
+    ImGui::SetItemTooltip("Shows each player's ping in milliseconds instead of the connection icon\n"
+                          "after a multiplayer race.");
     ImGui::EndDisabled();
     if (!features::result_ping::available())
         ImGui::TextDisabled("Ping in race results: not available on this game build");

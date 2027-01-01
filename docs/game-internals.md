@@ -498,8 +498,11 @@ container (`sub_1449873d0`).
 
 ### Ping in the results
 
-`features/result_ping.cpp` writes the ping into the name label. The game spells its icons there
-`lattency_icon_*`; `connection_icon` elsewhere only means "online".
+The ping column of the multiplayer results has no text, only three icons
+(`RESULT_ROW_LATENCY_ICONS`), and `FILL_RESULT_ROW_RVA` shows one of them by the latency level.
+`features/result_ping.cpp` shows a copy of the row's name label instead, which also has the right
+color on your own white row. The game spells the icons `lattency_icon_*`; `connection_icon`
+elsewhere only means "online".
 
 ### Names above cars
 

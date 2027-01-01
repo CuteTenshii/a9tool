@@ -477,6 +477,7 @@ namespace offsets {
     constexpr uintptr_t FILL_RESULT_ROW_RVA  = 0x29e6790;
     constexpr uintptr_t RESULT_ROW_PLAYER    = 0x18;
     constexpr uintptr_t RESULT_ROW_USER_INFO = 0xa8;
+    constexpr uintptr_t RESULT_ROW_LATENCY_ICONS[] = {0x80, 0x88, 0x90}; // good, bad, very bad
     constexpr uintptr_t USER_INFO_NAME_LABEL = 0x08;
     // void(widget, opponent): fills one opponent of the multiplayer loading screen. The opponent
     // starts with the name, a string*.
