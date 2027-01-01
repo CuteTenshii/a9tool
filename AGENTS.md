@@ -132,8 +132,8 @@ Start every failure investigation here, not in theories.
 
 - All feature logic runs inside the `Race::Update` trampoline on the game thread; the
   overlay runs in `Present`.
-- `features/lifecycle.cpp` installs, runs and stops every feature. `game/race.cpp` and
-  `game/screens.cpp` only report to it.
+- `features/lifecycle.cpp` installs, runs and stops every feature. Code in `game/` only
+  reports to it through callbacks and never includes a feature.
 - Every hook body opens with `hookguard::Scope`. Shutdown drains that count before freeing
   anything, or stays resident but inert, because a manual-mapped image cannot be unmapped.
 - INSERT toggles the menu. END unloads and releases the one-instance mutex, so injecting
@@ -192,7 +192,7 @@ Sections of `docs/game-internals.md`:
 |---|---|
 | [Cars and racers](docs/game-internals.md#cars-and-racers) | `game/car.cpp`, `racer_state`, invulnerability, nitro, speed hack, `respawn.cpp` |
 | [Driving and AI](docs/game-internals.md#driving-and-ai) | auto-pilot, `speedrun.cpp`, `corners.cpp`, `route.cpp`, `rivals.cpp`, `pickups.cpp`, `countdown.cpp`, `game/ai_steering.cpp` |
-| [Race goals and restarts](docs/game-internals.md#race-goals-and-restarts) | goals, `restart.cpp`, `best_time.cpp` |
+| [Race goals and restarts](docs/game-internals.md#race-goals-and-restarts) | goals, `restart.cpp`, `best_time.cpp`, `game/requests.cpp` |
 | [Rewards and claims](docs/game-internals.md#rewards-and-claims) | claims, credits multiplier, card packs, `season.cpp`, `collector.cpp`, `map_rewards.cpp`, `car_unlock.cpp`, `car_assembly.cpp`, `car_spoof.cpp`, `star_up.cpp`, `auto_upgrade.cpp`, `car_news.cpp`, `reward_screens.cpp`, `reward_names.cpp` |
 | [Farms](docs/game-internals.md#farms) | `farm.cpp`, `refill_popup.cpp`, `daily_event.cpp`, `special_event.cpp`, `game/screens.cpp` |
 | [Replay](docs/game-internals.md#replay) | `replay.cpp`, the HUD and ESP during a replay |

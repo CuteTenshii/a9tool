@@ -14,6 +14,7 @@
 #include "../speedhack.h"
 #include "../speedrun.h"
 #include "../../game/race.h"
+#include "../../game/requests.h"
 #include <imgui.h>
 #include <algorithm>
 
@@ -163,12 +164,12 @@ static void render_race_rules(bool& changed) {
     ImGui::SetItemTooltip("Starts the race without the 3-2-1. Only in career races and\n"
                           "daily events.");
     ImGui::EndDisabled();
-    ImGui::BeginDisabled(!features::goals::available());
+    ImGui::BeginDisabled(!game::requests::available());
     changed |= ImGui::Checkbox("Complete all race goals", &features::goals::enabled);
     ImGui::SetItemTooltip("Reports the position and stats each goal asks for when\n"
                           "the race ends. The server can still refuse them.");
     ImGui::EndDisabled();
-    if (!features::goals::available())
+    if (!game::requests::available())
         ImGui::TextDisabled("Race goals: not available on this game build");
     ImGui::BeginDisabled(!features::restart::available());
     changed |= ImGui::Checkbox("Free restart", &features::restart::enabled);

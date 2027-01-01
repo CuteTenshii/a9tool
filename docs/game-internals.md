@@ -142,8 +142,10 @@ Race goals override the end-of-race check `GOAL_MET_RVA` and the display states 
 race stat per case.
 
 Career races use neither. They send a RaceStats through `CAREER_FINISH_RACE_RVA` (it holds
-the string `CareerFinishRace`), and the flag shows the profile's answer. The hook there raises
-only the stats the race's goals need.
+the string `CareerFinishRace`), and the flag shows the profile's answer. `game/requests.cpp`
+hooks it with the other start and finish requests, and `features/goals.cpp` raises only the
+stats the race's goals need. That has to come last in `lifecycle.cpp`: the best times and the
+drive log need the real stats.
 
 - The id in that request is new for every attempt. The event id comes from the start request
   before it (`CAREER_START_RACE_RVA`).

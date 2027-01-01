@@ -1,7 +1,7 @@
 #include "sections.h"
 #include "../farm.h"
 #include "../farm_hud.h"
-#include "../goals.h"
+#include "../../game/requests.h"
 #include <imgui.h>
 #include <algorithm>
 
@@ -42,7 +42,7 @@ void features::menu::farm_section(bool& changed) {
                      "\"Complete all race goals\" to win them all. Only spends tokens\n"
                      "if you allow it below.\n"
                      "Turned on during a daily event race, it takes that race over.");
-    ImGui::BeginDisabled(!features::goals::special_events_available());
+    ImGui::BeginDisabled(!game::requests::special_events_available());
     render_farm_mode("Special event", Mode::SpecialEvent,
                      "Start a race in a Showroom event, or in an event made of several\n"
                      "races: that stage or race is repeated until its rewards are\n"

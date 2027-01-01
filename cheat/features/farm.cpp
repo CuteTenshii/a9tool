@@ -9,6 +9,7 @@
 #include "../game/multiplayer.h"
 #include "../game/race.h"
 #include "../game/refill_popup.h"
+#include "../game/requests.h"
 #include "../game/screens.h"
 #include "../game/special_event.h"
 #include "../offsets.h"
@@ -1249,7 +1250,7 @@ void features::farm::init(uintptr_t base) {
 }
 
 bool features::farm::available() {
-    return s_ready && game::screens::available() && features::goals::available();
+    return s_ready && game::screens::available() && game::requests::available();
 }
 
 bool features::farm::enabled() { return s_enabled; }

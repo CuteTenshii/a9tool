@@ -112,6 +112,72 @@ void after_hud_update(uintptr_t hud) {
 // The replay screen covers the race's.
 bool keep_hud_shown() { return replay_hud::enabled && replay::playing(); }
 
+bool on_career_starting(const game::requests::Start& start) {
+    const int32_t event_id = *static_cast<const int32_t*>(start.event_id);
+    goals::career_starting(event_id);
+    farm::race_started(farm::Mode::Career, event_id, start.car_id);
+    best_time::career_starting(event_id);
+    rivals::race_starting();
+    game::set_solo_race(true);
+    return !restart::career_starting(event_id, start.car_id, start.option, start.callback);
+}
+
+bool on_daily_event_starting(const game::requests::Start& start) {
+    best_time::daily_event_starting(start.event_id);
+    rivals::race_starting();
+    game::set_solo_race(true);
+    const bool send = !restart::daily_event_starting(start.event_id, start.car_id, start.option,
+                                                     start.callback);
+    // A free restart goes on with the goals of the attempt that was paid for.
+    if (send) goals::daily_event_starting(start.car_id);
+    farm::race_started(farm::Mode::DailyEvent, 0, start.car_id);
+    return send;
+}
+
+bool on_special_event_starting(const game::requests::Start& start) {
+    restart::other_race_starting();
+    rivals::race_starting();
+    game::set_solo_race(true);
+    goals::special_event_starting(*static_cast<const int32_t*>(start.event_id), start.stage_id,
+                                  start.car_id);
+    farm::race_started(farm::Mode::SpecialEvent, start.stage_id, start.car_id);
+    return true;
+}
+
+bool on_race_starting(const game::requests::Start& start) {
+    switch (start.race) {
+        case game::requests::Race::Career:       return on_career_starting(start);
+        case game::requests::Race::DailyEvent:   return on_daily_event_starting(start);
+        case game::requests::Race::SpecialEvent: return on_special_event_starting(start);
+    }
+    return true;
+}
+
+void on_race_finishing(const game::requests::Finish& finish) {
+    const bool special = finish.race == game::requests::Race::SpecialEvent;
+    if (!special) restart::race_finishing(finish.attempt_id);
+    drive_log::race_finished(finish.stats);
+    game::set_solo_race(false);
+    pickups::race_over();
+    if (!special) best_time::race_finished(finish.stats);
+    // Last: it changes the stats the others need to be real.
+    goals::race_finishing(finish);
+}
+
+void on_race_finished(const game::requests::Finish&) { farm::race_finished(); }
+
+void on_request_sent(game::requests::Event event) {
+    using game::requests::Event;
+    switch (event) {
+        case Event::RaceCancelled:        farm::race_cancelled(); break;
+        case Event::MatchmakingStarted:   farm::multiplayer_matchmaking_started(); break;
+        case Event::MatchmakingCancelled: farm::multiplayer_matchmaking_cancelled(); break;
+        case Event::RaceStarted:          farm::race_started(farm::Mode::Multiplayer, 0, 0); break;
+        case Event::RaceFinished:         farm::race_finished(); break;
+        case Event::RewardsClaimed:       farm::multiplayer_rewards_claim_requested(); break;
+    }
+}
+
 void on_screen_changing(const game::screens::Screen& screen, const char* what) {
     farm::screen_changed(screen.vtable, what, screen.state);
 }
@@ -193,7 +259,8 @@ void features::lifecycle::install() {
     auto_upgrade::init(base);
     car_news::install_hook(base);
     game::text::install_hook(base);
-    game::requests::install_hook(base);
+    game::requests::install_hooks(base, { on_race_starting, on_race_finishing, on_race_finished,
+                                          on_request_sent });
     evidence::install_hook(base);
     claims::install_hook(base);
     multiplier::install_hook(base);
