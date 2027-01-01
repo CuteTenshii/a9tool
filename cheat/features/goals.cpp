@@ -2,6 +2,8 @@
 #include "best_time.h"
 #include "../game/career.h"
 #include "../game/daily_event.h"
+#include "../game/race.h"
+#include "../game/screens.h"
 #include "../game/special_event.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
@@ -235,6 +237,7 @@ int64_t hk_career_start(void* service, const int32_t* event_id, const int32_t* c
     features::farm::race_started(features::farm::Mode::Career, *event_id, *car_id);
     features::best_time::career_starting(*event_id);
     features::rivals::race_starting();
+    game::set_solo_race(true);
     if (features::restart::career_starting(*event_id, *car_id, option, callback)) return 0;
     return o_career_start(service, event_id, car_id, option, callback);
 }
@@ -244,12 +247,13 @@ int64_t hk_event_start(void* service, const void* event_id, const int32_t* car_i
     hookguard::Scope guard;
     features::best_time::daily_event_starting(event_id);
     features::rivals::race_starting();
+    game::set_solo_race(true);
     if (features::restart::daily_event_starting(event_id, *car_id, option, callback)) {
         features::farm::race_started(features::farm::Mode::DailyEvent, 0, *car_id);
         return 0;
     }
     s_event_conditions = conditions_of_rewards(
-        game::daily_event::goals(features::farm::event_hub()), game::daily_event::progress,
+        game::daily_event::goals(game::screens::event_hub()), game::daily_event::progress,
         game::daily_event::conditions);
     logger::write("[goals] daily event started with car %d, %d condition(s) left to meet\n", *car_id,
                   static_cast<int>(s_event_conditions.size()));
@@ -262,8 +266,9 @@ int64_t hk_vault_start(void* service, const int32_t* event_id, const int32_t* st
     hookguard::Scope guard;
     features::restart::other_race_starting();
     features::rivals::race_starting();
+    game::set_solo_race(true);
     s_event_conditions = conditions_of_rewards(
-        game::special_event::goals(features::farm::special_event_hub()),
+        game::special_event::goals(game::screens::special_event_hub()),
         game::special_event::progress, game::special_event::conditions);
     logger::write("[goals] special event %d stage %d started with car %d, %d condition(s) left to "
                   "meet\n", *event_id, *stage_id, *car_id,
@@ -305,7 +310,7 @@ void log_finish(const char* race, int32_t event_id, const uint8_t* stats, size_t
                   event_id, stats[offsets::RACE_STATS_POSITION], static_cast<int>(conditions),
                   features::goals::enabled ? "completing them" : "reporting real stats");
     features::drive_log::race_finished(stats);
-    features::rivals::race_over();
+    game::set_solo_race(false);
     features::pickups::race_over();
 }
 

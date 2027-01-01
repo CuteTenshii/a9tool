@@ -9,7 +9,10 @@ add_library(cheat SHARED
     game/requests.cpp
     game/camera_pose.cpp
     game/hud.cpp
+    game/menus.cpp
     game/player.cpp
+    game/screens.cpp
+    game/wallet.cpp
     game/text.cpp
     game/ui.cpp
     game/racer_state.cpp

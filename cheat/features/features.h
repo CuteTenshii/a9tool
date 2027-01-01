@@ -194,12 +194,8 @@ namespace rivals {
     // Never true for the player's car, nor before it is known. Safe from any thread.
     bool is_dumb(uintptr_t car);
 
-    // Reported by the race requests, so that other kinds of races are left alone.
+    // Reported by the requests that start a solo race.
     void race_starting();
-    void race_over();
-
-    // A career race, daily event or special event was started and has not finished yet.
-    bool solo_race();
 
     // Call once per race step with the player's car, or 0 when there is none. Game thread only.
     void tick(uintptr_t player_car, int64_t delta_us);
@@ -391,9 +387,6 @@ namespace reconnect {
 
     // False when the game's function was not found on this build.
     bool available();
-
-    // The game is in its menus: no race, and no loading screen before one.
-    bool in_menus();
 
     // True while it can be done, which is only in the menus.
     bool ready();
@@ -754,7 +747,7 @@ namespace farm {
     extern int32_t stop_at_hour;
     extern int32_t stop_at_minute;
 
-    void install_hook(uintptr_t base);
+    void init(uintptr_t base);
     // Turning one mode on turns the others off.
     void set_enabled(Mode mode, bool on);
     void disable();
@@ -764,21 +757,12 @@ namespace farm {
     // Forgets why the last run ended.
     void dismiss_summary();
 
-    // The open daily event hub, also while a race runs above it, or null. Game thread only.
-    void* event_hub();
-    // The same for the hub of a special event's stage.
-    void* special_event_hub();
+    // Does the next step once the screen in front is ready for it. Call between two messages of the
+    // game's loop, where a screen may be opened. Game thread only.
+    void tick();
 
-    // The screen in front, or null while it takes no input or another one opens or closes.
-    // Game thread only.
-    void* front_screen();
-
-    // Writes the open screens to the log, front to back, with what decides if they are clickable.
-    void log_screens(uintptr_t slot);
-
-    // The topmost screen that takes input, was shown at least shown_ms ago and has this function
-    // in its vtable, or null. Game thread only.
-    void* clickable_screen(uintptr_t slot, uintptr_t function_rva, uint64_t shown_ms);
+    // Logs it while the farm is on.
+    void screen_changed(uintptr_t vtable, const char* what, int32_t state);
 
     // The current race belongs to the farm, so the auto-pilot should drive it.
     bool driving();

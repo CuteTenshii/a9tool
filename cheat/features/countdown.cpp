@@ -1,4 +1,5 @@
 #include "features.h"
+#include "../game/race.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
@@ -26,7 +27,7 @@ void toggle(uint32_t* flag) {
 
 void hk_start_countdown(void* race) {
     hookguard::Scope guard;
-    if (!features::countdown::skip_enabled || !features::rivals::solo_race()) {
+    if (!features::countdown::skip_enabled || !game::solo_race()) {
         o_start_countdown(race);
         return;
     }

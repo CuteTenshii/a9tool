@@ -29,12 +29,17 @@ static uintptr_t    s_base        = 0;
 static game::RaceCallbacks s_callbacks{};
 
 static std::atomic<ULONGLONG> s_last_update{0};
+static std::atomic<bool>      s_solo_race{false};
 
 // The game stops updating a race when it ends without clearing its racers.
 bool game::race_running() {
     constexpr ULONGLONG kStaleMs = 500;
     return GetTickCount64() - s_last_update.load(std::memory_order_relaxed) < kStaleMs;
 }
+
+bool game::solo_race() { return s_solo_race.load(); }
+
+void game::set_solo_race(bool running) { s_solo_race = running; }
 
 static bool is_valid_ptr(const void* p) {
     uintptr_t a = reinterpret_cast<uintptr_t>(p);

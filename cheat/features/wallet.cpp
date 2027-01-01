@@ -1,4 +1,5 @@
 #include "features.h"
+#include "../game/wallet.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
@@ -57,15 +58,9 @@ int32_t features::wallet::real_tokens() { return s_real_tokens.load(); }
 
 static bool read_balance(void* provider, int32_t currency, int32_t (*real)(),
                          features::wallet::Balance& out) {
-    if (!provider) return false;
-    void*  wallets_out = nullptr;
-    void** wallets     = mem::vcall<void**>(provider, offsets::PROVIDER_VT_WALLETS, &wallets_out);
-    if (!wallets || !*wallets) return false;
-    void* wallet = nullptr;
-    mem::vcall<void*>(*wallets, offsets::WALLETS_VT_GET, &wallet, &currency);
+    void* const wallet = game::wallet::find(provider, currency);
     if (!wallet) return false;
-    int32_t balance = 0;
-    out.shown = *mem::vcall<int32_t*>(wallet, offsets::WALLET_VT_BALANCE, &balance);
+    out.shown = game::wallet::balance(wallet);
     // The replaced getter has just stored the real one.
     out.real  = features::wallet::available() ? real() : out.shown;
     return true;

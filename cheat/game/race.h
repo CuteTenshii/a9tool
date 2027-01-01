@@ -27,6 +27,11 @@ extern bool          g_hooks_live;
 // False once the race on screen has ended, even though its last snapshots remain.
 bool race_running();
 
+// A career race, daily event or special event was started and has not finished yet. Reported by
+// the requests that start and finish one. Any thread.
+bool solo_race();
+void set_solo_race(bool running);
+
 struct RaceStep {
     uintptr_t car;          // the player's; 0 when there is none, like the two below
     uintptr_t physics;

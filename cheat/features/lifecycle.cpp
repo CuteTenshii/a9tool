@@ -8,10 +8,16 @@
 #include "../game/build_guard.h"
 #include "../game/car.h"
 #include "../game/career.h"
+#include "../game/daily_event.h"
 #include "../game/hud.h"
+#include "../game/menus.h"
+#include "../game/multiplayer.h"
 #include "../game/race.h"
 #include "../game/racer_state.h"
+#include "../game/refill_popup.h"
 #include "../game/requests.h"
+#include "../game/screens.h"
+#include "../game/special_event.h"
 #include "../game/text.h"
 #include "../offsets.h"
 #include "../utils/memory.h"
@@ -41,6 +47,25 @@ void on_race_step(const game::RaceStep& step) {
     rivals::tick(step.car, step.delta_us);
     pickups::tick(step.car, step.new_race);
     encounters::race_tick();
+}
+
+void on_screen_changing(const game::screens::Screen& screen, const char* what) {
+    farm::screen_changed(screen.vtable, what, screen.state);
+}
+
+void on_screen_changed(void* screen, int32_t state) {
+    if (state == offsets::SCREEN_STATE_SHOWN) claims::screen_shown(screen);
+    // Lists can still be filling when shown, so they are read again on the way out.
+    if (state == offsets::SCREEN_STATE_SHOWN || state == offsets::SCREEN_STATE_LEAVING)
+        auto_upgrade::note_lent_cars(screen);
+}
+
+void between_messages() {
+    restart::tick();
+    best_time::tick_screens();
+    farm::tick();
+    reconnect::tick();
+    player_profile::tick();
 }
 
 void stop_workers() {
@@ -86,6 +111,7 @@ void features::lifecycle::install() {
     underpowered::install_hook(base);
     hints::install_hook(base);
     analytics::install_hook(base);
+    game::menus::init(base);
     reconnect::init(base);
     player_profile::init(base);
     game::hud::install_hook(base);
@@ -108,7 +134,12 @@ void features::lifecycle::install() {
     claims::install_hook(base);
     multiplier::install_hook(base);
     ads_block::install_hook(base);
-    farm::install_hook(base);
+    game::daily_event::init(base);
+    game::special_event::init(base);
+    game::refill_popup::init(base);
+    game::multiplayer::init(base);
+    game::screens::install_hooks(base, { on_screen_changing, on_screen_changed, between_messages });
+    farm::init(base);
     restart::install_hook(base);
     reward_screens::install_hook(base);
     screen_log::install_hook(base);

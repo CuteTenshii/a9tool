@@ -1,18 +1,16 @@
 #include "features.h"
-#include "best_time.h"
 #include "notify.h"
-#include "player_profile.h"
 #include "../game/car.h"
 #include "../game/daily_event.h"
 #include "../game/garage.h"
 #include "../game/multiplayer.h"
 #include "../game/race.h"
 #include "../game/refill_popup.h"
+#include "../game/screens.h"
 #include "../game/special_event.h"
 #include "../offsets.h"
-#include "../utils/caller.h"
-#include "../utils/hook.h"
-#include "../utils/hookguard.h"
+#include "../utils/log.h"
+#include "../utils/memory.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -37,23 +35,13 @@ namespace {
 
 using features::farm::Mode;
 using features::farm::Phase;
+using game::screens::Screen;
+using game::screens::shown_for;
 
-using ScreenOpened_t  = void(*)(void* screen, const void* options);
-using ScreenClosing_t = void(*)(void* screen);
-using ScreenState_t   = void(*)(void* screen, int32_t state);
-using LoopDepth_t     = size_t(*)(void* loop);
-using IsClickable_t   = bool(*)(void* screen);
 using Click_t         = void(*)(void* screen);
 using SelectEvent_t   = void(*)(void* map, void* const* item);
 using ClickCar_t      = void(*)(void* clicks, const int32_t* car_id);
 using WidgetButton_t  = void**(*)(void* widget, void** out);
-
-struct Screen {
-    void*     object;
-    uintptr_t vtable;
-    ULONGLONG shown_at;
-    int32_t   state;
-};
 
 // Which screens the farm goes through. An Activation event is made of several races.
 enum class Place { Career, DailyEvent, SpecialEvent, Activation, Multiplayer };
@@ -81,10 +69,8 @@ struct TokenButton {
 constexpr ULONGLONG kTickMs           = 100;
 constexpr ULONGLONG kSlowTickMs       = 350;
 constexpr ULONGLONG kPressGapMs       = 500;
-constexpr ULONGLONG kSettleMs         = 300;
 constexpr ULONGLONG kListSettleMs     = 1000;
 constexpr ULONGLONG kTrustMs          = 2000;
-constexpr ULONGLONG kMaxTransitionMs  = 3000;
 constexpr ULONGLONG kMultiplierWaitMs = 6000;
 constexpr ULONGLONG kStepTimeoutMs    = 60000;
 constexpr ULONGLONG kStartWaitMs      = 6000;
@@ -92,12 +78,6 @@ constexpr ULONGLONG kRefillWaitMs     = 10000;
 constexpr int32_t   kMaxHubRetries    = 3;
 constexpr float     kMovingSpeed      = 2.0f;   // m/s: skips the countdown
 
-ScreenOpened_t  o_screen_opened  = nullptr;
-ScreenClosing_t o_screen_closing = nullptr;
-ScreenState_t   o_screen_state   = nullptr;
-LoopDepth_t     o_loop_depth     = nullptr;
-LoopDepth_t     s_open_depth     = nullptr;
-IsClickable_t   s_is_clickable   = nullptr;
 Click_t         s_click_play     = nullptr;
 Click_t         s_click_start    = nullptr;
 Click_t         s_click_anyway   = nullptr;
@@ -114,10 +94,9 @@ Click_t         s_click_pay_vault_tickets = nullptr;
 Click_t         s_click_spend_yes = nullptr;
 WidgetButton_t  s_widget_button  = nullptr;
 uintptr_t       s_base           = 0;
-bool            s_hooked         = false;
+bool            s_ready          = false;
 
 // Game thread only.
-std::vector<Screen>  s_screens;
 // Kept while the farm is off too, so it can take over a race that is already running.
 std::optional<CurrentRace> s_current_race;
 ULONGLONG            s_next_tick  = 0;
@@ -149,7 +128,6 @@ std::atomic<int32_t>   s_event_id{0};
 std::atomic<int32_t>   s_car_id{0};
 std::atomic<int32_t>   s_races{0};
 std::atomic<int32_t>   s_tokens_spent{0};
-std::atomic<DWORD>     s_game_thread{0};
 std::atomic<int32_t>   s_start_minute{0};   // of the local day
 std::atomic<ULONGLONG> s_started_at{0};
 std::atomic<ULONGLONG> s_last_finish_at{0};
@@ -194,67 +172,9 @@ void finish(const char* detail) {
     features::notify::push(features::notify::Kind::Info, "Auto-farm finished", detail);
 }
 
-void forget(const void* screen) {
-    std::erase_if(s_screens, [&](const Screen& s) {
-        return s.object == screen || !mem::has_vtable(s.object, s.vtable);
-    });
-}
-
-bool is_clickable(const Screen& screen) {
-    if (screen.state > offsets::SCREEN_STATE_SHOWN) return false;
-    const uintptr_t window = mem::read<uintptr_t>(address(screen.object) + offsets::SCREEN_WINDOW);
-    uintptr_t       content = 0;
-    return mem::safe_read(window + offsets::WINDOW_CONTENT, &content, sizeof(content)) &&
-           content && s_is_clickable(screen.object);
-}
-
-bool shown_for(const Screen& screen, ULONGLONG ms) {
-    return GetTickCount64() - screen.shown_at >= ms;
-}
-
 // A new screen can still show old or partial data: enough to press a button that is ready, not
 // to end the run or spend tokens.
 bool is_trusted(const Screen& screen) { return shown_for(screen, kTrustMs); }
-
-// The game drops a click made while another screen opens or closes, or starts a broken race.
-bool is_changing(const Screen& screen) {
-    if (!shown_for(screen, kSettleMs)) return true;
-    const bool moving = screen.state == offsets::SCREEN_STATE_APPEARING ||
-                        screen.state == offsets::SCREEN_STATE_LEAVING;
-    return moving && !shown_for(screen, kMaxTransitionMs);
-}
-
-void remember(void* screen, const char* what, int32_t state) {
-    s_game_thread = GetCurrentThreadId();
-    forget(screen);
-    s_screens.push_back({ screen, mem::read<uintptr_t>(address(screen)), GetTickCount64(),
-                          state });
-    if (s_enabled)
-        logger::write("[farm] screen %s: vt=+0x%llx state=%d\n", what,
-                      static_cast<unsigned long long>(s_screens.back().vtable - s_base), state);
-}
-
-void hk_screen_opened(void* screen, const void* options) {
-    hookguard::Scope guard;
-    remember(screen, "opened", 0);
-    o_screen_opened(screen, options);
-}
-
-void hk_screen_state(void* screen, int32_t state) {
-    hookguard::Scope guard;
-    remember(screen, "changed", state);
-    o_screen_state(screen, state);
-    if (state == offsets::SCREEN_STATE_SHOWN) features::claims::screen_shown(screen);
-    // Lists can still be filling when shown, so they are read again on the way out.
-    if (state == offsets::SCREEN_STATE_SHOWN || state == offsets::SCREEN_STATE_LEAVING)
-        features::auto_upgrade::note_lent_cars(screen);
-}
-
-void hk_screen_closing(void* screen) {
-    hookguard::Scope guard;
-    forget(screen);
-    o_screen_closing(screen);
-}
 
 void* state_of_button(uintptr_t button) {
     if (!button) return nullptr;
@@ -588,8 +508,8 @@ void claim_tickets(const Screen& popup) {
     }
     game::solo_rewards::Tickets tickets{};
     const bool arrived = read_tickets(s_place == Place::SpecialEvent
-                                          ? features::farm::special_event_hub()
-                                          : features::farm::event_hub(), tickets) &&
+                                          ? game::screens::special_event_hub()
+                                          : game::screens::event_hub(), tickets) &&
                          tickets.owned > s_ticket_claim.owned_before;
     if (!arrived && GetTickCount64() - s_ticket_claim.since < kRefillWaitMs) return;
     logger::write("[farm] closing the ticket popup: claim pressed=%d, %u ticket(s), %u before\n",
@@ -1111,7 +1031,7 @@ ULONGLONG settle_ms(const Screen& screen) {
     const uintptr_t kind = screen.vtable - s_base;
     if (kind == offsets::SPEND_POPUP_VTABLE_RVA) return kTrustMs;
     if (is_map(screen) || kind == offsets::REPLAY_POPUP_VTABLE_RVA) return kListSettleMs;
-    return kSettleMs;
+    return game::screens::SETTLE_MS;
 }
 
 // Every look at these writes to the log.
@@ -1122,17 +1042,9 @@ bool is_checked_slowly(const Screen& screen) {
            kind == offsets::VAULT_TICKET_POPUP_VTABLE_RVA;
 }
 
-const Screen* front() {
-    forget(nullptr);
-    if (std::any_of(s_screens.begin(), s_screens.end(), is_changing)) return nullptr;
-    // A screen under a popup takes no input, so the last one that does is the one in front.
-    const auto screen = std::find_if(s_screens.rbegin(), s_screens.rend(), is_clickable);
-    return screen == s_screens.rend() ? nullptr : &*screen;
-}
-
 // The screen in front, once it has settled. Null while there is nothing to act on.
 const Screen* settled_front(ULONGLONG now) {
-    const Screen* const front = ::front();
+    const Screen* const front = game::screens::front();
     if (!front || !shown_for(*front, settle_ms(*front))) return nullptr;
     if (is_checked_slowly(*front)) s_next_tick = now + kSlowTickMs;
     return front;
@@ -1188,7 +1100,7 @@ bool take_over_running_race() {
 
 // Opening an event only returns after the next screen has closed, and the ticks for that
 // screen arrive in the meantime. So nothing here may rely on state from before a click.
-void tick() {
+void advance() {
     const ULONGLONG now = GetTickCount64();
     if (!s_enabled || now < s_next_tick) return;
     s_next_tick = now + kTickMs;
@@ -1213,9 +1125,9 @@ void tick() {
         return;
     }
     if (GetTickCount64() - s_phase_since > kStepTimeoutMs) {
-        if (!s_screens.empty())
+        if (const Screen* const last = game::screens::newest())
             logger::write("[farm] top screen: vt=+0x%llx\n",
-                          static_cast<unsigned long long>(s_screens.back().vtable - s_base));
+                          static_cast<unsigned long long>(last->vtable - s_base));
         stop(timeout_reason(phase));
         return;
     }
@@ -1280,63 +1192,22 @@ void tick() {
     }
 }
 
-void* topmost(bool (*matches)(const void* screen)) {
-    forget(nullptr);
-    const auto screen = std::find_if(s_screens.rbegin(), s_screens.rend(),
-                                     [&](const Screen& s) { return matches(s.object); });
-    return screen == s_screens.rend() ? nullptr : screen->object;
-}
-
 Place place_of_race(Mode mode) {
     switch (mode) {
         case Mode::Career:       return Place::Career;
         case Mode::SpecialEvent: return Place::SpecialEvent;
         case Mode::Multiplayer:  return Place::Multiplayer;
         default:
-            return topmost(game::daily_event::is_activation_hub) ? Place::Activation
-                                                                 : Place::DailyEvent;
+            return game::screens::topmost(game::daily_event::is_activation_hub) ? Place::Activation
+                                                                                : Place::DailyEvent;
     }
-}
-
-struct LoopCalls {
-    uint32_t passed;
-    uint32_t other_caller;
-    uint32_t other_thread;
-    uint32_t closing;
-};
-LoopCalls s_loop_calls{};
-
-size_t hk_loop_depth(void* loop) {
-    hookguard::Scope guard;
-    const uintptr_t caller = address(CALLER_ADDRESS());
-    const size_t    depth  = o_loop_depth(loop);
-    // A loop on its way out must not be entered again.
-    if (caller != s_base + offsets::LOOP_FRAME_RETURN_RVA) {
-        ++s_loop_calls.other_caller;
-    } else if (GetCurrentThreadId() != s_game_thread) {
-        ++s_loop_calls.other_thread;
-    } else if (s_open_depth(loop) != depth) {
-        ++s_loop_calls.closing;
-    } else {
-        ++s_loop_calls.passed;
-        features::restart::tick();
-        features::best_time::tick_screens();
-        tick();
-        features::reconnect::tick();
-        features::player_profile::tick();
-    }
-    return depth;
 }
 
 } // namespace
 
-void features::farm::install_hook(uintptr_t base) {
+void features::farm::init(uintptr_t base) {
     s_base = base;
-    game::daily_event::init(base);
-    game::special_event::init(base);
-    game::refill_popup::init(base);
-    game::multiplayer::init(base);
-    for (const uintptr_t rva : { offsets::SCREEN_CLICKABLE_RVA, offsets::MAP_PLAY_CLICK_RVA,
+    for (const uintptr_t rva : { offsets::MAP_PLAY_CLICK_RVA,
                                  offsets::MAP_SELECT_RVA, offsets::CAR_LIST_CLICK_RVA,
                                  offsets::REPLAY_ANYWAY_CLICK_RVA,
                                  offsets::EVENT_HUB_RACE_CLICK_RVA,
@@ -1349,13 +1220,11 @@ void features::farm::install_hook(uintptr_t base) {
                                  offsets::REFILL_TOKENS_CLICK_RVA,
                                  offsets::EVENT_TICKET_TOKENS_CLICK_RVA,
                                  offsets::VAULT_TICKET_TOKENS_CLICK_RVA,
-                                 offsets::SPEND_POPUP_YES_CLICK_RVA,
-                                 offsets::LOOP_DEPTH_OPEN_RVA })
+                                 offsets::SPEND_POPUP_YES_CLICK_RVA })
         if (!mem::is_executable_address(base, base + rva)) {
             logger::write("[farm] no usable screen functions on this build\n");
             return;
         }
-    s_is_clickable = reinterpret_cast<IsClickable_t>(base + offsets::SCREEN_CLICKABLE_RVA);
     s_click_play   = reinterpret_cast<Click_t>(base + offsets::MAP_PLAY_CLICK_RVA);
     s_click_start  = reinterpret_cast<Click_t>(base + offsets::CAR_SELECTION_START_CLICK_RVA);
     s_click_anyway = reinterpret_cast<Click_t>(base + offsets::REPLAY_ANYWAY_CLICK_RVA);
@@ -1373,20 +1242,10 @@ void features::farm::install_hook(uintptr_t base) {
         reinterpret_cast<Click_t>(base + offsets::VAULT_TICKET_TOKENS_CLICK_RVA);
     s_click_spend_yes = reinterpret_cast<Click_t>(base + offsets::SPEND_POPUP_YES_CLICK_RVA);
     s_widget_button = reinterpret_cast<WidgetButton_t>(base + offsets::CLAIM_WIDGET_BUTTON_RVA);
-    s_open_depth   = reinterpret_cast<LoopDepth_t>(base + offsets::LOOP_DEPTH_OPEN_RVA);
-
-    // Without the closing hook a closed screen could still be clicked, so it comes first.
-    s_hooked = hook::create("screen_closing", base, offsets::SCREEN_CLOSING_RVA,
-                            hk_screen_closing, &o_screen_closing) &&
-               hook::create("screen_opened", base, offsets::SCREEN_OPENED_RVA,
-                            hk_screen_opened, &o_screen_opened) &&
-               hook::create("screen_state", base, offsets::SCREEN_STATE_RVA,
-                            hk_screen_state, &o_screen_state) &&
-               hook::create("loop_depth", base, offsets::LOOP_DEPTH_RVA,
-                            hk_loop_depth, &o_loop_depth);
+    s_ready = true;
 }
 
-bool features::farm::available() { return s_hooked && features::goals::available(); }
+bool features::farm::available() { return s_ready && game::screens::available() && features::goals::available(); }
 
 bool features::farm::enabled() { return s_enabled; }
 
@@ -1414,48 +1273,6 @@ void features::farm::set_enabled(Mode mode, bool on) {
     logger::write("[farm] turned on, waiting for a %s race\n", mode_name(mode));
 }
 
-void* features::farm::event_hub() {
-    return topmost([](const void* screen) {
-        return game::daily_event::is_hub(screen) || game::daily_event::is_activation_hub(screen);
-    });
-}
-
-void* features::farm::special_event_hub() { return topmost(game::special_event::is_hub); }
-
-void* features::farm::front_screen() {
-    const Screen* const screen = front();
-    return screen ? screen->object : nullptr;
-}
-
-void* features::farm::clickable_screen(uintptr_t slot, uintptr_t function_rva, uint64_t shown_ms) {
-    forget(nullptr);
-    const ULONGLONG now    = GetTickCount64();
-    const auto      screen = std::find_if(s_screens.rbegin(), s_screens.rend(), [&](const Screen& s) {
-        uintptr_t function = 0;
-        return mem::safe_read(s.vtable + slot, &function, sizeof(function)) &&
-               function == s_base + function_rva && now - s.shown_at >= shown_ms && is_clickable(s);
-    });
-    return screen == s_screens.rend() ? nullptr : screen->object;
-}
-
-void features::farm::log_screens(uintptr_t slot) {
-    logger::write("[screens] %d open, message loop: %u calls let through, %u from elsewhere, "
-                  "%u on another thread, %u while closing\n", static_cast<int>(s_screens.size()),
-                  s_loop_calls.passed, s_loop_calls.other_caller, s_loop_calls.other_thread,
-                  s_loop_calls.closing);
-    const ULONGLONG now = GetTickCount64();
-    for (auto s = s_screens.rbegin(); s != s_screens.rend(); ++s) {
-        const bool alive    = mem::has_vtable(s->object, s->vtable);
-        uintptr_t  function = 0;
-        mem::safe_read(s->vtable + slot, &function, sizeof(function));
-        logger::write("[screens]   vt=+0x%llx alive=%d clickable=%d shown for %llu ms, slot "
-                      "0x%llx=+0x%llx\n", static_cast<unsigned long long>(s->vtable - s_base), alive,
-                      alive && is_clickable(*s), now - s->shown_at,
-                      static_cast<unsigned long long>(slot),
-                      static_cast<unsigned long long>(function - s_base));
-    }
-}
-
 features::farm::Status features::farm::status() {
     Status now{};
     now.phase          = s_phase;
@@ -1478,6 +1295,14 @@ void features::farm::dismiss_summary() {
     AcquireSRWLockExclusive(&s_end_lock);
     s_end_reason[0] = '\0';
     ReleaseSRWLockExclusive(&s_end_lock);
+}
+
+void features::farm::tick() { advance(); }
+
+void features::farm::screen_changed(uintptr_t vtable, const char* what, int32_t state) {
+    if (s_enabled)
+        logger::write("[farm] screen %s: vt=+0x%llx state=%d\n", what,
+                      static_cast<unsigned long long>(vtable - s_base), state);
 }
 
 bool features::farm::driving() { return s_enabled && s_phase == Phase::Racing; }

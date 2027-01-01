@@ -1,6 +1,8 @@
 #include "player_profile.h"
 #include "features.h"
 #include "notify.h"
+#include "../game/menus.h"
+#include "../game/screens.h"
 #include "../game/text.h"
 #include "../offsets.h"
 #include "../utils/log.h"
@@ -129,9 +131,9 @@ void features::player_profile::init(uintptr_t base) {
 }
 
 features::player_profile::State features::player_profile::state() {
-    if (!s_open || !farm::available()) return State::Unavailable;
+    if (!s_open || !game::screens::available()) return State::Unavailable;
     if (farm::enabled()) return State::FarmRunning;
-    if (!reconnect::in_menus()) return State::NotInMenus;
+    if (!game::menus::open()) return State::NotInMenus;
     std::lock_guard<std::mutex> lock(s_mutex);
     return s_requested.empty() ? State::Ready : State::Opening;
 }
@@ -152,7 +154,8 @@ void features::player_profile::tick() {
         expired = GetTickCount64() - s_requested_at > kMaxWaitMs;
     }
     const bool  allowed = state() == State::Opening;
-    void* const screen  = allowed ? farm::front_screen() : nullptr;
+    const game::screens::Screen* const front = allowed ? game::screens::front() : nullptr;
+    void* const screen = front ? front->object : nullptr;
     if (allowed && !screen && !expired) return;
     {
         // Cleared first: this function runs again while the profile is open.

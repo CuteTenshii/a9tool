@@ -5,6 +5,7 @@
 #include "../game/car.h"
 #include "../game/daily_event.h"
 #include "../game/race.h"
+#include "../game/screens.h"
 #include "../offsets.h"
 #include "../utils/binfile.h"
 #include "../utils/log.h"
@@ -98,7 +99,7 @@ std::string daily_event_key(const void* event_id) {
 
 // What the game shows as BEST TIME, 0 when there is none.
 int32_t game_best_ms() {
-    const int64_t time_us = game::daily_event::best_time_us(features::farm::event_hub());
+    const int64_t time_us = game::daily_event::best_time_us(game::screens::event_hub());
     return time_us > 0 && time_us < int64_t{kMaxTimeMs} * 1000 ? static_cast<int32_t>(time_us / 1000)
                                                                : 0;
 }
@@ -144,7 +145,7 @@ void watch_open_event() {
     const ULONGLONG now = GetTickCount64();
     if (now < s_next_watch || game::race_running()) return;
     s_next_watch = now + kWatchEveryMs;
-    const void* const id = game::daily_event::event_id(features::farm::event_hub());
+    const void* const id = game::daily_event::event_id(game::screens::event_hub());
     if (!id) return;
     const std::string event   = daily_event_key(id);
     const int32_t     game_ms = game_best_ms();
@@ -231,7 +232,7 @@ bool features::best_time::restart_pending() {
     if (!s_reported) {
         s_reported = true;
         logger::write("[best] no restart after %llu ms\n", kMaxPendingMs);
-        farm::log_screens(offsets::PAUSE_VT_ASK_RESTART);
+        game::screens::log_all(offsets::PAUSE_VT_ASK_RESTART);
     }
     return false;
 }
@@ -261,8 +262,8 @@ void features::best_time::race_finished(const uint8_t* stats) {
 void features::best_time::tick_screens() {
     watch_open_event();
     if (!s_too_slow || !may_restart()) return;
-    void* const pause = farm::clickable_screen(offsets::PAUSE_VT_ASK_RESTART,
-                                               offsets::PAUSE_ASK_RESTART_RVA, kPauseSettleMs);
+    void* const pause = game::screens::clickable(offsets::PAUSE_VT_ASK_RESTART,
+                                                 offsets::PAUSE_ASK_RESTART_RVA, kPauseSettleMs);
     if (pause) {
         confirm_restart(pause);
         return;
@@ -270,7 +271,7 @@ void features::best_time::tick_screens() {
     const ULONGLONG now = GetTickCount64();
     if (now < s_next_pause) return;
     s_next_pause = now + kPauseRetryMs;
-    void* hud = farm::clickable_screen(offsets::HUD_VT_PAUSE, offsets::HUD_PAUSE_RVA, 0);
+    void* hud = game::screens::clickable(offsets::HUD_VT_PAUSE, offsets::HUD_PAUSE_RVA, 0);
     // Does nothing while the menu is already open.
     if (hud) mem::vcall<void>(hud, offsets::HUD_VT_PAUSE);
 }

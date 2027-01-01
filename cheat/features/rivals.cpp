@@ -1,5 +1,6 @@
 #include "features.h"
 #include "../game/car.h"
+#include "../game/race.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
@@ -35,7 +36,6 @@ constexpr float kMovingSpeed = 2.0f;   // m/s: below it the player has no direct
 
 Steer_t                o_steer  = nullptr;
 bool                   s_hooked = false;
-std::atomic<bool>      s_solo_race{false};
 std::atomic<uintptr_t> s_player_car{0};
 std::atomic<int64_t>   s_time_us{0};
 
@@ -113,7 +113,7 @@ bool features::rivals::available() { return s_hooked && speedrun::available(); }
 
 bool features::rivals::is_dumb(uintptr_t car) {
     const uintptr_t player = s_player_car.load();
-    return dumb_enabled && s_solo_race.load() && car && player && car != player;
+    return dumb_enabled && game::solo_race() && car && player && car != player;
 }
 
 void features::rivals::race_starting() {
@@ -121,12 +121,7 @@ void features::rivals::race_starting() {
     s_logged.clear();
     s_time_us    = 0;
     s_player_car = 0;
-    s_solo_race  = true;
 }
-
-void features::rivals::race_over() { s_solo_race = false; }
-
-bool features::rivals::solo_race() { return s_solo_race.load(); }
 
 void features::rivals::tick(uintptr_t player_car, int64_t delta_us) {
     if (player_car) {
