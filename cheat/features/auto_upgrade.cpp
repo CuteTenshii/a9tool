@@ -98,20 +98,9 @@ int64_t s_run_spent  = 0;
 // Only one of them is set, by what the last request was for.
 std::optional<Candidate>     s_pending_stage;
 std::optional<PartCandidate> s_pending_part;
-bool                         s_answered = false;
 
-void on_answer() {
-    s_answered = true;
-    features::claims::claim_ready();
-}
-
-Request  s_request("Upgrade", on_answer, Request::NO_NOTICE);
+Request  s_request("Upgrade", features::claims::claim_ready, Request::NO_NOTICE);
 Callback s_callback(&s_request);
-
-void log_once(bool& logged, const char* what) {
-    if (!logged) logger::write("[upgrade] %s not recognised, cars skipped\n", what);
-    logged = true;
-}
 
 std::string count_of(int32_t count, const char* noun) {
     return std::to_string(count) + " " + noun + (count == 1 ? "" : "s");
@@ -370,7 +359,7 @@ void* find_service(void* provider, uintptr_t slot, uintptr_t rva) {
     void* service = car_service(provider, slot, rva);
     if (!service) {
         static bool s_logged = false;
-        log_once(s_logged, "request service");
+        log_unrecognised(s_logged, "upgrade", "request service", "cars");
     }
     return service;
 }
@@ -421,16 +410,15 @@ void features::auto_upgrade::init(uintptr_t base) {
 }
 
 void features::auto_upgrade::claim_ready(void* provider) {
-    if (!s_base || s_request.waiting() || (!enabled && !s_answered)) return;
+    if (!s_base || s_request.waiting() || (!enabled && !s_request.answered())) return;
 
     std::vector<void*> cars;
     if (!game::garage::read_cars(provider, cars)) {
         static bool s_logged = false;
-        log_once(s_logged, "garage");
+        log_unrecognised(s_logged, "upgrade", "garage", "cars");
         return;
     }
-    if (s_answered) {
-        s_answered = false;
+    if (s_request.take_answer()) {
         check_answer(cars);
     }
     if (!enabled || s_stopped) {

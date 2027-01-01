@@ -271,6 +271,9 @@ namespace wallet {
     bool read_tokens(void* provider, Balance& out);
     bool read_credits(void* provider, Balance& out);
 
+    // Logs both real balances for a feature whose requests should cost nothing. Game thread only.
+    void log_balances(const char* feature, void* provider, const char* when);
+
     // Balances the game last read before spoofing, or -1 if it has not asked yet.
     int32_t real_credits();
     int32_t real_tokens();

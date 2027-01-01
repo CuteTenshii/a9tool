@@ -14,12 +14,6 @@ struct OptionalInt {
 
 uintptr_t s_base = 0;
 
-int32_t int_from(void* object, uintptr_t slot) {
-    int32_t out = 0;
-    mem::vcall<void*>(object, slot, &out);
-    return out;
-}
-
 void* member(const void* popup, uintptr_t offset) {
     return mem::read<void*>(reinterpret_cast<uintptr_t>(popup) + offset);
 }
@@ -75,8 +69,8 @@ bool event_ticket_price(const void* popup, Price& out) {
     OptionalInt raised{};
     mem::vcall<void*>(event, offsets::TICKET_RULES_VT_CAPACITY, &raised);
     const int32_t capacity =
-        raised.present ? raised.value : int_from(settings, offsets::TICKET_SETTINGS_VT_CAPACITY);
-    return full_refill(capacity, int_from(events, offsets::DAILY_EVENTS_VT_TICKETS), *per_ticket,
+        raised.present ? raised.value : mem::vcall_out<int32_t>(settings, offsets::TICKET_SETTINGS_VT_CAPACITY);
+    return full_refill(capacity, mem::vcall_out<int32_t>(events, offsets::DAILY_EVENTS_VT_TICKETS), *per_ticket,
                        out);
 }
 
@@ -85,8 +79,8 @@ bool vault_ticket_price(const void* popup, Price& out) {
     if (!mem::has_vtable(vault, s_base + offsets::VAULT_VTABLE_RVA)) return false;
     Price per_ticket{};
     mem::vcall<void*>(vault, offsets::VAULT_VT_TICKET_PRICE, &per_ticket);
-    return full_refill(int_from(vault, offsets::VAULT_VT_TICKET_CAPACITY),
-                       int_from(vault, offsets::VAULT_VT_TICKETS), per_ticket, out);
+    return full_refill(mem::vcall_out<int32_t>(vault, offsets::VAULT_VT_TICKET_CAPACITY),
+                       mem::vcall_out<int32_t>(vault, offsets::VAULT_VT_TICKETS), per_ticket, out);
 }
 
 } // namespace

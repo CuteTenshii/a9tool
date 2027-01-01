@@ -31,23 +31,16 @@ constexpr uintptr_t kCarPages[] = {
     offsets::MULTIPLAYER_CAR_SELECTION_VTABLE_RVA,
 };
 
-template<size_t N>
-bool is_any_of(void* screen, const uintptr_t (&vtables)[N]) {
-    return std::any_of(std::begin(vtables), std::end(vtables), [&](uintptr_t rva) {
-        return mem::has_vtable(screen, mem::module_base() + rva);
-    });
-}
-
 // The cars of a car list, or the one a car's page is about.
 std::vector<void*> cars_on(void* screen) {
     const auto address = reinterpret_cast<uintptr_t>(screen);
-    if (is_any_of(screen, kCarPages)) {
+    if (mem::has_any_vtable(screen, mem::module_base(), kCarPages)) {
         void* car = nullptr;
         if (!mem::safe_read(address + offsets::CAR_SELECTION_CAR, &car, sizeof(car)) || !car)
             return {};
         return { car };
     }
-    if (!is_any_of(screen, kCarLists)) return {};
+    if (!mem::has_any_vtable(screen, mem::module_base(), kCarLists)) return {};
 
     static_assert(offsets::CAR_LIST_CARS_END == offsets::CAR_LIST_CARS_BEGIN + sizeof(void*));
     void** range[2] = {};

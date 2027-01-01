@@ -1,6 +1,7 @@
 #include "encounters.h"
 #include "features.h"
 #include "../game/hud.h"
+#include "../game/player.h"
 #include "../game/text.h"
 #include "../game/ui.h"
 #include "../offsets.h"
@@ -23,8 +24,6 @@ using SetOpacity_t = void(*)(void* tag_widget, const float* opacity);
 
 // More than the cars in any race.
 constexpr size_t kMaxTags = 32;
-// Longer than any player name; stops a read of something that is not a text.
-constexpr size_t kMaxNameLength = 127;
 // Every new text is laid out again, and a number that changes every frame is hard to read.
 constexpr ULONGLONG kDetailsIntervalMs = 100;
 constexpr int       kNoDistance        = -1;
@@ -128,15 +127,10 @@ uintptr_t name_widget(uintptr_t tag) {
     return 0;
 }
 
-std::string name_of(void* player_info) {
-    const auto* string = mem::vcall<const uintptr_t*>(player_info, offsets::PLAYER_INFO_VT_NAME);
-    return string && *string ? mem::read_string(*string + offsets::STRING_CHARS, kMaxNameLength)
-                             : std::string();
-}
-
 std::string player_name(uintptr_t widget) {
     const uintptr_t player = mem::read<uintptr_t>(widget + offsets::NAME_TAG_PLAYER);
-    return player ? name_of(interface_of(player, offsets::PLAYER_INFO_ENTRY)) : std::string();
+    return player ? game::player::name(interface_of(player, offsets::PLAYER_INFO_ENTRY))
+                  : std::string();
 }
 
 // `restore` puts the game's own text back at once.
@@ -192,7 +186,7 @@ void update_details(uintptr_t hud) {
 void report_own_name(uintptr_t hud) {
     void* const car = own_car(hud);
     if (!car) return;
-    const std::string name = name_of(car);
+    const std::string name = game::player::name(car);
     if (!name.empty()) features::encounters::set_own_name(name);
 }
 

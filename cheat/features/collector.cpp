@@ -34,11 +34,6 @@ Callback s_callback(&s_request);
 // By event. Only compared, never followed.
 std::map<const void*, ULONGLONG> s_retry_at;
 
-void log_once(bool& logged, const char* what) {
-    if (!logged) logger::write("[collector] %s not recognised, rewards skipped\n", what);
-    logged = true;
-}
-
 void log_state(int events, int ready) {
     static int s_last_events = -1;
     static int s_last_ready  = -1;
@@ -56,7 +51,7 @@ void* event_service(void* provider) {
         return service;
 
     static bool s_logged = false;
-    log_once(s_logged, "claim service");
+    log_unrecognised(s_logged, "collector", "claim service", "rewards");
     return nullptr;
 }
 
@@ -77,7 +72,7 @@ void features::collector::claim_ready(void* provider, void* game_modes) {
     std::vector<CollectorRewards> events;
     if (!game::daily_event::collector_rewards(game_modes, events)) {
         static bool s_logged = false;
-        log_once(s_logged, "special event list");
+        log_unrecognised(s_logged, "collector", "special event list", "rewards");
         return;
     }
 

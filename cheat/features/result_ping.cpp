@@ -1,5 +1,6 @@
 #include "encounters.h"
 #include "features.h"
+#include "../game/player.h"
 #include "../game/text.h"
 #include "../game/ui.h"
 #include "../offsets.h"
@@ -13,8 +14,6 @@ namespace {
 
 using FillRow_t = void(*)(uintptr_t row);
 
-// Longer than any player name; stops a read of something that is not a text.
-constexpr size_t  kMaxNameLength     = 127;
 constexpr int64_t kMicrosecondsPerMs = 1000;
 // Fits "2002 ms" in the results font. The row is empty for almost two icon widths to the left.
 constexpr float   kExtraLeft         = 1.25f;
@@ -41,10 +40,7 @@ int64_t ping_ms(uintptr_t row) {
 std::string ping_text(int64_t ping) { return std::to_string(ping) + " ms"; }
 
 std::string player_name(uintptr_t row) {
-    const auto* string = mem::vcall<const uintptr_t*>(
-        player_interface(row, offsets::PLAYER_INFO_ENTRY), offsets::PLAYER_INFO_VT_NAME);
-    return string && *string ? mem::read_string(*string + offsets::STRING_CHARS, kMaxNameLength)
-                             : std::string();
+    return game::player::name(player_interface(row, offsets::PLAYER_INFO_ENTRY));
 }
 
 void* name_label(uintptr_t row) {

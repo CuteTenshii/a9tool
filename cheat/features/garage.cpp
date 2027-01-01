@@ -1,9 +1,8 @@
 #include "features.h"
 #include "../offsets.h"
+#include "../utils/hook.h"
 #include "../utils/hookguard.h"
 #include "../utils/log.h"
-#include "../utils/memory.h"
-#include <MinHook.h>
 #include <windows.h>
 
 bool    features::garage::enabled = false;
@@ -40,24 +39,8 @@ void features::garage::clamp_level() {
 }
 
 void features::garage::install_hook(uintptr_t base) {
-    if constexpr (offsets::GET_GARAGE_LEVEL_RVA == 0) {
-        logger::write("[garage] getter unresolved for this build - spoof disabled\n");
-        return;
-    }
-
-    const uintptr_t target = base + offsets::GET_GARAGE_LEVEL_RVA;
-    if (!mem::is_executable_address(base, target)) {
-        logger::write("[garage] getter target %p is not executable - not hooking\n",
-                      reinterpret_cast<void*>(target));
-        return;
-    }
-
-    MH_STATUS s = MH_CreateHook(reinterpret_cast<void*>(target),
-                                reinterpret_cast<void*>(hk_get_garage_level),
-                                reinterpret_cast<void**>(&o_get_garage_level));
-    logger::write("[garage] MH_CreateHook garage_level=%d at %p\n",
-                  s, reinterpret_cast<void*>(target));
-    s_hooked = (s == MH_OK);
+    s_hooked = hook::create("garage_level", base, offsets::GET_GARAGE_LEVEL_RVA,
+                            hk_get_garage_level, &o_get_garage_level);
 }
 
 bool features::garage::available() { return s_hooked; }

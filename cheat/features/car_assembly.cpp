@@ -34,30 +34,11 @@ struct Candidate {
 
 uintptr_t s_base = 0;
 
-bool s_answered = false;
-void on_answer() {
-    s_answered = true;
-    features::claims::claim_ready();
-}
 
-Request  s_request("Car part", on_answer, "Car part assembled");
+Request  s_request("Car part", features::claims::claim_ready, "Car part assembled");
 Callback s_callback(&s_request);
 
 std::map<uint64_t, ULONGLONG> s_retry_at;
-
-void log_once(bool& logged, const char* what) {
-    if (!logged) logger::write("[car assembly] %s not recognised, cars skipped\n", what);
-    logged = true;
-}
-
-// Assembling should be free, so the log has to show it if it ever is not.
-void log_balances(void* provider, const char* when) {
-    features::wallet::Balance credits{}, tokens{};
-    if (features::wallet::read_credits(provider, credits) &&
-        features::wallet::read_tokens(provider, tokens))
-        logger::write("[car assembly] %s: %d credits, %d tokens\n", when, credits.real,
-                      tokens.real);
-}
 
 void log_ready(int ready) {
     static int s_last = -1;
@@ -80,16 +61,15 @@ void features::car_assembly::init(uintptr_t base) {
 
 void features::car_assembly::claim_ready(void* provider) {
     if (!s_base) return;
-    if (s_answered) {
-        s_answered = false;
-        log_balances(provider, "after");
+    if (s_request.take_answer()) {
+        features::wallet::log_balances("car assembly", provider, "after");
     }
     if (!enabled) return;
 
     std::vector<void*> cars;
     if (!game::garage::read_cars(provider, cars)) {
         static bool s_logged = false;
-        log_once(s_logged, "garage");
+        log_unrecognised(s_logged, "car assembly", "garage", "cars");
         return;
     }
 
@@ -111,7 +91,7 @@ void features::car_assembly::claim_ready(void* provider) {
         car_service(provider, offsets::CAR_SERVICE_VT_ASSEMBLE, offsets::ASSEMBLE_PART_RVA);
     if (!service) {
         static bool s_logged = false;
-        log_once(s_logged, "request service");
+        log_unrecognised(s_logged, "car assembly", "request service", "cars");
         return;
     }
     const std::string name = game::text::car_name(next.car);
@@ -120,7 +100,8 @@ void features::car_assembly::claim_ready(void* provider) {
     s_retry_at[next.key()] = now + kRetryAfterMs;
     logger::write("[car assembly] car %d (%s) with %d blueprints, %d of them assembled\n", next.id,
                   name.c_str(), next.progress.blueprints, next.progress.assembled);
-    log_balances(provider, "before");
+    // Assembling should be free, so the log has to show any other cost.
+    features::wallet::log_balances("car assembly", provider, "before");
     CallbackRef callback{ &s_callback, {} };
     reinterpret_cast<Assemble_t>(s_base + offsets::ASSEMBLE_PART_RVA)(service, &next.id, &callback);
 }

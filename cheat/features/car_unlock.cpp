@@ -29,29 +29,11 @@ struct Candidate {
 
 uintptr_t s_base = 0;
 
-bool s_answered = false;
-void on_answer() {
-    s_answered = true;
-    features::claims::claim_ready();
-}
 
-Request  s_request("Car unlock", on_answer, "Car unlocked");
+Request  s_request("Car unlock", features::claims::claim_ready, "Car unlocked");
 Callback s_callback(&s_request);
 
 std::map<int32_t, ULONGLONG> s_retry_at;
-
-void log_once(bool& logged, const char* what) {
-    if (!logged) logger::write("[car unlock] %s not recognised, cars skipped\n", what);
-    logged = true;
-}
-
-// An unlock should cost blueprints only, so the log has to show it if one ever costs more.
-void log_balances(void* provider, const char* when) {
-    features::wallet::Balance credits{}, tokens{};
-    if (features::wallet::read_credits(provider, credits) &&
-        features::wallet::read_tokens(provider, tokens))
-        logger::write("[car unlock] %s: %d credits, %d tokens\n", when, credits.real, tokens.real);
-}
 
 // The same check as the game's "ready to unlock" label. A car without a blueprint price may be
 // sold for credits or tokens, and the request would buy it.
@@ -93,16 +75,15 @@ void features::car_unlock::init(uintptr_t base) {
 
 void features::car_unlock::claim_ready(void* provider) {
     if (!s_base) return;
-    if (s_answered) {
-        s_answered = false;
-        log_balances(provider, "after");
+    if (s_request.take_answer()) {
+        features::wallet::log_balances("car unlock", provider, "after");
     }
     if (!enabled) return;
 
     std::vector<void*> cars;
     if (!game::garage::read_cars(provider, cars)) {
         static bool s_logged = false;
-        log_once(s_logged, "garage");
+        log_unrecognised(s_logged, "car unlock", "garage", "cars");
         return;
     }
 
@@ -121,7 +102,7 @@ void features::car_unlock::claim_ready(void* provider) {
     void* service = car_service(provider, offsets::CAR_SERVICE_VT_BUY, offsets::BUY_CAR_RVA);
     if (!service) {
         static bool s_logged = false;
-        log_once(s_logged, "request service");
+        log_unrecognised(s_logged, "car unlock", "request service", "cars");
         return;
     }
     const std::string name = game::text::car_name(next.car);
@@ -130,7 +111,8 @@ void features::car_unlock::claim_ready(void* provider) {
     s_retry_at[next.id] = now + kRetryAfterMs;
     logger::write("[car unlock] car %d (%s) with %d of %d blueprints\n", next.id, name.c_str(),
                   next.owned, next.needed);
-    log_balances(provider, "before");
+    // An unlock should cost blueprints only, so the log has to show any other cost.
+    features::wallet::log_balances("car unlock", provider, "before");
     CallbackRef callback{ &s_callback, {} };
     reinterpret_cast<BuyCar_t>(s_base + offsets::BUY_CAR_RVA)(service, &next.id, &callback);
 }

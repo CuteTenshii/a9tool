@@ -46,11 +46,7 @@ constexpr size_t    kProbeBytes  = 0xc0;   // enough to cover every RS_* field
 
 constexpr int       kMaxBases    = 9;
 
-// Reads through ReadProcessMemory on our own process: the probe walks offsets
-// that may not be mapped, and a failed read beats an access violation.
-bool safe_read(uintptr_t addr, void* out, size_t len) {
-    return mem::safe_read(addr, out, len);
-}
+using mem::safe_read;
 
 bool finite_in(float f, float lo, float hi) {
     uint32_t b; memcpy(&b, &f, 4);

@@ -13,7 +13,7 @@ namespace {
 using GetBalance_t = int32_t*(*)(void* wallet, int32_t* out);
 
 GetBalance_t         o_get_balance = nullptr;
-void**               s_slot        = nullptr;
+hook::VtableEntry    s_entry;
 std::atomic<int32_t> s_real_credits{-1};
 std::atomic<int32_t> s_real_tokens{-1};
 
@@ -40,31 +40,16 @@ int32_t* hk_get_balance(void* wallet, int32_t* out) {
 // The getter's code is shared with unrelated classes, so the wallet's vtable entry is
 // replaced instead of hooking the function.
 void features::wallet::install(uintptr_t base) {
-    const uintptr_t slot   = base + offsets::WALLET_VTABLE_RVA + offsets::WALLET_VT_BALANCE;
     const uintptr_t getter = base + offsets::WALLET_GET_BALANCE_RVA;
-    uintptr_t       actual = 0;
-    if (!mem::safe_read(slot, &actual, sizeof(actual)) || actual != getter) {
-        logger::write("[wallet] wallet not recognised on this build, balance spoof disabled\n");
-        return;
-    }
+    // Set first: the game may call the replaced entry at once.
     o_get_balance = reinterpret_cast<GetBalance_t>(getter);
-    s_slot        = reinterpret_cast<void**>(slot);
-    if (!hook::replace_slot(s_slot, reinterpret_cast<void*>(hk_get_balance))) {
-        logger::write("[wallet] wallet vtable is not writable, balance spoof disabled\n");
-        s_slot = nullptr;
-        return;
-    }
-    logger::write("[wallet] wallet balance getter replaced\n");
+    s_entry.replace("wallet balance", base + offsets::WALLET_VTABLE_RVA + offsets::WALLET_VT_BALANCE,
+                    getter, reinterpret_cast<void*>(hk_get_balance));
 }
 
-void features::wallet::remove() {
-    if (!s_slot) return;
-    if (!hook::replace_slot(s_slot, reinterpret_cast<void*>(o_get_balance)))
-        logger::write("[wallet] WARNING: wallet vtable could not be restored\n");
-    s_slot = nullptr;
-}
+void features::wallet::remove() { s_entry.restore(); }
 
-bool features::wallet::available() { return s_slot != nullptr; }
+bool features::wallet::available() { return s_entry.replaced(); }
 
 int32_t features::wallet::real_credits() { return s_real_credits.load(); }
 
@@ -92,6 +77,12 @@ bool features::wallet::read_tokens(void* provider, Balance& out) {
 
 bool features::wallet::read_credits(void* provider, Balance& out) {
     return read_balance(provider, offsets::CURRENCY_CREDITS, real_credits, out);
+}
+
+void features::wallet::log_balances(const char* feature, void* provider, const char* when) {
+    Balance credits{}, tokens{};
+    if (read_credits(provider, credits) && read_tokens(provider, tokens))
+        logger::write("[%s] %s: %d credits, %d tokens\n", feature, when, credits.real, tokens.real);
 }
 
 void features::wallet::clamp_amounts() {

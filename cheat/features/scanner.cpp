@@ -61,11 +61,7 @@ void set_status(const char* fmt, ...) {
     va_end(ap);
 }
 
-bool safe_read(uintptr_t addr, void* out, size_t len) {
-    SIZE_T got = 0;
-    return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(addr),
-                             out, len, &got) && got == len;
-}
+using mem::safe_read;
 
 bool safe_write(uintptr_t addr, const void* in, size_t len) {
     SIZE_T put = 0;

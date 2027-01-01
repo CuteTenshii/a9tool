@@ -88,18 +88,27 @@ void Request::finish(bool accepted) {
         features::notify::push(features::notify::Kind::Info, title,
                                detail_.empty() ? nullptr : detail_.c_str());
     }
-    if (GetCurrentThreadId() == thread_) resume_();
+    if (GetCurrentThreadId() != thread_) return;
+    answered_ = true;
+    resume_();
 }
 
 bool Request::waiting() const { return in_flight_ && GetTickCount64() < retry_at_; }
 
+bool Request::take_answer() {
+    const bool answered = answered_;
+    answered_           = false;
+    return answered;
+}
+
 Callback::Callback(Request* request) : vtable(kCallbackVtable), request(request) {}
 
-void* get_object(void* object, uintptr_t slot) {
-    void* out = nullptr;
-    mem::vcall<void*>(object, slot, &out);
-    return out;
+void log_unrecognised(bool& logged, const char* feature, const char* what, const char* skipped) {
+    if (!logged) logger::write("[%s] %s not recognised, %s skipped\n", feature, what, skipped);
+    logged = true;
 }
+
+void* get_object(void* object, uintptr_t slot) { return mem::vcall_out<void*>(object, slot); }
 
 void* services_of(void* provider) {
     void* root = mem::read<void*>(reinterpret_cast<uintptr_t>(provider) + offsets::PROVIDER_ROOT);

@@ -24,6 +24,10 @@ public:
     // False again when no answer came in time.
     bool waiting() const;
 
+    // An answer came that resume was called for and take_answer() has not cleared.
+    bool answered() const { return answered_; }
+    bool take_answer();
+
     // What the server said to the last one it answered.
     bool accepted() const { return accepted_; }
 
@@ -37,6 +41,7 @@ private:
     ULONGLONG   retry_at_  = 0;
     bool        in_flight_ = false;
     bool        accepted_  = false;
+    bool        answered_  = false;
 };
 
 // Stands in for the game's callback object. The game moves and destroys the one it is
@@ -53,6 +58,10 @@ struct CallbackRef {
     Callback* callback;
     void*     storage[5];
 };
+
+// Logs once per flag that the game's data is not laid out as expected. skipped is what the
+// feature leaves out because of it.
+void log_unrecognised(bool& logged, const char* feature, const char* what, const char* skipped);
 
 // Calls a getter that writes a pointer through its first argument.
 void* get_object(void* object, uintptr_t slot);

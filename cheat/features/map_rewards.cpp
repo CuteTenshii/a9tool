@@ -81,11 +81,6 @@ void on_answer() {
     features::claims::claim_ready();
 }
 
-void log_once(bool& logged, const char* what) {
-    if (!logged) logger::write("[map] %s not recognised, map rewards skipped\n", what);
-    logged = true;
-}
-
 bool collect_event(void* event, int& total) {
     if (!vcall<bool>(event, offsets::EVENT_VT_HAS_SATELLITE)) return true;
     ++total;
@@ -122,7 +117,7 @@ void* career_service(void* provider) {
         return service;
 
     static bool s_logged = false;
-    log_once(s_logged, "claim service");
+    log_unrecognised(s_logged, "map", "claim service", "map rewards");
     return nullptr;
 }
 
@@ -154,7 +149,7 @@ void features::map_rewards::collect(void* game_modes) {
     if (!game::career::for_each_event(game_modes,
                                       [&](void* event) { return collect_event(event, total); })) {
         s_ready.clear();
-        log_once(s_logged, "career event list");
+        log_unrecognised(s_logged, "map", "career event list", "map rewards");
         return;
     }
     log_state(total);

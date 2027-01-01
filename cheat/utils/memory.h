@@ -59,6 +59,21 @@ namespace mem {
                actual == vtable;
     }
 
+    template<size_t N>
+    bool has_any_vtable(const void* object, uintptr_t base, const uintptr_t (&vtable_rvas)[N]) {
+        for (const uintptr_t rva : vtable_rvas)
+            if (has_vtable(object, base + rva)) return true;
+        return false;
+    }
+
+    // Calls a getter that writes its result through its first argument.
+    template<typename T>
+    T vcall_out(void* object, uintptr_t slot) {
+        T out{};
+        vcall<void*>(object, slot, &out);
+        return out;
+    }
+
     // Dereference a pointer chain: base → [+off0] → [+off1] → ... read<T>(+offN)
     template<typename T>
     T read_chain(uintptr_t base, std::initializer_list<uintptr_t> offsets) {

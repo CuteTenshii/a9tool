@@ -49,21 +49,11 @@ int64_t hk_star_up(void* service, const int32_t* car_id, const uint8_t* tier, vo
     return o_star_up(service, car_id, tier, callback);
 }
 
-bool s_answered = false;
-void on_answer() {
-    s_answered = true;
-    features::claims::claim_ready();
-}
 
-Request  s_request("Star-up", on_answer, "Car starred up");
+Request  s_request("Star-up", features::claims::claim_ready, "Car starred up");
 Callback s_callback(&s_request);
 
 std::map<uint64_t, ULONGLONG> s_retry_at;
-
-void log_once(bool& logged, const char* what) {
-    if (!logged) logger::write("[star up] %s not recognised, cars skipped\n", what);
-    logged = true;
-}
 
 void log_credits(void* provider, const char* when) {
     features::wallet::Balance credits{};
@@ -111,8 +101,7 @@ void features::star_up::init(uintptr_t base) {
 
 void features::star_up::claim_ready(void* provider) {
     if (!s_base) return;
-    if (s_answered) {
-        s_answered = false;
+    if (s_request.take_answer()) {
         log_credits(provider, "after");
     }
     if (!enabled) return;
@@ -120,7 +109,7 @@ void features::star_up::claim_ready(void* provider) {
     std::vector<void*> cars;
     if (!game::garage::read_cars(provider, cars)) {
         static bool s_logged = false;
-        log_once(s_logged, "garage");
+        log_unrecognised(s_logged, "star up", "garage", "cars");
         return;
     }
 
@@ -139,7 +128,7 @@ void features::star_up::claim_ready(void* provider) {
     void* service = car_service(provider, offsets::CAR_SERVICE_VT_STAR_UP, offsets::STAR_UP_RVA);
     if (!service) {
         static bool s_logged = false;
-        log_once(s_logged, "request service");
+        log_unrecognised(s_logged, "star up", "request service", "cars");
         return;
     }
     const std::string name = game::text::car_name(next.car);
