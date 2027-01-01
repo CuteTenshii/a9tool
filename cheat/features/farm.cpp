@@ -81,6 +81,7 @@ constexpr ULONGLONG kMultiplierWaitMs = 6000;
 constexpr ULONGLONG kStepTimeoutMs    = 60000;
 constexpr ULONGLONG kStartWaitMs      = 6000;
 constexpr ULONGLONG kRefillWaitMs     = 10000;
+constexpr int32_t   kMaxHubRetries    = 3;
 
 ScreenOpened_t  o_screen_opened  = nullptr;
 ScreenClosing_t o_screen_closing = nullptr;
@@ -125,6 +126,7 @@ int32_t              s_refill_paid   = 0;   // tokens
 bool                 s_paying        = false;   // inside the handler of a token button
 TicketClaim          s_ticket_claim{};
 int32_t              s_wins_before    = -1;   // of the special event, when its last race started
+int32_t              s_hub_retries    = 0;    // since the last race started
 bool                 s_stop_after_race = false;
 ULONGLONG            s_ready_since     = 0;   // when GET READY was pressed, 0 before that
 
@@ -610,6 +612,7 @@ void enter_daily_event(const Screen& hub) {
                      [&](uintptr_t button) { return button_shown(hub.object, button); }))
         return;
     if (!can_pay(hub)) return;
+    logger::write("[farm] pressing RACE\n");
     s_picked_car = 0;
     enter(Phase::CarSelection);
     s_click_race(hub.object);   // returns once the car list has closed
@@ -695,6 +698,30 @@ void enter_special_event(const Screen& hub) {
     s_picked_car  = 0;
     enter(Phase::CarSelection);
     s_click_next(hub.object);   // returns once the car list has closed
+}
+
+bool is_event_hub(Place place, const Screen& screen) {
+    switch (place) {
+        case Place::DailyEvent:   return game::daily_event::is_hub(screen.object);
+        case Place::Activation:   return game::daily_event::is_activation_hub(screen.object);
+        case Place::SpecialEvent: return game::special_event::is_hub(screen.object);
+        default:                  return false;
+    }
+}
+
+// The hub can stay in front after its button was pressed, or come back without a race.
+void retry_hub() {
+    if (GetTickCount64() - s_phase_since < kStartWaitMs) return;
+    if (s_hub_retries >= kMaxHubRetries) {
+        stop("The event keeps returning to its page without a race");
+        return;
+    }
+    ++s_hub_retries;
+    logger::write("[farm] still at the event without a race, retry %d of %d\n", s_hub_retries,
+                  kMaxHubRetries);
+    // No race was run since the wins were counted, so they must not count as a race won nothing.
+    s_wins_before = -1;
+    enter(Phase::Results);
 }
 
 void play_anyway(const Screen& popup) {
@@ -985,6 +1012,7 @@ void begin_run() {
     s_pay_car        = 0;
     s_ticket_claim   = {};
     s_wins_before    = -1;
+    s_hub_retries    = 0;
     s_ready_since    = 0;
 }
 
@@ -1053,6 +1081,7 @@ void join_race(const CurrentRace& race) {
     }
     if (!contains(s_played_events, race.event_id)) s_played_events.push_back(race.event_id);
     logger::write("[farm] event %d is running with car %d\n", race.event_id, race.car_id);
+    s_hub_retries = 0;
     enter(Phase::Racing);
 }
 
@@ -1143,6 +1172,8 @@ void tick() {
         const PlaceScreens screens = screens_of(place);
         if (career && is_map(top))
             skip_event();
+        else if (is_event_hub(place, top))
+            retry_hub();
         else if (career && kind == offsets::REPLAY_POPUP_VTABLE_RVA)
             play_anyway(top);
         else if (kind == screens.car_list ||
