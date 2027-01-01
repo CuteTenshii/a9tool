@@ -76,10 +76,11 @@ struct TokenButton {
 };
 
 constexpr ULONGLONG kTickMs           = 100;
+constexpr ULONGLONG kSlowTickMs       = 350;
 constexpr ULONGLONG kPressGapMs       = 500;
 constexpr ULONGLONG kSettleMs         = 300;
 constexpr ULONGLONG kListSettleMs     = 1000;
-constexpr ULONGLONG kCarefulSettleMs  = 2000;
+constexpr ULONGLONG kTrustMs          = 2000;
 constexpr ULONGLONG kMultiplierWaitMs = 6000;
 constexpr ULONGLONG kStepTimeoutMs    = 60000;
 constexpr ULONGLONG kStartWaitMs      = 6000;
@@ -200,6 +201,14 @@ bool is_clickable(const Screen& screen) {
     return mem::safe_read(window + offsets::WINDOW_CONTENT, &content, sizeof(content)) &&
            content && s_is_clickable(screen.object);
 }
+
+bool shown_for(const Screen& screen, ULONGLONG ms) {
+    return GetTickCount64() - screen.shown_at >= ms;
+}
+
+// A new screen can still show old or partial data: enough to press a button that is ready, not
+// to end the run or spend tokens.
+bool is_trusted(const Screen& screen) { return shown_for(screen, kTrustMs); }
 
 void remember(void* screen, const char* what, int32_t state) {
     s_game_thread = GetCurrentThreadId();
@@ -382,8 +391,10 @@ void select_event(const Screen& map) {
         logger::write("[farm] selecting event %d on the map\n", s_event_id.load());
         void* item = reinterpret_cast<void*>(entry);
         s_select_event(map.object, &item);
+        s_next_tick = GetTickCount64() + kPressGapMs;
         return;
     }
+    if (!is_trusted(map)) return;
     stop("The event is not on the map that opened");
 }
 
@@ -392,6 +403,7 @@ void open_event(const Screen& map) {
     if (features::farm::next_event && contains(s_played_events, s_event_id)) {
         const int32_t id = find_next_event(map);
         if (!id) {
+            if (!is_trusted(map)) return;
             stop("No event is left on this map that your cars can play");
             return;
         }
@@ -452,7 +464,7 @@ enum class Payment { NotReady, Refused, Sent };
 
 // Stops the farm when the price is unknown, over the limit or more than you have.
 Payment pay(const Screen& popup, const TokenButton& button, const char* what, int32_t& paid) {
-    if (!button_shown(popup.object, button.offset)) return Payment::NotReady;
+    if (!is_trusted(popup) || !button_shown(popup.object, button.offset)) return Payment::NotReady;
 
     char reason[112];
     game::refill_popup::Price price{};
@@ -585,6 +597,7 @@ bool can_pay(const Screen& hub) {
         logger::write("[farm] entering a race, tickets could not be read\n");
         return true;
     }
+    if (tickets.owned < tickets.cost && !is_trusted(hub)) return false;
     logger::write("[farm] %u ticket(s) left, a race costs %u\n", tickets.owned, tickets.cost);
     if (tickets.owned >= tickets.cost) {
         s_ticket_claim = {};
@@ -605,6 +618,7 @@ void enter_daily_event(const Screen& hub) {
         return game::daily_event::progress(goal).finished();
     });
     if (all_won) {
+        if (!is_trusted(hub)) return;
         finish("Every solo reward of this event is won");
         return;
     }
@@ -651,12 +665,14 @@ void enter_activation_race(const Screen& hub) {
 
     const std::vector<void*> goals = game::daily_event::goals(hub.object);
     const Rewards rewards = count_rewards(goals, game::daily_event::progress);
+    const bool    in_vain = last_race_won_nothing(goals, rewards.wins);
+    if ((rewards.all_won || in_vain) && !is_trusted(hub)) return;
     logger::write("[farm] rewards of this race won %d time(s)\n", rewards.wins);
     if (rewards.all_won) {
         finish("Every reward of this race is won");
         return;
     }
-    if (last_race_won_nothing(goals, rewards.wins)) {
+    if (in_vain) {
         stop("The last race won nothing, the rewards left may need another car");
         return;
     }
@@ -669,7 +685,12 @@ void enter_activation_race(const Screen& hub) {
 
 void enter_special_event(const Screen& hub) {
     game::special_event::Stage stage{};
-    if (!game::special_event::stage(hub.object, stage)) {
+    const bool stage_read = game::special_event::stage(hub.object, stage);
+    if ((!stage_read || stage.id != s_event_id ||
+         game::special_event::next_claims_autoplay(hub.object)) &&
+        !is_trusted(hub))
+        return;
+    if (!stage_read) {
         stop("The stage could not be read");
         return;
     }
@@ -686,13 +707,15 @@ void enter_special_event(const Screen& hub) {
 
     const std::vector<void*> goals = game::special_event::goals(hub.object);
     const Rewards rewards = count_rewards(goals, game::special_event::progress);
+    const bool    in_vain = last_race_won_nothing(goals, rewards.wins);
+    if ((stage.completed || rewards.all_won || in_vain) && !is_trusted(hub)) return;
     logger::write("[farm] stage %d: %d of %d condition(s), completed=%d, rewards won %d time(s)\n",
                   stage.id, stage.conditions_met, stage.conditions, stage.completed, rewards.wins);
     if (stage.completed || rewards.all_won) {
         finish("Every reward of this stage is won");
         return;
     }
-    if (last_race_won_nothing(goals, rewards.wins)) {
+    if (in_vain) {
         stop("The last race won nothing, the rewards left may need another car");
         return;
     }
@@ -798,6 +821,10 @@ int32_t choose_car(const Screen& list, Tank tank) {
 }
 
 void pick_car(const Screen& list) {
+    // The preferred car can be taken at once; any other choice needs the whole list.
+    if (!shown_for(list, kListSettleMs) &&
+        (!s_car_id || choose_car(list, Tank::Fuelled) != s_car_id))
+        return;
     // An empty car is only worth opening for its refill popup.
     const bool    can_refill = features::farm::claim_refills &&
                                free_refill_left(list, offsets::ALLOWANCE_FUEL_REFILL);
@@ -805,6 +832,7 @@ void pick_car(const Screen& list) {
     s_pay_car = 0;
     if (!car_id && features::farm::claim_refills && features::farm::pay_tokens)
         s_pay_car = car_id = choose_car(list, Tank::Any);
+    if (!car_id && !is_trusted(list)) return;
     if (!car_id && s_mode != Mode::Career) {
         stop(s_mode == Mode::Multiplayer ? "No car your division allows has fuel left"
                                          : "No car this event allows has fuel left");
@@ -912,11 +940,13 @@ void start_race(const Screen& cars) {
         s_only_car   = true;
     }
     if (car_id != s_picked_car) {
+        if (!is_trusted(cars)) return;
         logger::write("[farm] car %d is selected, expected %d\n", car_id, s_picked_car);
         stop("The game selected a different car");
         return;
     }
     if (button_shown(cars.object, offsets::CAR_SELECTION_SKIP)) {
+        if (!is_trusted(cars)) return;
         if (s_only_car && s_refill_car != car_id && features::farm::claim_refills &&
             features::farm::pay_tokens && !free_refill_left(cars, offsets::ALLOWANCE_FUEL_REFILL))
             s_pay_car = car_id;
@@ -1053,17 +1083,20 @@ bool is_car_list(uintptr_t vtable_rva) {
     return false;
 }
 
-// Acting on a half-loaded price, win count or list could end the run, so those wait longer.
+// These have no button the farm could check before it acts.
 ULONGLONG settle_ms(const Screen& screen) {
     const uintptr_t kind = screen.vtable - s_base;
-    if (kind == offsets::SPEND_POPUP_VTABLE_RVA || kind == offsets::REFILL_POPUP_VTABLE_RVA ||
-        kind == offsets::EVENT_TICKET_POPUP_VTABLE_RVA ||
-        kind == offsets::VAULT_TICKET_POPUP_VTABLE_RVA ||
-        is_event_hub(Place::Activation, screen) || is_event_hub(Place::SpecialEvent, screen))
-        return kCarefulSettleMs;
-    if (is_map(screen) || is_car_list(kind) || kind == offsets::REPLAY_POPUP_VTABLE_RVA)
-        return kListSettleMs;
+    if (kind == offsets::SPEND_POPUP_VTABLE_RVA) return kTrustMs;
+    if (is_map(screen) || kind == offsets::REPLAY_POPUP_VTABLE_RVA) return kListSettleMs;
     return kSettleMs;
+}
+
+// Every look at these writes to the log.
+bool is_checked_slowly(const Screen& screen) {
+    const uintptr_t kind = screen.vtable - s_base;
+    return is_car_list(kind) || kind == offsets::REFILL_POPUP_VTABLE_RVA ||
+           kind == offsets::EVENT_TICKET_POPUP_VTABLE_RVA ||
+           kind == offsets::VAULT_TICKET_POPUP_VTABLE_RVA;
 }
 
 // The screen in front, once it has settled. Null while there is nothing to act on.
@@ -1071,10 +1104,8 @@ const Screen* settled_front(ULONGLONG now) {
     forget(nullptr);
     // A screen under a popup takes no input, so the last one that does is the one in front.
     const auto front = std::find_if(s_screens.rbegin(), s_screens.rend(), is_clickable);
-    if (front == s_screens.rend()) return nullptr;
-    const ULONGLONG settle = settle_ms(*front);
-    if (now - front->shown_at < settle) return nullptr;
-    if (settle != kSettleMs) s_next_tick = now + kPressGapMs;
+    if (front == s_screens.rend() || !shown_for(*front, settle_ms(*front))) return nullptr;
+    if (is_checked_slowly(*front)) s_next_tick = now + kSlowTickMs;
     return &*front;
 }
 
