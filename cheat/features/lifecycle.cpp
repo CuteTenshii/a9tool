@@ -49,6 +49,7 @@
 #include "star_up.h"
 #include "underpowered.h"
 #include "wallet.h"
+#include "../game/ai_steering.h"
 #include "../game/build_guard.h"
 #include "../game/car.h"
 #include "../game/career.h"
@@ -91,6 +92,16 @@ void on_race_step(const game::RaceStep& step) {
     rivals::tick(step.car, step.delta_us);
     pickups::tick(step.car, step.new_race);
     encounters::race_tick();
+}
+
+void on_ai_steering(uintptr_t driver, uintptr_t car, game::ai_steering::Steering& steering) {
+    if (rivals::is_dumb(car)) {
+        rivals::steer(car, steering.value);
+        return;
+    }
+    speedrun::look_ahead(driver, car);
+    const bool to_item = pickups::steer(driver, car, steering.value);
+    steering.drift     = speedrun::filter_drift(driver, car, steering.drift && !to_item);
 }
 
 void after_hud_update(uintptr_t hud) {
@@ -151,7 +162,7 @@ void features::lifecycle::install() {
     drive_log::init(base);
     speedrun::install_hook(base);
     route::install_hook(base);
-    rivals::install_hook(base);
+    game::ai_steering::install_hook(base, on_ai_steering);
     pickups::install_hook(base);
     countdown::install_hook(base);
     speedhack::install_hook(base);

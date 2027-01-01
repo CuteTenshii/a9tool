@@ -1,7 +1,8 @@
 #include "pickups.h"
 #include "autopilot.h"
 #include "farm.h"
-#include "rivals.h"
+#include "speedrun.h"
+#include "../game/ai_steering.h"
 #include "../game/car.h"
 #include "../game/collectible.h"
 #include "../offsets.h"
@@ -240,7 +241,9 @@ void features::pickups::install_hook(uintptr_t base) {
         s_steer_to_point = reinterpret_cast<SteerToPoint_t>(steer_to_point);
 }
 
-bool features::pickups::available() { return s_steer_to_point && rivals::available(); }
+bool features::pickups::available() {
+    return s_steer_to_point && game::ai_steering::available() && speedrun::available();
+}
 
 bool features::pickups::active() {
     return enabled && s_steer_to_point && (autopilot::enabled || farm::driving());

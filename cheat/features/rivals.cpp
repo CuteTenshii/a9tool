@@ -1,11 +1,9 @@
 #include "rivals.h"
-#include "pickups.h"
 #include "speedrun.h"
+#include "../game/ai_steering.h"
 #include "../game/car.h"
 #include "../game/race.h"
-#include "../offsets.h"
-#include "../utils/hook.h"
-#include "../utils/hookguard.h"
+#include "../utils/log.h"
 #include "../utils/math.h"
 #include <algorithm>
 #include <atomic>
@@ -18,15 +16,6 @@ int32_t features::rivals::dumbness     = 50;
 
 namespace {
 
-struct Steering {
-    bool  drift;
-    float steer;   // -1 to 1
-};
-static_assert(offsetof(Steering, drift) == offsets::AI_STEERING_DRIFT);
-static_assert(offsetof(Steering, steer) == offsets::AI_STEERING_VALUE);
-
-using Steer_t = Steering*(*)(uintptr_t driver, Steering* out, void* a3, void* a4);
-
 constexpr double kTwoPi = 6.283185307179586;
 // What is left of the AI's own steering at the highest setting.
 constexpr float  kLeastControl = 0.4f;
@@ -37,8 +26,6 @@ constexpr float kInTheWay    = 60.0f;
 constexpr float kOutOfTheWay = 120.0f;
 constexpr float kMovingSpeed = 2.0f;   // m/s: below it the player has no direction yet
 
-Steer_t                o_steer  = nullptr;
-bool                   s_hooked = false;
 std::atomic<uintptr_t> s_player_car{0};
 std::atomic<int64_t>   s_time_us{0};
 
@@ -85,33 +72,19 @@ float freedom(uintptr_t car) {
     return std::clamp((distance - kInTheWay) / (kOutOfTheWay - kInTheWay), 0.0f, 1.0f);
 }
 
-Steering* hk_steer(uintptr_t driver, Steering* out, void* a3, void* a4) {
-    hookguard::Scope guard;
-    Steering* const steering = o_steer(driver, out, a3, a4);
-    const uintptr_t car      = game::car::from_driver(driver);
-    if (!features::rivals::is_dumb(car)) {
-        features::speedrun::look_ahead(driver, car);
-        const bool to_item = features::pickups::steer(driver, car, steering->steer);
-        steering->drift    = features::speedrun::filter_drift(driver, car,
-                                                              steering->drift && !to_item);
-        return steering;
-    }
-
-    const float amount = static_cast<float>(features::rivals::dumbness) / 100.0f * freedom(car);
-    if (amount <= 0.0f) return steering;
-    log_once(car);
-    const float control = 1.0f - (1.0f - kLeastControl) * amount;
-    steering->steer = std::clamp(steering->steer * control + weave(car) * amount, -1.0f, 1.0f);
-    return steering;
-}
-
 } // namespace
 
-void features::rivals::install_hook(uintptr_t base) {
-    s_hooked = hook::create("ai_steer", base, offsets::AI_STEER_RVA, hk_steer, &o_steer);
+void features::rivals::steer(uintptr_t car, float& value) {
+    const float amount = static_cast<float>(dumbness) / 100.0f * freedom(car);
+    if (amount <= 0.0f) return;
+    log_once(car);
+    const float control = 1.0f - (1.0f - kLeastControl) * amount;
+    value = std::clamp(value * control + weave(car) * amount, -1.0f, 1.0f);
 }
 
-bool features::rivals::available() { return s_hooked && speedrun::available(); }
+bool features::rivals::available() {
+    return game::ai_steering::available() && speedrun::available();
+}
 
 bool features::rivals::is_dumb(uintptr_t car) {
     const uintptr_t player = s_player_car.load();

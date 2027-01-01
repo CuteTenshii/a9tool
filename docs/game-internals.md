@@ -100,8 +100,9 @@ on every step. Nitro fired any other way is switched off again one step later.
 
 ### Rivals
 
-`features/rivals.cpp` spoils the result of the AI's steering (`AI_STEER_RVA`) for every car
-but the player's, which the same function steers on auto-pilot.
+`game/ai_steering.cpp` hooks the AI's steering (`AI_STEER_RVA`) for everything that
+changes it. `features/rivals.cpp` spoils the result for every car but the player's, which the
+same function steers on auto-pilot.
 
 ### Route
 

@@ -8,6 +8,7 @@ add_library(cheat SHARED
     game/career.cpp
     game/requests.cpp
     game/camera_pose.cpp
+    game/ai_steering.cpp
     game/hud.cpp
     game/menus.cpp
     game/player.cpp
