@@ -1,21 +1,19 @@
 #include "route.h"
 #include "drive_log.h"
 #include "pickups.h"
+#include "road_history.h"
 #include "speedrun.h"
 #include "../game/car.h"
+#include "../game/road.h"
 #include "../offsets.h"
-#include "../utils/binfile.h"
-#include "../utils/data_file.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
+#include "../utils/log.h"
 #include "../utils/math.h"
-#include "../utils/memory.h"
-#include <windows.h>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstddef>
-#include <cstring>
 #include <mutex>
 #include <vector>
 
@@ -23,14 +21,14 @@ bool features::route::fastest_enabled = false;
 
 namespace {
 
-using RoadId = int64_t;
+namespace road_history = features::road_history;
+
+using RoadId = game::road::Id;
 using ChooseRoad_t = RoadId*(*)(uintptr_t driver, RoadId* out, void* track, uintptr_t road);
 
-constexpr RoadId kNoRoad = -1;
+constexpr RoadId kNoRoad = game::road::NONE;
 // More than any track should have, so that misread data cannot keep the search going.
-constexpr size_t kMaxRoads      = 1024;
-constexpr size_t kMaxSuccessors = 16;
-constexpr size_t kMaxPoints     = 4096;
+constexpr size_t kMaxRoads = 1024;
 // Fitted to logged races: turning by one degree takes as long as this much straight road.
 constexpr float kMetersPerDegree = 0.5f;
 // Headings are taken over legs of this length, because closer points only add noise.
@@ -41,19 +39,10 @@ constexpr float kDegrees = 57.29578f;
 // What a wreck costs: about 2 s, as straight road.
 constexpr float kWreckMeters = 130.0f;
 // Further from its road than this, the car is somewhere the plan does not cover.
-constexpr float  kOffRoadMeters = 80.0f;
+constexpr float kOffRoadMeters = 80.0f;
 constexpr size_t kMaxRoadsAhead = 32;
-constexpr char     kFileName[] = "a9tool_roads.bin";
-constexpr uint32_t kFileFormat = 0x31445241;   // "ARD1"
 
 using Point = Vec3;
-
-// Kept between sessions. Counts a road once per race, however many laps there are.
-struct History {
-    uint64_t road;   // Road::key
-    int32_t  drives;
-    int32_t  wrecks;
-};
 
 struct Road {
     RoadId              id;
@@ -101,17 +90,16 @@ std::atomic<uint32_t>  s_race{0};
 std::atomic<uint32_t>  s_wrecked_race{0};   // the last race with a wreck not recorded yet
 
 // Only the hook uses these, for the player's car.
-uint32_t            s_seen_race   = 0;
-void*               s_seen_track  = nullptr;
-RoadId              s_last_road = kNoRoad;
-std::vector<RoadId> s_logged_forks;
-std::vector<RoadId> s_logged_detours;
-std::vector<Road>   s_roads;
+uint32_t              s_seen_race  = 0;
+void*                 s_seen_track = nullptr;
+RoadId                s_last_road  = kNoRoad;
+std::vector<RoadId>   s_logged_forks;
+std::vector<RoadId>   s_logged_detours;
+std::vector<Road>     s_roads;
 std::vector<RoadId>   s_planned;
 std::vector<uint64_t> s_driven;             // keys, this race
 std::vector<uint64_t> s_wrecked;            // keys, this race
 uint64_t              s_current_key = 0;    // the last planned road the car was on
-std::vector<History>  s_history;
 
 std::mutex               s_plan_mutex;
 std::vector<PlannedRoad> s_plan;
@@ -120,73 +108,6 @@ RoadId                   s_plan_road = kNoRoad;   // where the car last was in t
 template<typename T>
 bool contains(const std::vector<T>& list, const T& value) {
     return std::find(list.begin(), list.end(), value) != list.end();
-}
-
-History& history_of(uint64_t key) {
-    const auto known = std::find_if(s_history.begin(), s_history.end(),
-                                    [key](const History& h) { return h.road == key; });
-    if (known != s_history.end()) return *known;
-    s_history.push_back({ key, 0, 0 });
-    return s_history.back();
-}
-
-void load_history() {
-    char path[MAX_PATH];
-    binfile::Reader file;
-    if (!data_file::path(kFileName, path, sizeof(path)) || !file.load(path, kFileFormat))
-        return;
-    History h{};
-    s_history.clear();
-    while (file.get(h.road) && file.get(h.drives) && file.get(h.wrecks)) s_history.push_back(h);
-    logger::write("[route] loaded the wrecks of %d road(s)\n", static_cast<int>(s_history.size()));
-}
-
-void save_history() {
-    char path[MAX_PATH];
-    binfile::Writer file;
-    for (const History& h : s_history) {
-        if (h.drives == 0) continue;
-        file.put(h.road);
-        file.put(h.drives);
-        file.put(h.wrecks);
-    }
-    if (!data_file::path(kFileName, path, sizeof(path)) || !file.save(path, kFileFormat))
-        logger::write("[route] the wrecks could not be saved\n");
-}
-
-RoadId road_id(uintptr_t road) {
-    RoadId id = kNoRoad;
-    mem::safe_read(road + offsets::ROAD_ID, &id, sizeof(id));
-    return id;
-}
-
-std::vector<RoadId> read_successors(uintptr_t road) {
-    uintptr_t range[2] = {};
-    if (!road || !mem::safe_read(road + offsets::ROAD_SUCCESSORS, range, sizeof(range)) ||
-        range[1] <= range[0])
-        return {};
-    const size_t count = (range[1] - range[0]) / sizeof(RoadId);
-    if (count > kMaxSuccessors) return {};
-    std::vector<RoadId> ids(count);
-    if (!mem::safe_read(range[0], ids.data(), count * sizeof(RoadId))) return {};
-    return ids;
-}
-
-std::vector<Point> read_points(uintptr_t road) {
-    uintptr_t range[2] = {};
-    if (!road || !mem::safe_read(road + offsets::ROAD_POINTS, range, sizeof(range)) ||
-        range[1] <= range[0])
-        return {};
-    const size_t count = (range[1] - range[0]) / offsets::ROAD_POINT_STRIDE;
-    if (count > kMaxPoints) return {};
-    std::vector<uint8_t> raw(count * offsets::ROAD_POINT_STRIDE);
-    if (!mem::safe_read(range[0], raw.data(), raw.size())) return {};
-    std::vector<Point> points(count);
-    for (size_t i = 0; i < count; ++i)
-        std::memcpy(&points[i],
-                    raw.data() + i * offsets::ROAD_POINT_STRIDE + offsets::ROAD_POINT_POSITION,
-                    sizeof(Point));
-    return points;
 }
 
 // Seen from above, in degrees.
@@ -244,15 +165,15 @@ Road road_of(void* track, RoadId id) {
     const auto known = std::find_if(s_roads.begin(), s_roads.end(),
                                     [id](const Road& r) { return r.id == id; });
     if (known != s_roads.end()) return *known;
-    const uintptr_t object = mem::vcall<uintptr_t>(track, offsets::TRACK_VT_ROAD, &id);
-    Road road{ .id = id, .successors = read_successors(object) };
-    const std::vector<Point> points = read_points(object);
+    const uintptr_t object = game::road::find(track, id);
+    Road road{ .id = id, .successors = game::road::successors(object) };
+    const std::vector<Point> points = game::road::points(object);
     measure(road, points);
     road.key   = key_of(id, points);
     road.items = features::pickups::along(points);
     if (road.key) {
         // One more drive than there were, so that a single wreck does not count as certain.
-        const History& past = history_of(road.key);
+        const road_history::Entry& past = road_history::of(road.key);
         road.risk = kWreckMeters * static_cast<float>(past.wrecks) /
                     static_cast<float>(past.drives + 1);
     }
@@ -384,23 +305,14 @@ void record_wreck() {
     if (s_wrecked_race.load() != s_seen_race || !s_wrecked_race.exchange(0)) return;
     if (!s_current_key || contains(s_wrecked, s_current_key)) return;
     s_wrecked.push_back(s_current_key);
-    History& past = history_of(s_current_key);
+    road_history::Entry& past = road_history::of(s_current_key);
     ++past.wrecks;
-    save_history();
+    road_history::save();
     const auto road = std::find_if(s_roads.begin(), s_roads.end(),
                                    [](const Road& r) { return r.key == s_current_key; });
     logger::write("[route] wrecked on road %lld: %d wreck(s) in %d race(s)\n",
                   road == s_roads.end() ? -1ll : static_cast<long long>(road->id),
                   static_cast<int>(past.wrecks), static_cast<int>(past.drives));
-}
-
-RoadId current_road(uintptr_t driver) {
-    uintptr_t route = 0;
-    RoadId    id    = kNoRoad;
-    if (!mem::safe_read(driver + offsets::AI_DRIVER_ROUTE, &route, sizeof(route)) || !route ||
-        !mem::safe_read(route + offsets::ROUTE_CURRENT_ROAD, &id, sizeof(id)))
-        return kNoRoad;
-    return id;
 }
 
 // Needs s_plan_mutex.
@@ -414,8 +326,8 @@ void plan(void* track, RoadId from, RoadId next) {
     std::lock_guard<std::mutex> lock(s_plan_mutex);
     for (const RoadId id : { from, next })
         if (id != kNoRoad && !find_planned(id))
-            s_plan.push_back({ .id = id, .points = read_points(mem::vcall<uintptr_t>(
-                                             track, offsets::TRACK_VT_ROAD, &id)) });
+            s_plan.push_back(
+                { .id = id, .points = game::road::points(game::road::find(track, id)) });
     if (PlannedRoad* const road = find_planned(from)) road->next = next;
 }
 
@@ -434,7 +346,7 @@ Nearest nearest(const std::vector<Point>& points, const Point& position) {
 }
 
 void enter_road(void* track, uintptr_t driver) {
-    const RoadId id = current_road(driver);
+    const RoadId id = game::road::current(driver);
     if (id == kNoRoad || id == s_last_road) return;
     s_last_road = id;
     const bool planned = s_planned.empty() || contains(s_planned, id);
@@ -445,7 +357,7 @@ void enter_road(void* track, uintptr_t driver) {
     s_current_key = road_of(track, id).key;
     if (!s_current_key || contains(s_driven, s_current_key)) return;
     s_driven.push_back(s_current_key);
-    ++history_of(s_current_key).drives;
+    ++road_history::of(s_current_key).drives;
 }
 
 RoadId* hk_choose_road(uintptr_t driver, RoadId* out, void* track, uintptr_t road) {
@@ -475,11 +387,11 @@ RoadId* hk_choose_road(uintptr_t driver, RoadId* out, void* track, uintptr_t roa
             s_plan.clear();
             s_plan_road = kNoRoad;
         }
-        save_history();
+        road_history::save();
     }
     enter_road(track, driver);
 
-    const Road fork = road_of(track, road_id(road));
+    const Road fork = road_of(track, game::road::id_of(road));
     if (fork.successors.size() < 2 || !contains(fork.successors, *result)) {
         s_planned.push_back(*result);
         plan(track, fork.id, *result);
@@ -496,13 +408,13 @@ RoadId* hk_choose_road(uintptr_t driver, RoadId* out, void* track, uintptr_t roa
 } // namespace
 
 void features::route::install_hook(uintptr_t base) {
-    load_history();
+    road_history::load();
     s_hooked = hook::create("ai_choose_road", base, offsets::AI_CHOOSE_ROAD_RVA, hk_choose_road,
                             &o_choose_road);
 }
 
 std::vector<Vec3> features::route::ahead(uintptr_t driver, const Vec3& position, float meters) {
-    const RoadId id = current_road(driver);
+    const RoadId id = game::road::current(driver);
     std::lock_guard<std::mutex> lock(s_plan_mutex);
     // The game can have the car on the neighbour of the road it is really following.
     const PlannedRoad* road = find_planned(id);

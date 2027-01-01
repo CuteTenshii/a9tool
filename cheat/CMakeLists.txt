@@ -9,6 +9,7 @@ add_library(cheat SHARED
     game/requests.cpp
     game/camera_pose.cpp
     game/ai_steering.cpp
+    game/road.cpp
     game/hud.cpp
     game/menus.cpp
     game/player.cpp
@@ -32,6 +33,7 @@ add_library(cheat SHARED
     features/speedrun.cpp
     features/corners.cpp
     features/route.cpp
+    features/road_history.cpp
     features/rivals.cpp
     features/pickups.cpp
     features/evidence.cpp

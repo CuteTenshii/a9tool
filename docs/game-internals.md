@@ -110,10 +110,10 @@ same function steers on auto-pilot.
 pick at random, the AI takes the track's default road. The car's route calls the function for
 every road it plans ahead, whenever the car enters a new one.
 
-The hook compares roads by length plus 0.5 m per degree of turning, a cost fitted to the
-`[drive]` lines of 43 logged runs. A wreck adds to the road that was chosen
-(`a9tool_roads.bin`), not to the one the game has the car on, which can already be the
-neighbour.
+`game/road.cpp` reads the roads. The hook compares them by length plus 0.5 m per degree of
+turning, a cost fitted to the `[drive]` lines of 43 logged runs. A wreck adds to the road that
+was chosen (`features/road_history.cpp`, saved in `a9tool_roads.bin`), not to the one the game
+has the car on, which can already be the neighbour.
 
 ### Event items
 
