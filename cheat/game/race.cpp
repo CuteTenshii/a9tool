@@ -1,19 +1,10 @@
 #include "race.h"
 #include "car.h"
-#include "career.h"
 #include "racer_state.h"
-#include "build_guard.h"
-#include "hud.h"
-#include "requests.h"
-#include "text.h"
 #include "../offsets.h"
 #include "../utils/memory.h"
 #include "../utils/log.h"
 #include "../utils/hookguard.h"
-#include "../features/best_time.h"
-#include "../features/encounters.h"
-#include "../features/player_profile.h"
-#include "../features/features.h"
 #include <MinHook.h>
 #include <windows.h>
 #include <atomic>
@@ -35,6 +26,7 @@ using RaceSetup_t  = void*(*)(void*, void*);
 static RaceUpdate_t o_race_update = nullptr;
 static RaceSetup_t  o_race_setup  = nullptr;
 static uintptr_t    s_base        = 0;
+static game::RaceCallbacks s_callbacks{};
 
 static std::atomic<ULONGLONG> s_last_update{0};
 
@@ -211,27 +203,13 @@ static void* hk_race_update(void* a1, void* a2, void* a3) {
             local_found   = true;
             local_car     = car;
             local_physics = game::car::physics(car);
-            if (!features::replay::playing()) {
-                features::nitro::tick(car);
-                features::respawn::tick(racer_addr, car);
-            }
-            features::autopilot::tick(mem::read<uintptr_t>(racer_addr + offsets::RACER_PLAYER));
+            s_callbacks.local_car(racer_addr, car, delta_us, new_race);
             controller    = mem::read<uintptr_t>(racer_addr + offsets::RACER_DRIVE_CONTROLLER);
-            features::drive_log::tick(controller, car, delta_us, new_race);
-            features::best_time::tick(car, delta_us);
-            features::farm::race_tick(car, delta_us);
         }
     }
     game::g_racer_count = idx;
     check_local_found(racers, local_found, new_race);
-    features::invuln::set_local_physics(local_physics);
-    features::speedhack::set_local_car(features::replay::playing() ? 0 : local_car, local_physics);
-    features::speedrun::tick(controller, local_car, delta_us, new_race);
-    features::route::tick(local_car, new_race);
-    features::rivals::tick(local_car, delta_us);
-    features::pickups::tick(local_car, new_race);
-    features::encounters::race_tick();
-
+    s_callbacks.race_step({ local_car, local_physics, controller, delta_us, new_race });
     return result;
 }
 
@@ -263,64 +241,9 @@ static void* resolve_target(const char* name, uintptr_t rva, const char* pattern
     return reinterpret_cast<void*>(addr);
 }
 
-void game::install_hooks() {
-    s_base = mem::module_base();
-
-    if (!game::verify_build(s_base)) {
-        game::g_hook_status = game::g_build_status;
-        return;
-    }
-
-    // Independent of the race hooks, so a stale Race::Update must not disable it.
-    features::garage::install_hook(s_base);
-    features::wallet::install(s_base);
-    features::car_spoof::install(s_base);
-    features::rank_spoof::install(s_base);
-    features::encounters::install_hook(s_base);
-    game::car::init(s_base);
-    features::autopilot::init(s_base);
-    features::respawn::init(s_base);
-    features::drive_log::init(s_base);
-    features::speedrun::install_hook(s_base);
-    features::route::install_hook(s_base);
-    features::rivals::install_hook(s_base);
-    features::pickups::install_hook(s_base);
-    features::countdown::install_hook(s_base);
-    features::speedhack::install_hook(s_base);
-    features::fov::install_hook(s_base);
-    features::replay::install_hook(s_base);
-    features::invuln::install_hook(s_base);
-    game::career::init(s_base);
-    features::goals::install_hook(s_base);
-    features::underpowered::install_hook(s_base);
-    features::hints::install_hook(s_base);
-    features::analytics::install_hook(s_base);
-    features::reconnect::init(s_base);
-    features::player_profile::init(s_base);
-    game::hud::install_hook(s_base);
-    features::car_names::install_hook(s_base);
-    features::result_ping::install_hook(s_base);
-    features::platform_icon::install_hook(s_base);
-    features::device_id::init(s_base);
-    features::packs::init(s_base);
-    features::season::init(s_base);
-    features::map_rewards::init(s_base);
-    features::collector::init(s_base);
-    features::car_unlock::init(s_base);
-    features::car_assembly::init(s_base);
-    features::star_up::init(s_base);
-    features::auto_upgrade::init(s_base);
-    features::car_news::install_hook(s_base);
-    game::text::install_hook(s_base);
-    game::requests::install_hook(s_base);
-    features::evidence::install_hook(s_base);
-    features::claims::install_hook(s_base);
-    features::multiplier::install_hook(s_base);
-    features::ads_block::install_hook(s_base);
-    features::farm::install_hook(s_base);
-    features::restart::install_hook(s_base);
-    features::reward_screens::install_hook(s_base);
-    features::screen_log::install_hook(s_base);
+void game::install_race_hooks(uintptr_t base, const RaceCallbacks& callbacks) {
+    s_base      = base;
+    s_callbacks = callbacks;
 
     void* update_target = resolve_target("Race::Update", offsets::RACE_UPDATE_RVA,
                                          offsets::RACE_UPDATE_PATTERN);
@@ -351,7 +274,6 @@ void game::install_hooks() {
     } else {
         logger::write("[race] Race::Setup unresolved for this build - skipping that hook\n");
     }
-
 
     if (s1 == MH_OK && s2 == MH_OK) {
         game::g_hooks_live  = true;

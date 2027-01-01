@@ -1,0 +1,138 @@
+#include "lifecycle.h"
+#include "best_time.h"
+#include "config.h"
+#include "encounters.h"
+#include "features.h"
+#include "player_profile.h"
+#include "scanner.h"
+#include "../game/build_guard.h"
+#include "../game/car.h"
+#include "../game/career.h"
+#include "../game/hud.h"
+#include "../game/race.h"
+#include "../game/racer_state.h"
+#include "../game/requests.h"
+#include "../game/text.h"
+#include "../offsets.h"
+#include "../utils/memory.h"
+
+namespace {
+
+using namespace features;
+
+void on_local_car(uintptr_t racer, uintptr_t car, int64_t delta_us, bool new_race) {
+    if (!replay::playing()) {
+        nitro::tick(car);
+        respawn::tick(racer, car);
+    }
+    autopilot::tick(mem::read<uintptr_t>(racer + offsets::RACER_PLAYER));
+    // Read after the auto-pilot, which can change who drives.
+    const auto controller = mem::read<uintptr_t>(racer + offsets::RACER_DRIVE_CONTROLLER);
+    drive_log::tick(controller, car, delta_us, new_race);
+    best_time::tick(car, delta_us);
+    farm::race_tick(car, delta_us);
+}
+
+void on_race_step(const game::RaceStep& step) {
+    invuln::set_local_physics(step.physics);
+    speedhack::set_local_car(replay::playing() ? 0 : step.car, step.physics);
+    speedrun::tick(step.controller, step.car, step.delta_us, step.new_race);
+    route::tick(step.car, step.new_race);
+    rivals::tick(step.car, step.delta_us);
+    pickups::tick(step.car, step.new_race);
+    encounters::race_tick();
+}
+
+void stop_workers() {
+    scanner::cancel();
+    game::racer_state::cancel_deep_search();
+}
+
+} // namespace
+
+void features::lifecycle::load() {
+    config::load();
+    best_time::load();
+    encounters::load();
+}
+
+void features::lifecycle::install() {
+    const uintptr_t base = mem::module_base();
+    if (!game::verify_build(base)) {
+        game::g_hook_status = game::g_build_status;
+        return;
+    }
+
+    garage::install_hook(base);
+    wallet::install(base);
+    car_spoof::install(base);
+    rank_spoof::install(base);
+    encounters::install_hook(base);
+    game::car::init(base);
+    autopilot::init(base);
+    respawn::init(base);
+    drive_log::init(base);
+    speedrun::install_hook(base);
+    route::install_hook(base);
+    rivals::install_hook(base);
+    pickups::install_hook(base);
+    countdown::install_hook(base);
+    speedhack::install_hook(base);
+    fov::install_hook(base);
+    replay::install_hook(base);
+    invuln::install_hook(base);
+    game::career::init(base);
+    goals::install_hook(base);
+    underpowered::install_hook(base);
+    hints::install_hook(base);
+    analytics::install_hook(base);
+    reconnect::init(base);
+    player_profile::init(base);
+    game::hud::install_hook(base);
+    car_names::install_hook(base);
+    result_ping::install_hook(base);
+    platform_icon::install_hook(base);
+    device_id::init(base);
+    packs::init(base);
+    season::init(base);
+    map_rewards::init(base);
+    collector::init(base);
+    car_unlock::init(base);
+    car_assembly::init(base);
+    star_up::init(base);
+    auto_upgrade::init(base);
+    car_news::install_hook(base);
+    game::text::install_hook(base);
+    game::requests::install_hook(base);
+    evidence::install_hook(base);
+    claims::install_hook(base);
+    multiplier::install_hook(base);
+    ads_block::install_hook(base);
+    farm::install_hook(base);
+    restart::install_hook(base);
+    reward_screens::install_hook(base);
+    screen_log::install_hook(base);
+
+    // Last, and allowed to fail: the features above do not depend on Race::Update.
+    game::install_race_hooks(base, { on_local_car, on_race_step });
+}
+
+void features::lifecycle::begin_shutdown() {
+    stop_workers();
+    autopilot::release();
+    farm::disable();
+}
+
+void features::lifecycle::restore_patches() {
+    wallet::remove();
+    car_spoof::remove();
+    rank_spoof::remove();
+}
+
+void features::lifecycle::finish_shutdown(bool drained) {
+    claims::stop();
+    if (!drained) return;
+    // The render thread is gone, so no worker can be started after this round.
+    stop_workers();
+    config::save();
+}

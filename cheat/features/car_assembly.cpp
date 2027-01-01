@@ -34,7 +34,6 @@ struct Candidate {
 
 uintptr_t s_base = 0;
 
-
 Request  s_request("Car part", features::claims::claim_ready, "Car part assembled");
 Callback s_callback(&s_request);
 

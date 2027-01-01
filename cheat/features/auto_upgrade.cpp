@@ -418,9 +418,7 @@ void features::auto_upgrade::claim_ready(void* provider) {
         log_unrecognised(s_logged, "upgrade", "garage", "cars");
         return;
     }
-    if (s_request.take_answer()) {
-        check_answer(cars);
-    }
+    if (s_request.take_answer()) check_answer(cars);
     if (!enabled || s_stopped) {
         show_summary();
         return;

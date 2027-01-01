@@ -1,8 +1,7 @@
 #include "d3d12_hook.h"
 #include "../features/config.h"
 #include "../features/menu.h"
-#include "../features/features.h"
-#include "../game/race.h"
+#include "../features/lifecycle.h"
 #include "../utils/log.h"
 #include "../utils/hookguard.h"
 #include "../utils/hotkeys.h"
@@ -481,7 +480,7 @@ bool hook::d3d12::init(const VtableHints* hints) {
     logger::write("[init] present=%p  resize=%p  exec=%p\n", presentTarget, resizeTarget, execTarget);
 
     MH_Initialize();
-    game::install_hooks();
+    features::lifecycle::install();
     MH_STATUS s1 = MH_CreateHook(presentTarget, reinterpret_cast<void*>(hooked_present),        reinterpret_cast<void**>(&oPresent));
     MH_STATUS s2 = MH_CreateHook(resizeTarget,  reinterpret_cast<void*>(hooked_resize_buffers), reinterpret_cast<void**>(&oResizeBuffers));
     MH_STATUS s3 = MH_CreateHook(execTarget,    reinterpret_cast<void*>(hooked_exec_cmd_lists), reinterpret_cast<void**>(&oExecCmdLists));
@@ -498,11 +497,8 @@ bool hook::d3d12::init(const VtableHints* hints) {
 }
 
 bool hook::d3d12::shutdown() {
-    features::farm::disable();
     MH_DisableHook(MH_ALL_HOOKS);
-    features::wallet::remove();
-    features::car_spoof::remove();
-    features::rank_spoof::remove();
+    features::lifecycle::restore_patches();
 
     // MinHook relocates threads parked in a trampoline, but a thread already
     // running one of our hook bodies has to be waited out before anything it

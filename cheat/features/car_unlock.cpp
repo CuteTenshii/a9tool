@@ -29,7 +29,6 @@ struct Candidate {
 
 uintptr_t s_base = 0;
 
-
 Request  s_request("Car unlock", features::claims::claim_ready, "Car unlocked");
 Callback s_callback(&s_request);
 

@@ -1,13 +1,8 @@
 #include <windows.h>
 #include "hooks/d3d12_hook.h"
-#include "features/best_time.h"
-#include "features/encounters.h"
-#include "features/scanner.h"
-#include "features/config.h"
-#include "features/features.h"
+#include "features/lifecycle.h"
 #include "features/notify.h"
 #include "game/race.h"
-#include "game/racer_state.h"
 #include "utils/crash.h"
 #include "utils/hotkeys.h"
 #include "utils/log.h"
@@ -38,9 +33,7 @@ static DWORD WINAPI main_thread(LPVOID param) {
 
     // Load before the hooks exist: the render thread reads these flags, and
     // loading after init leaves a window where it reads half-written ones.
-    features::config::load();
-    features::best_time::load();
-    features::encounters::load();
+    features::lifecycle::load();
     logger::write("[thread] config loaded\n");
 
     logger::write("[thread] calling hook::d3d12::init\n");
@@ -61,12 +54,9 @@ static DWORD WINAPI main_thread(LPVOID param) {
         Sleep(50);
 
     logger::write("[thread] END pressed, shutting down\n");
-    features::scanner::cancel();
-    game::racer_state::cancel_deep_search();
-
-    features::autopilot::release();
-    bool drained = hook::d3d12::shutdown();
-    features::claims::stop();
+    features::lifecycle::begin_shutdown();
+    const bool drained = hook::d3d12::shutdown();
+    features::lifecycle::finish_shutdown(drained);
     if (!drained) {
         // A hook body is still running our code; freeing anything it can reach
         // (crash handler, log, the image itself) would crash under it. Hooks are
@@ -75,12 +65,6 @@ static DWORD WINAPI main_thread(LPVOID param) {
         release_active_marker();
         return 0;
     }
-
-    // The render thread is gone, so no worker can be started after this round
-    // and the handle ownership above can no longer be raced.
-    features::scanner::cancel();
-    game::racer_state::cancel_deep_search();
-    features::config::save();
 
     // Order matters: unhook first so no game thread can still be inside our code,
     // then drop the crash handler, and only close the log once nothing can log.

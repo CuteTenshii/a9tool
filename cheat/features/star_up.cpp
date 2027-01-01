@@ -49,7 +49,6 @@ int64_t hk_star_up(void* service, const int32_t* car_id, const uint8_t* tier, vo
     return o_star_up(service, car_id, tier, callback);
 }
 
-
 Request  s_request("Star-up", features::claims::claim_ready, "Car starred up");
 Callback s_callback(&s_request);
 
