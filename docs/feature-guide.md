@@ -11,10 +11,10 @@ Every feature follows the same shape:
 | File | Role |
 |------|------|
 | `cheat/offsets.h` | All game addresses and field offsets |
-| `cheat/features/features.h` | Feature namespace declarations (`enabled`, data, function prototypes) |
+| `cheat/features/<name>.h` | Feature namespace declaration (`enabled`, data, function prototypes) |
 | `cheat/features/<name>.cpp` | Implementation (pointer chase + memory write) |
 | `cheat/features/menu.cpp` | ImGui checkbox / slider that gates the feature |
-| `cheat/game/race.cpp` | Call site — feature logic runs inside `hk_race_update` each frame |
+| `cheat/features/lifecycle.cpp` | Call site — installs every feature, runs it each race step and stops it on unload |
 | `cheat/CMakeLists.txt` | Add `features/<name>.cpp` to the shared library |
 
 ---
@@ -85,17 +85,27 @@ constexpr uintptr_t MYFEATURE_FIELD_OFF  = 0x...;
 
 ---
 
-## 4. Declare in `features.h`
+## 4. Declare in `features/myfeature.h`
 
-All feature namespaces live in `features/features.h`:
+Each feature has its own header:
 
 ```cpp
-namespace myfeature {
-    extern bool    enabled;
-    extern int32_t target_value;   // only if configurable
-    void tick(uintptr_t base);
-}
+#pragma once
+#include <cstdint>
+
+namespace features::myfeature {
+
+extern bool    enabled;
+extern int32_t target_value;   // only if configurable
+
+void init(uintptr_t base);
+void tick();
+
+} // namespace features::myfeature
 ```
+
+State of the game that several features need (open screens, menus, wallets) belongs in
+`cheat/game/`, not in the feature that needed it first.
 
 ---
 
@@ -113,12 +123,17 @@ int32_t features::myfeature::target_value = 100;
 ## 6. Implement `features/myfeature.cpp`
 
 ```cpp
-#include "features.h"
+#include "myfeature.h"
 #include "../offsets.h"
 #include "../utils/memory.h"
 
-void features::myfeature::tick(uintptr_t base) {
-    uintptr_t outer = mem::read<uintptr_t>(base + offsets::MYFEATURE_GLOBAL_RVA);
+static uintptr_t s_base = 0;
+
+void features::myfeature::init(uintptr_t base) { s_base = base; }
+
+void features::myfeature::tick() {
+    if (!enabled) return;
+    uintptr_t outer = mem::read<uintptr_t>(s_base + offsets::MYFEATURE_GLOBAL_RVA);
     if (!outer) return;
 
     uintptr_t inner = mem::read<uintptr_t>(outer + offsets::MYFEATURE_OBJ_OFF);
@@ -155,16 +170,25 @@ set_float(reinterpret_cast<int32_t*>(target_addr), &bits);
 
 ---
 
-## 7. Call from `game/race.cpp`
+## 7. Call from `features/lifecycle.cpp`
 
-`hk_race_update` runs every frame. Add a guarded call after the racer loop:
+Add the feature to `install()`:
 
 ```cpp
-if (features::myfeature::enabled)
-    features::myfeature::tick(s_base);
+myfeature::init(base);
 ```
 
-`s_base` is the module base already computed at hook install time.
+Then call it where it has to run:
+
+- `on_race_step`: after every step of a race.
+- `on_local_car`: the same, but only when the player's car was found.
+- `between_messages`: in the menus too, where a screen may be opened.
+
+```cpp
+myfeature::tick();
+```
+
+A feature that replaces a vtable entry or patches code also needs a call in `restore_patches()`.
 
 ---
 

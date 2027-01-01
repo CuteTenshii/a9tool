@@ -366,6 +366,8 @@ The Triumph screen needs no request either: its CLAIM button only closes it. It 
 
 ### Screens and clicks
 
+`game/screens.cpp` keeps track of the open screens for every feature, the farm included.
+
 Every screen passes `SCREEN_OPENED_RVA`, and each click calls the handler behind the button.
 Opening a screen runs a nested main loop that returns when the screen closes, so clicks are
 made while the game dispatches a message (`LOOP_DEPTH_RVA`), never from a frame hook. The
@@ -587,7 +589,8 @@ meanwhile, so the DLL cannot unload until then and stays inert instead.
 
 `features/reconnect.cpp` ends the session with `END_SESSION_RVA` and reason 2, the call every
 online error's popup ends in. The startup function then loops: it frees the online objects, makes
-new ones and asks for the server again. Only call it in phase `MENUS_PHASE_MENU`: the phase is 2
+new ones and asks for the server again. Only call it in phase `MENUS_PHASE_MENU`, which
+`game/menus.cpp` checks: the phase is 2
 until the first session starts, and 3 in a race.
 
 ### Device ID

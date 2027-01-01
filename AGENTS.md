@@ -132,6 +132,8 @@ Start every failure investigation here, not in theories.
 
 - All feature logic runs inside the `Race::Update` trampoline on the game thread; the
   overlay runs in `Present`.
+- `features/lifecycle.cpp` installs, runs and stops every feature. `game/race.cpp` and
+  `game/screens.cpp` only report to it.
 - Every hook body opens with `hookguard::Scope`. Shutdown drains that count before freeing
   anything, or stays resident but inert, because a manual-mapped image cannot be unmapped.
 - INSERT toggles the menu. END unloads and releases the one-instance mutex, so injecting
@@ -192,11 +194,11 @@ Sections of `docs/game-internals.md`:
 | [Driving and AI](docs/game-internals.md#driving-and-ai) | auto-pilot, `speedrun.cpp`, `corners.cpp`, `route.cpp`, `rivals.cpp`, `pickups.cpp`, `countdown.cpp` |
 | [Race goals and restarts](docs/game-internals.md#race-goals-and-restarts) | goals, `restart.cpp`, `best_time.cpp` |
 | [Rewards and claims](docs/game-internals.md#rewards-and-claims) | claims, credits multiplier, card packs, `season.cpp`, `collector.cpp`, `map_rewards.cpp`, `car_unlock.cpp`, `car_assembly.cpp`, `car_spoof.cpp`, `star_up.cpp`, `auto_upgrade.cpp`, `car_news.cpp`, `reward_screens.cpp`, `reward_names.cpp` |
-| [Farms](docs/game-internals.md#farms) | `farm.cpp`, `refill_popup.cpp`, `daily_event.cpp`, `special_event.cpp` |
+| [Farms](docs/game-internals.md#farms) | `farm.cpp`, `refill_popup.cpp`, `daily_event.cpp`, `special_event.cpp`, `game/screens.cpp` |
 | [Replay](docs/game-internals.md#replay) | `replay.cpp`, the HUD and ESP during a replay |
-| [Game UI](docs/game-internals.md#game-ui) | `result_ping.cpp`, `car_names.cpp`, `platform_icon.cpp`, `rank_spoof.cpp`, `game/hud.cpp`, `game/ui.cpp` |
-| [Network and identity](docs/game-internals.md#network-and-identity) | `analytics.cpp`, `reconnect.cpp`, `device_id.cpp`, `encounters.cpp`, `player_profile.cpp` |
-| [Wallet](docs/game-internals.md#wallet) | the credits and token spoof |
+| [Game UI](docs/game-internals.md#game-ui) | `result_ping.cpp`, `car_names.cpp`, `platform_icon.cpp`, `rank_spoof.cpp`, `game/hud.cpp`, `game/ui.cpp`, `game/player.cpp` |
+| [Network and identity](docs/game-internals.md#network-and-identity) | `analytics.cpp`, `reconnect.cpp`, `device_id.cpp`, `encounters.cpp`, `player_profile.cpp`, `game/menus.cpp` |
+| [Wallet](docs/game-internals.md#wallet) | the credits and token spoof, `game/wallet.cpp` |
 | [Anticheat records](docs/game-internals.md#anticheat-records) | `evidence.cpp`, anything at `racer+0x28` |
 
 When you learn something about the game, add it to the matching section there. Only rules
