@@ -194,7 +194,7 @@ Sections of `docs/game-internals.md`:
 | [Rewards and claims](docs/game-internals.md#rewards-and-claims) | claims, credits multiplier, card packs, `season.cpp`, `collector.cpp`, `map_rewards.cpp`, `car_unlock.cpp`, `car_assembly.cpp`, `car_spoof.cpp`, `star_up.cpp`, `auto_upgrade.cpp`, `car_news.cpp`, `reward_screens.cpp`, `reward_names.cpp` |
 | [Farms](docs/game-internals.md#farms) | `farm.cpp`, `refill_popup.cpp`, `daily_event.cpp`, `special_event.cpp` |
 | [Replay](docs/game-internals.md#replay) | `replay.cpp`, the HUD and ESP during a replay |
-| [Game UI](docs/game-internals.md#game-ui) | `result_ping.cpp`, `car_names.cpp`, `platform_icon.cpp`, `rank_spoof.cpp`, `game/hud.cpp` |
+| [Game UI](docs/game-internals.md#game-ui) | `result_ping.cpp`, `car_names.cpp`, `platform_icon.cpp`, `rank_spoof.cpp`, `game/hud.cpp`, `game/ui.cpp` |
 | [Network and identity](docs/game-internals.md#network-and-identity) | `analytics.cpp`, `reconnect.cpp`, `device_id.cpp` |
 | [Wallet](docs/game-internals.md#wallet) | the credits and token spoof |
 | [Anticheat records](docs/game-internals.md#anticheat-records) | `evidence.cpp`, anything at `racer+0x28` |

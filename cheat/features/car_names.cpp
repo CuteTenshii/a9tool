@@ -1,6 +1,7 @@
 #include "features.h"
 #include "../game/hud.h"
 #include "../game/text.h"
+#include "../game/ui.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
@@ -151,7 +152,7 @@ void show_distance(uintptr_t tag, ShownDistance& shown, int metres) {
     const std::string name = player_name(widget);
     if (name.empty()) return;
     if (!shown.label) logger::write("[car names] first distance: %d m\n", metres);
-    game::text::set_label(
+    game::ui::set_text(
         label, metres == kNoDistance ? name : name + "\n" + std::to_string(metres) + " m");
     shown = {label, metres, now};
 }
@@ -193,7 +194,7 @@ void hk_set_opacity(void* tag_widget, const float* opacity) {
 
 void features::car_names::install_hook(uintptr_t base) {
     s_base      = base;
-    s_can_write = game::text::can_set_labels(base);
+    s_can_write = game::text::can_make_strings(base);
     s_hooked = hook::create("set_tag_visible", base, offsets::SET_TAG_VISIBLE_RVA, hk_set_visible,
                             &o_set_visible) &&
                hook::create("set_tag_opacity", base, offsets::SET_TAG_OPACITY_RVA, hk_set_opacity,

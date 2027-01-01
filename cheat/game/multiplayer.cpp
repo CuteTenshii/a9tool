@@ -1,7 +1,7 @@
 #include "multiplayer.h"
+#include "ui.h"
 #include "../offsets.h"
 #include "../utils/memory.h"
-#include <cstddef>
 #include <cstdint>
 #include <tuple>
 
@@ -10,33 +10,6 @@ namespace {
 using GetDivision_t = void**(*)(void* series, void** out);
 
 uintptr_t s_base = 0;
-
-// The game builds its iterators in memory the caller provides.
-class Iterator {
-public:
-    Iterator(void* range, uintptr_t getter) { mem::vcall<void>(range, getter, m_storage); }
-    ~Iterator() {
-        if (object()) mem::vcall<void*>(object(), offsets::ITERATOR_VT_DESTROY, 0);
-    }
-    Iterator(const Iterator&)            = delete;
-    Iterator& operator=(const Iterator&) = delete;
-
-    void* object() const { return *reinterpret_cast<void* const*>(m_storage); }
-
-private:
-    alignas(16) std::byte m_storage[offsets::ITERATOR_SIZE]{};
-};
-
-void* base_of(void* widget, uintptr_t entry) {
-    const uintptr_t table = reinterpret_cast<uintptr_t>(widget) + offsets::WIDGET_BASES;
-    return reinterpret_cast<void*>(table + mem::read<int32_t>(mem::read<uintptr_t>(table) + entry));
-}
-
-void* as_series_panel(void* widget) {
-    const uint64_t type_id = offsets::SERIES_PANEL_TYPE_ID;
-    return mem::vcall<void*>(base_of(widget, offsets::WIDGET_BASES_CAST), offsets::WIDGET_VT_CAST,
-                             &type_id);
-}
 
 // Both count from the lowest one up.
 struct Rank {
@@ -75,19 +48,12 @@ bool game::multiplayer::car_locked(const void* car_list, void* car) {
 }
 
 void* game::multiplayer::series_panel(const void* hub) {
-    void* container = mem::read<void*>(reinterpret_cast<uintptr_t>(hub) +
-                                       offsets::MULTIPLAYER_HUB_CONTAINER);
-    if (!container) return nullptr;
-    void* children = mem::vcall<void*>(base_of(container, offsets::WIDGET_BASES_CONTAINER),
-                                       offsets::CONTAINER_VT_CHILDREN);
-    const Iterator end(children, offsets::RANGE_VT_END);
-    const Iterator it(children, offsets::RANGE_VT_BEGIN);
-    while (mem::vcall<bool>(it.object(), offsets::ITERATOR_VT_DIFFERS, end.object())) {
-        void* child = nullptr;
-        mem::vcall<void>(it.object(), offsets::ITERATOR_VT_GET, &child);
-        void* const panel = child ? as_series_panel(child) : nullptr;
-        if (panel) return panel;
-        mem::vcall<void>(it.object(), offsets::ITERATOR_VT_NEXT);
-    }
-    return nullptr;
+    void* const container = mem::read<void*>(reinterpret_cast<uintptr_t>(hub) +
+                                             offsets::MULTIPLAYER_HUB_CONTAINER);
+    void* panel = nullptr;
+    ui::find_child(container, [&panel](void* child) {
+        panel = ui::as(child, offsets::SERIES_PANEL_TYPE_ID);
+        return panel != nullptr;
+    });
+    return panel;
 }

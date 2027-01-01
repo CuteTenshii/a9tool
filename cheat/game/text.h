@@ -14,10 +14,22 @@ std::string car_name(void* car);
 // The game's text with this id, on one line. Empty when it could not be read. Game thread only.
 std::string by_id(int32_t text_id);
 
-// False when labels cannot be written on this build.
-bool can_set_labels(uintptr_t base);
+// False when strings of the game cannot be made on this build.
+bool can_make_strings(uintptr_t base);
 
-// Shows any text on a label of the game's UI. Game thread only.
-void set_label(void* label, const std::string& text);
+// A string of the game with this text, released at the end. Game thread only.
+class String {
+public:
+    explicit String(const std::string& text);
+    ~String();
+    String(const String&) = delete;
+    String& operator=(const String&) = delete;
+
+    // 0 when it could not be made.
+    uintptr_t get() const { return m_string; }
+
+private:
+    uintptr_t m_string = 0;
+};
 
 } // namespace game::text

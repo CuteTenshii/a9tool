@@ -10,6 +10,7 @@ add_library(cheat SHARED
     game/camera_pose.cpp
     game/hud.cpp
     game/text.cpp
+    game/ui.cpp
     game/racer_state.cpp
     game/build_guard.cpp
     features/esp.cpp

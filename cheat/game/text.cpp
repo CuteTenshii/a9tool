@@ -80,19 +80,20 @@ std::string game::text::car_name(void* car) {
     return brand.empty() ? model : brand + " " + model;
 }
 
-bool game::text::can_set_labels(uintptr_t base) {
+bool game::text::can_make_strings(uintptr_t base) {
     return mem::is_executable_address(base, base + offsets::CREATE_STRING_RVA) &&
            mem::is_executable_address(base, base + offsets::RELEASE_STRING_RVA);
 }
 
-void game::text::set_label(void* label, const std::string& text) {
+game::text::String::String(const std::string& text) {
     const uintptr_t holder  = mem::read<uintptr_t>(s_base + offsets::STRING_DB_RVA);
     void* const     strings = holder ? mem::read<void*>(holder) : nullptr;
-    if (!label || !strings) return;
+    if (strings)
+        reinterpret_cast<CreateString_t>(s_base + offsets::CREATE_STRING_RVA)(
+            strings, text.c_str(), &m_string);
+}
 
-    uintptr_t string = 0;
-    reinterpret_cast<CreateString_t>(s_base + offsets::CREATE_STRING_RVA)(strings, text.c_str(),
-                                                                          &string);
-    mem::vcall<void>(label, offsets::LABEL_VT_SET_TEXT, &string);
-    reinterpret_cast<ReleaseString_t>(s_base + offsets::RELEASE_STRING_RVA)(&string);
+game::text::String::~String() {
+    if (m_string)
+        reinterpret_cast<ReleaseString_t>(s_base + offsets::RELEASE_STRING_RVA)(&m_string);
 }

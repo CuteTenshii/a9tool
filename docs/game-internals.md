@@ -477,12 +477,29 @@ race step, in `features/speedhack.cpp`.
 
 ## Game UI
 
-### Text labels
+### Widgets
 
-The game's own UI can be changed: a text label's slot `LABEL_VT_SET_TEXT` takes any string made
-with `CREATE_STRING_RVA` (`game::text::set_label`). `features/result_ping.cpp` does that in the
-multiplayer results. The game spells the icons there `lattency_icon_*`; `connection_icon`
-elsewhere only means "online".
+`game/ui.cpp` works on the widgets of any screen, so a feature only has to find its widget. The
+library is called Gin in the game's strings.
+
+- **Interfaces.** A widget has several, at different addresses. The table at `WIDGET_BASES` leads
+  to the cast, which takes a type id (`game::ui::as`).
+- **Text.** A label's slot `LABEL_VT_SET_TEXT` takes any string made with `CREATE_STRING_RVA`
+  (`game::ui::set_text`).
+- **New widgets.** Every widget can copy itself (`WIDGET_VT_COPY`), and `CONTAINER_VT_ADD` gives
+  the copy to a container, which then owns it and frees it with the screen. A copy keeps the font
+  and color, not the place, so `game::ui::show_text_instead` takes alignment and insets from
+  the widget it replaces.
+- **Room for text.** Text is cut at the widget's insets. A negative inset lets it reach past
+  the edge without moving other widgets.
+
+The slots come from the vtables of the text widget (constructor `sub_1449afa40`) and of a
+container (`sub_1449873d0`).
+
+### Ping in the results
+
+`features/result_ping.cpp` writes the ping into the name label. The game spells its icons there
+`lattency_icon_*`; `connection_icon` elsewhere only means "online".
 
 ### Names above cars
 

@@ -430,6 +430,31 @@ namespace offsets {
     constexpr uintptr_t WIDGET_BASES_CAST         = 0x04;
     constexpr uintptr_t WIDGET_BASES_CONTAINER    = 0x0c;
     constexpr uintptr_t WIDGET_VT_CAST            = 0x00; // void*(widget, const uint64_t* type id)
+    constexpr uint64_t  WIDGET_TYPE_ID            = 0x87380bf362ba5c53;
+    constexpr uint64_t  PLACED_WIDGET_TYPE_ID     = 0x2cd6059dca031f02;
+    constexpr uint64_t  CONTAINER_TYPE_ID         = 0xf06d5354d3e9446d;
+    constexpr uint64_t  LABEL_TYPE_ID             = 0xd14dafbbb97c4019;
+    constexpr uint64_t  TEXT_STYLE_TYPE_ID        = 0x7ddb3b9cf69179f1;
+    constexpr uintptr_t TEXT_STYLE_VT_SET_ALIGN   = 0x30; // void(style, uint8_t), horizontal
+    constexpr uint8_t   TEXT_ALIGN_RIGHT          = 2;    // 0 left, 1 center
+    constexpr uintptr_t WIDGET_VT_SET_VISIBLE     = 0x18; // void(widget, bool)
+    constexpr uintptr_t WIDGET_VT_STRETCHED_A     = 0x40; // bool(widget), one per direction
+    constexpr uintptr_t WIDGET_VT_STRETCHED_B     = 0x48;
+    // void(widget, const length*, x4): space kept free inside the widget's edges. Same order as the
+    // getters, length*(widget, length* out): left, right, top, bottom.
+    constexpr uintptr_t WIDGET_VT_SET_INSETS      = 0x58;
+    constexpr uintptr_t WIDGET_VT_INSETS[]        = {0x60, 0x68, 0x70, 0x78};
+    constexpr uint8_t   LENGTH_UNIT_OWN_WIDTH     = 0; // a share of the widget's width
+    // One per direction: void(widget, const alignment*) and const alignment*(widget).
+    struct WidgetAlignment {
+        uintptr_t set;
+        uintptr_t get;
+    };
+    constexpr WidgetAlignment WIDGET_ALIGNMENTS[] = {{0x80, 0x88}, {0x90, 0x98}};
+    constexpr uintptr_t WIDGET_VT_COPY            = 0xa8; // widget**(widget, widget** out)
+    constexpr uintptr_t PLACED_WIDGET_VT_PARENT   = 0x08; // parent**(placed widget, parent** out)
+    // iterator*(container, iterator* out, widget** given): takes the widget and clears `given`.
+    constexpr uintptr_t CONTAINER_VT_ADD          = 0x08;
     constexpr uintptr_t CONTAINER_VT_CHILDREN     = 0x50; // range*(container)
     constexpr uintptr_t RANGE_VT_BEGIN            = 0x08; // void(range, iterator* out)
     constexpr uintptr_t RANGE_VT_END              = 0x10; // void(range, iterator* out)

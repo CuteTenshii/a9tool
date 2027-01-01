@@ -1,5 +1,6 @@
 #include "features.h"
 #include "../game/text.h"
+#include "../game/ui.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"
@@ -44,7 +45,7 @@ std::string player_name(uintptr_t row) {
 void show_name(uintptr_t row, const std::string& text) {
     const uintptr_t user_info = mem::read<uintptr_t>(row + offsets::RESULT_ROW_USER_INFO);
     if (user_info)
-        game::text::set_label(mem::read<void*>(user_info + offsets::USER_INFO_NAME_LABEL), text);
+        game::ui::set_text(mem::read<void*>(user_info + offsets::USER_INFO_NAME_LABEL), text);
 }
 
 void hk_fill_row(uintptr_t row) {
@@ -62,7 +63,7 @@ void hk_fill_row(uintptr_t row) {
 } // namespace
 
 void features::result_ping::install_hook(uintptr_t base) {
-    if (!game::text::can_set_labels(base)) {
+    if (!game::text::can_make_strings(base)) {
         logger::write("[result ping] no usable string functions on this build\n");
         return;
     }
