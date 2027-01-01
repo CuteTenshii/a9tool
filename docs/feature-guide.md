@@ -13,7 +13,7 @@ Every feature follows the same shape:
 | `cheat/offsets.h` | All game addresses and field offsets |
 | `cheat/features/<name>.h` | Feature namespace declaration (`enabled`, data, function prototypes) |
 | `cheat/features/<name>.cpp` | Implementation (pointer chase + memory write) |
-| `cheat/features/menu.cpp` | ImGui checkbox / slider that gates the feature |
+| `cheat/features/menu/<tab>.cpp` | ImGui checkbox / slider that gates the feature |
 | `cheat/features/lifecycle.cpp` | Call site — installs every feature, runs it each race step and stops it on unload |
 | `cheat/CMakeLists.txt` | Add `features/<name>.cpp` to the shared library |
 
@@ -192,7 +192,9 @@ A feature that replaces a vtable entry or patches code also needs a call in `res
 
 ---
 
-## 8. Add the menu control in `menu.cpp`
+## 8. Add the menu control in its tab
+
+Each tab has its own file in `features/menu/`.
 
 Simple toggle:
 ```cpp
@@ -262,7 +264,7 @@ If you need the UI to reflect the value immediately, you must also trigger the o
 
 ## Debug tab
 
-The Debug tab in the cheat menu (`features/menu.cpp`) prints live pointer values. Add a block like:
+The Debug tab in the cheat menu (`features/menu/debug_tab.cpp`) prints live pointer values. Add a block like:
 
 ```cpp
 uintptr_t base = mem::module_base();

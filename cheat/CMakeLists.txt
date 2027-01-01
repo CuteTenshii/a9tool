@@ -77,6 +77,16 @@ add_library(cheat SHARED
     game/multiplayer.cpp
     features/lifecycle.cpp
     features/menu.cpp
+    features/menu/general_tab.cpp
+    features/menu/visuals_tab.cpp
+    features/menu/race_tab.cpp
+    features/menu/farm_section.cpp
+    features/menu/players_tab.cpp
+    features/menu/rewards_tab.cpp
+    features/menu/auto_upgrade_section.cpp
+    features/menu/scan_tab.cpp
+    features/menu/debug_tab.cpp
+    features/menu/replay_controls.cpp
     features/notify.cpp
     features/config.cpp
     utils/log.cpp
