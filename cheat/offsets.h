@@ -679,6 +679,22 @@ namespace offsets {
     // SeasonPassClaimPendingRewards. The slot before it buys tiers with tokens.
     constexpr uintptr_t CLAIM_SEASON_REWARDS_RVA = 0x1f3e4d0;
     constexpr uintptr_t SEASON_SERVICE_VT_CLAIM  = 0x10;
+    // The missions come in episodes, each with a reward for finishing it. Both requests release
+    // the season id. int64_t(service, string* id, uint8_t* episode, callback). Holds the string
+    // SeasonPassClaimEpisodePartialCompletionRewards.
+    constexpr uintptr_t CLAIM_EPISODE_RVA                = 0x1f3dbe0;
+    constexpr uintptr_t SEASON_SERVICE_VT_CLAIM_EPISODE  = 0x18;
+    // int64_t(service, string* id, callback): the reward for finishing every episode. Holds the
+    // string SeasonPassClaimEpisodesCompletionRewards.
+    constexpr uintptr_t CLAIM_ALL_EPISODES_RVA           = 0x1f3e060;
+    constexpr uintptr_t SEASON_SERVICE_VT_CLAIM_ALL_EPISODES = 0x20;
+    constexpr uintptr_t SEASON_EPISODES                  = 0x270; // vector of episode pointers
+    // uint8_t(): the saved field episodesCompletionRewardsState.
+    constexpr uintptr_t SEASON_VT_ALL_EPISODES_STATE     = 0x180;
+    constexpr uintptr_t EPISODE_VTABLE_RVA               = 0x642bad8;
+    constexpr uintptr_t EPISODE_VT_ID                    = 0x08;  // uint8_t*(episode, out), from 0
+    constexpr uintptr_t EPISODE_VT_STATE                 = 0x28;  // uint8_t(): 2 is claimed
+    constexpr uint8_t   EPISODE_CLAIMABLE                = 1;
 
     // void(task, result*): shows the "TIER NOW UNLOCKED" popup when a new tier was reached.
     // A zero byte in the result means nothing was shown.

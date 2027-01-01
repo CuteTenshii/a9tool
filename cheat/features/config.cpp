@@ -65,6 +65,7 @@ const Entry kEntries[] = {
     { "vip_pack_enabled",     Kind::Bool,  &features::packs::vip_enabled     },
     { "season_enabled",       Kind::Bool,  &features::season::enabled        },
     { "event_passes_enabled", Kind::Bool,  &features::season::event_passes_enabled },
+    { "season_missions_enabled", Kind::Bool, &features::season::missions_enabled },
     { "collector_enabled",    Kind::Bool,  &features::collector::enabled     },
     { "map_rewards_enabled",  Kind::Bool,  &features::map_rewards::enabled   },
     { "car_unlock_enabled",   Kind::Bool,  &features::car_unlock::enabled    },

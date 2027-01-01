@@ -207,6 +207,14 @@ that buys tiers, one slot earlier.**
 Event passes are the same class, told apart by `SEASON_VT_EVENT`. The season system keeps them
 all in `SEASONS_LIST`.
 
+The season missions come in episodes (`SEASON_EPISODES`), and each has one reward. The CLAIM
+button shows at state 1 and "claimed" at 2. It sends `CLAIM_EPISODE_RVA` with the episode's id,
+which starts at 0 while the page counts from 1. The reward for finishing every episode has its own
+state on the season and its own request, `CLAIM_ALL_EPISODES_RVA`. Both follow the tier claim in
+the service. A refused episode waits a minute so the others still get their turn. Event passes
+can have episodes too, but those are not claimed. **The claim for every episode is not tested in
+game yet.**
+
 Season, event pass and Collector Rewards claims also start from the event's own pages, see
 `claims::screen_shown`.
 
