@@ -1,4 +1,10 @@
-add_executable(injector main.cpp)
+add_executable(injector
+    main.cpp
+    log.cpp
+    manual_map.cpp
+    process.cpp
+    vtable_hints.cpp
+)
 set_target_properties(injector PROPERTIES OUTPUT_NAME "a9inject")
 
 # wmain requires the Unicode entry point under MinGW; MSVC's linker infers
