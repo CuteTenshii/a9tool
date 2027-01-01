@@ -1,4 +1,5 @@
-#include "features.h"
+#include "fov.h"
+#include "replay_hud.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"

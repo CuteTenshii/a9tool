@@ -1,5 +1,7 @@
-#include "features.h"
+#include "season.h"
 #include "claim_request.h"
+#include "claims.h"
+#include "farm.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"

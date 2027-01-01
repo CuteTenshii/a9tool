@@ -1,5 +1,6 @@
-#include "features.h"
+#include "map_rewards.h"
 #include "claim_request.h"
+#include "claims.h"
 #include "reward_names.h"
 #include "../game/career.h"
 #include "../offsets.h"

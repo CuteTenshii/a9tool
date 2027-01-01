@@ -1,4 +1,4 @@
-#include "features.h"
+#include "reward_screens.h"
 #include "notify.h"
 #include "reward_names.h"
 #include "../offsets.h"

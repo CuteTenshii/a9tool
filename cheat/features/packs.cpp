@@ -1,5 +1,7 @@
-#include "features.h"
+#include "packs.h"
 #include "claim_request.h"
+#include "claims.h"
+#include "garage.h"
 #include "../offsets.h"
 #include "../utils/log.h"
 #include "../utils/memory.h"

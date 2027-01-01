@@ -1,4 +1,4 @@
-#include "features.h"
+#include "wallet.h"
 #include "../game/wallet.h"
 #include "../offsets.h"
 #include "../utils/hook.h"

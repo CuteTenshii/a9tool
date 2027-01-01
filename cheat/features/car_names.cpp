@@ -1,5 +1,7 @@
+#include "car_names.h"
 #include "encounters.h"
-#include "features.h"
+#include "replay.h"
+#include "replay_hud.h"
 #include "../game/hud.h"
 #include "../game/player.h"
 #include "../game/text.h"

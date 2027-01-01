@@ -1,5 +1,8 @@
-#include "features.h"
+#include "farm.h"
+#include "goals.h"
+#include "multiplier.h"
 #include "notify.h"
+#include "wallet.h"
 #include "../game/car.h"
 #include "../game/daily_event.h"
 #include "../game/garage.h"
@@ -1245,7 +1248,9 @@ void features::farm::init(uintptr_t base) {
     s_ready = true;
 }
 
-bool features::farm::available() { return s_ready && game::screens::available() && features::goals::available(); }
+bool features::farm::available() {
+    return s_ready && game::screens::available() && features::goals::available();
+}
 
 bool features::farm::enabled() { return s_enabled; }
 

@@ -1,5 +1,6 @@
-#include "features.h"
+#include "speedhack.h"
 #include "best_time.h"
+#include "replay.h"
 #include "../game/car.h"
 #include "../offsets.h"
 #include "../utils/hook.h"

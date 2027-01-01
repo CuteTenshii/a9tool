@@ -1,5 +1,6 @@
-#include "features.h"
+#include "collector.h"
 #include "claim_request.h"
+#include "claims.h"
 #include "../game/daily_event.h"
 #include "../offsets.h"
 #include "../utils/log.h"

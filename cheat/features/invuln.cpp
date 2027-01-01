@@ -1,4 +1,6 @@
-#include "features.h"
+#include "invuln.h"
+#include "pickups.h"
+#include "route.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"

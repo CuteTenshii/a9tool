@@ -1,5 +1,7 @@
-#include "features.h"
+#include "star_up.h"
 #include "claim_request.h"
+#include "claims.h"
+#include "wallet.h"
 #include "../game/garage.h"
 #include "../game/text.h"
 #include "../offsets.h"

@@ -1,4 +1,7 @@
-#include "features.h"
+#include "car_news.h"
+#include "car_assembly.h"
+#include "car_unlock.h"
+#include "star_up.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"

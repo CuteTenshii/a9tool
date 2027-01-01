@@ -1,5 +1,5 @@
+#include "result_ping.h"
 #include "encounters.h"
-#include "features.h"
 #include "../game/player.h"
 #include "../game/text.h"
 #include "../game/ui.h"

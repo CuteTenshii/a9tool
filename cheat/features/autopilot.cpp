@@ -1,4 +1,5 @@
-#include "features.h"
+#include "autopilot.h"
+#include "farm.h"
 #include "../game/race.h"
 #include "../offsets.h"
 #include "../utils/log.h"

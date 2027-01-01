@@ -1,4 +1,6 @@
-#include "features.h"
+#include "rivals.h"
+#include "pickups.h"
+#include "speedrun.h"
 #include "../game/car.h"
 #include "../game/race.h"
 #include "../offsets.h"

@@ -1,4 +1,5 @@
-#include "features.h"
+#include "hints.h"
+#include "farm.h"
 #include "../offsets.h"
 #include "../utils/hook.h"
 #include "../utils/hookguard.h"

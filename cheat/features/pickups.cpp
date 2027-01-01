@@ -1,4 +1,7 @@
-#include "features.h"
+#include "pickups.h"
+#include "autopilot.h"
+#include "farm.h"
+#include "rivals.h"
 #include "../game/car.h"
 #include "../game/collectible.h"
 #include "../offsets.h"
