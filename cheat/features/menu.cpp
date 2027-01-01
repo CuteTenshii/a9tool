@@ -506,23 +506,27 @@ static void render_farm(bool& changed) {
     render_farm_mode("Career race", Mode::Career,
                      "Start a career race with the car you want: the auto-pilot drives\n"
                      "it, then the next one starts by itself. Unknown popups are left\n"
-                     "to you. Only spends tokens if you allow it below.");
+                     "to you. Only spends tokens if you allow it below.\n"
+                     "Turned on during a career race, it takes that race over.");
     render_farm_mode("Daily event", Mode::DailyEvent,
                      "Start a race in a daily event: that event is repeated until its\n"
                      "solo rewards are won, or tickets or fuel run out. Turn on\n"
                      "\"Complete all race goals\" to win them all. Only spends tokens\n"
-                     "if you allow it below.");
+                     "if you allow it below.\n"
+                     "Turned on during a daily event race, it takes that race over.");
     ImGui::BeginDisabled(!features::goals::special_events_available());
     render_farm_mode("Special event", Mode::SpecialEvent,
                      "Start a race in a Showroom event, or in an event made of several\n"
                      "races: that stage or race is repeated until its rewards are\n"
                      "won, or tickets or fuel run out. Turn on\n"
                      "\"Complete all race goals\" to win them all. Only spends tokens\n"
-                     "if you allow it below.");
+                     "if you allow it below.\n"
+                     "Turned on during such a race, it takes that race over.");
     ImGui::EndDisabled();
     render_farm_mode("Multiplayer Series", Mode::Multiplayer,
                      "Open the Multiplayer Series page. The farm presses GET READY, chooses a\n"
-                     "fuelled car, drives the match, goes through the results and starts over.");
+                     "fuelled car, drives the match, goes through the results and starts over.\n"
+                     "Turned on during a match, it takes that match over.");
     ImGui::EndDisabled();
     if (!available()) {
         ImGui::TextDisabled("Auto-farm: not available on this game build");

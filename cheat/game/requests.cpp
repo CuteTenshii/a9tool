@@ -26,6 +26,8 @@ int64_t* hk_queue_request(void* service, uintptr_t* request) {
     const std::string name = request ? name_of(*request) : std::string();
     if (!name.empty()) {
         logger::write("[request] %s\n", name.c_str());
+        // Every kind of race has its own cancel request, and the names share this ending.
+        if (name.ends_with("CancelRace")) features::farm::race_cancelled();
         if (name == "MultiplayerSeriesStartMatchmaking")
             features::farm::multiplayer_matchmaking_started();
         else if (name == "MultiplayerSeriesCancelMatchmaking" ||

@@ -306,6 +306,14 @@ window's own messages arrive on another thread.
 
 To find a screen's NEXT button, read its key handler in vtable slot `0xa8`.
 
+### Taking over a running race
+
+The start requests are recorded while the farm is off too, so turning it on during a race of the
+selected kind takes that race over. A finish request or any request whose name ends in
+`CancelRace` clears the record. A cancel held back by Free restart never reaches the queue, so the
+record stays. The Showroom's cancel request has not been seen in a log yet, so that it has this
+ending is an assumption. A race started before the DLL was injected is not recognised.
+
 ### Career
 
 The map opens a car list first, and START is on the screen after it.

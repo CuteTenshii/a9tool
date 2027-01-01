@@ -670,8 +670,8 @@ namespace restart {
 }
 
 namespace farm {
-    // Drives races of one kind one after another, beginning with the first one started after it
-    // is turned on. Multiplayer begins at the hub, where the farm starts every match itself.
+    // Drives races of one kind one after another, beginning with the one that is running when it
+    // is turned on, or else the next one started. Multiplayer begins at the hub, where the farm starts every match itself.
     // SpecialEvent also covers events made of several races, which use the daily events' requests.
     enum class Mode { Career, DailyEvent, SpecialEvent, Multiplayer };
     enum class Phase { WaitingForRace, Racing, Results, CarSelection, Starting };
@@ -738,6 +738,7 @@ namespace farm {
     // special events pass the stage. Game thread only.
     void race_started(Mode mode, int32_t event_id, int32_t car_id);
     void race_finished();
+    void race_cancelled();
     void multiplayer_matchmaking_started();
     void multiplayer_matchmaking_cancelled();
     void multiplayer_rewards_claim_requested();

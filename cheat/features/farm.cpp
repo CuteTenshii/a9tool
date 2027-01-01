@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cstdio>
 #include <iterator>
+#include <optional>
 #include <vector>
 
 bool    features::farm::next_event = true;
@@ -53,6 +54,13 @@ struct Screen {
 
 // Which screens the farm goes through. An Activation event is made of several races.
 enum class Place { Career, DailyEvent, SpecialEvent, Activation, Multiplayer };
+
+struct CurrentRace {
+    Mode    mode;
+    Place   place;
+    int32_t event_id;
+    int32_t car_id;
+};
 
 struct TicketClaim {
     bool      asked;   // the farm opened the ticket popup since the last race
@@ -100,6 +108,8 @@ bool            s_hooked         = false;
 
 // Game thread only.
 std::vector<Screen>  s_screens;
+// Kept while the farm is off too, so it can take over a race that is already running.
+std::optional<CurrentRace> s_current_race;
 ULONGLONG            s_next_tick  = 0;
 int32_t              s_picked_car = 0;
 // The game opened the car without a list, so there is no other one to go back to.
@@ -1025,6 +1035,34 @@ void enter_multiplayer(ULONGLONG now) {
     }
 }
 
+void join_race(const CurrentRace& race) {
+    if (race.mode != s_mode) {
+        if (s_phase != Phase::WaitingForRace) stop("A race of another kind was started");
+        return;
+    }
+    if (s_fresh_run.exchange(false)) begin_run();
+    if (s_phase == Phase::WaitingForRace) {
+        s_place    = race.place;
+        s_event_id = race.event_id;
+        s_car_id   = race.car_id;
+        logger::write("[farm] starting from event %d with car %d\n", race.event_id, race.car_id);
+    } else if (race.place != s_place || race.event_id != s_event_id) {
+        logger::write("[farm] event %d started with car %d\n", race.event_id, race.car_id);
+        stop("A different event was started");
+        return;
+    }
+    if (!contains(s_played_events, race.event_id)) s_played_events.push_back(race.event_id);
+    logger::write("[farm] event %d is running with car %d\n", race.event_id, race.car_id);
+    enter(Phase::Racing);
+}
+
+bool take_over_running_race() {
+    if (!s_current_race || s_current_race->mode != s_mode || !game::race_running()) return false;
+    logger::write("[farm] taking over the %s race that is already running\n", mode_name(s_mode));
+    join_race(*s_current_race);
+    return true;
+}
+
 // Opening an event only returns after the next screen has closed, and the ticks for that
 // screen arrive in the meantime. So nothing here may rely on state from before a click.
 void tick() {
@@ -1041,6 +1079,7 @@ void tick() {
         }
     }
     if (s_phase == Phase::WaitingForRace) {
+        if (take_over_running_race()) return;
         if (s_mode == Mode::Multiplayer) enter_multiplayer(now);
         return;
     }
@@ -1312,30 +1351,16 @@ void features::farm::dismiss_summary() {
 bool features::farm::driving() { return s_enabled && s_phase == Phase::Racing; }
 
 void features::farm::race_started(Mode mode, int32_t event_id, int32_t car_id) {
-    if (!s_enabled) return;
     const Place place = place_of_race(mode);
     if (place == Place::Activation) mode = Mode::SpecialEvent;
-    if (mode != s_mode) {
-        if (s_phase != Phase::WaitingForRace) stop("A race of another kind was started");
-        return;
-    }
-    if (s_fresh_run.exchange(false)) begin_run();
-    if (s_phase == Phase::WaitingForRace) {
-        s_place    = place;
-        s_event_id = event_id;
-        s_car_id   = car_id;
-        logger::write("[farm] starting from event %d with car %d\n", event_id, car_id);
-    } else if (place != s_place || event_id != s_event_id) {
-        logger::write("[farm] event %d started with car %d\n", event_id, car_id);
-        stop("A different event was started");
-        return;
-    }
-    if (!contains(s_played_events, event_id)) s_played_events.push_back(event_id);
-    logger::write("[farm] event %d is running with car %d\n", event_id, car_id);
-    enter(Phase::Racing);
+    s_current_race = CurrentRace{ mode, place, event_id, car_id };
+    if (s_enabled) join_race(*s_current_race);
 }
 
+void features::farm::race_cancelled() { s_current_race.reset(); }
+
 void features::farm::race_finished() {
+    s_current_race.reset();
     if (!driving()) return;
     s_last_finish_at = GetTickCount64();
     const int32_t races = ++s_races;
