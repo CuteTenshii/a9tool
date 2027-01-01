@@ -515,7 +515,7 @@ Payment pay(const Screen& popup, const TokenButton& button, const char* what, in
     paid = price.amount;
     s_tokens_spent += price.amount;
     s_paying = true;
-    button.click(popup.object);   // returns once the server has answered or the popup has closed
+    button.click(popup.object);   // can return before the server has answered
     s_paying = false;
     return Payment::Sent;
 }
@@ -919,6 +919,7 @@ void claim_refill(const Screen& popup) {
         const TokenButton button{ offsets::REFILL_TOKENS_BUTTON, s_click_pay_fuel };
         const Payment     payment = pay(popup, button, "A fuel refill", s_refill_paid);
         if (payment == Payment::Refused) mem::vcall<void>(popup.object, offsets::SCREEN_VT_KEY);
+        if (payment == Payment::Sent) s_refill_since = GetTickCount64();
         // The popup is gone, unless you declined.
         if (payment != Payment::NotReady) return;
     }
@@ -957,6 +958,11 @@ void start_race(const Screen& cars) {
         stop("The game selected a different car");
         return;
     }
+    // The popup closes before the server has answered, and START is only back after that.
+    if (s_refill_paid && s_refill_car == car_id &&
+        GetTickCount64() - s_refill_since < kRefillWaitMs &&
+        !button_shown(cars.object, offsets::CAR_SELECTION_START))
+        return;
     if (button_shown(cars.object, offsets::CAR_SELECTION_SKIP)) {
         if (!is_trusted(cars)) return;
         if (s_only_car && s_refill_car != car_id && features::farm::claim_refills &&

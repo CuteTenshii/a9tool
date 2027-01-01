@@ -396,6 +396,8 @@ drained.
 The car selection swaps START for a "skip maintenance" button when the tank is empty. It opens
 the refill popup, which pays tokens only when it answers 0 (its token button). The free claim
 is a separate widget in it (`REFILL_CLAIM_WIDGET`), the same class as the credits multiplier's.
+The token button closes the popup first and sends `MaintenanceSkipRefillWithTokens` after that, so
+the car selection still shows an empty tank until the server answers.
 
 The token buttons (`farm.cpp`, `pay`) are the only thing in this tool that spends tokens. Their
 price is read first (`game/refill_popup.cpp`) and held against the user's limit and the real
