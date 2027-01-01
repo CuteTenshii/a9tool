@@ -326,10 +326,31 @@ It lists cars by kind (`SHOW_CAR_NEWS_RVA`) and does not open for an empty list.
 The popup's button (`sub_142610dc0`) sends a different request for each kind: `BuyCar` for a new
 car, `UnlockUpgradeTier` for a star-up, `UnlockAssemblyStage` for a car built from parts.
 
-### Triumph reward
+### Rewards screens
 
-The screen needs no request: its CLAIM button only closes it. `features/triumph.cpp` skips it
-at `SHOW_TRIUMPH_REWARD_RVA`, one of four handlers `sub_14281dce0` picks from.
+`features/reward_screens.cpp` skips the screens that list rewards the server has already granted.
+Nearly every one opens through `sub_140b3bdc0`, which calls `SHOW_CAR_NEWS_RVA`. That function calls
+`SHOW_REWARDS_RVA` once for each of the three groups of rewards that is not empty, then opens the
+"enough blueprints" popup. The hook returns the result the game itself starts from, closed without
+an error, so everything after the screen still runs.
+
+The message names the rewards from the entries at `NEW_REWARDS_GROUPS`. Their types are not those of
+the map rewards (`REWARD_*`). `sub_1416c5b50` builds the entries from the server's answer, with one
+branch per kind of change, and `sub_1422981f0` compares both kinds of types. Only the types in
+`offsets.h` are known. The others are counted as "more", and the log line has their raw values.
+
+A card pack entry also holds what was inside the pack, as a vector at `NEW_REWARD_PACK_ITEMS`. The
+message lists those items instead of the pack, and adds up equal ones across packs. The items have
+their own type numbers (`PACK_ITEM_*`), but `sub_142615360` passes each to the same converter as the
+matching entry type, so the data is laid out the same way. The pack's own id is no help: looking up
+its name returned nothing for the packs of a daily event.
+
+The rewards object has a display mode at `+0x10`. Mode 3 is the game's own way to show no screen.
+Mode 2 opens a plain list (`A24_REWARDS_SCREEN_generic`) instead, which is not skipped. Card pack
+openings use `A24_OPEN_BOX_SCREEN_v3` and are left alone.
+
+The Triumph screen needs no request either: its CLAIM button only closes it. It is skipped at
+`SHOW_TRIUMPH_REWARD_RVA`, one of four handlers `sub_14281dce0` picks from.
 
 ## Farms
 

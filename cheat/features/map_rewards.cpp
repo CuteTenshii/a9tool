@@ -1,8 +1,7 @@
 #include "features.h"
 #include "claim_request.h"
+#include "reward_names.h"
 #include "../game/career.h"
-#include "../game/garage.h"
-#include "../game/text.h"
 #include "../offsets.h"
 #include "../utils/log.h"
 #include "../utils/memory.h"
@@ -23,31 +22,6 @@ struct Ready {
     int32_t              event;
     bool                 known;
     game::career::Reward reward;
-};
-
-struct RewardName {
-    int32_t     type;
-    const char* one;
-    const char* many;
-};
-
-constexpr RewardName kRewardNames[] = {
-    { offsets::REWARD_BLUEPRINTS, "Blueprint", "Blueprints" },
-    { offsets::REWARD_CAR_KEY, "Car Key", "Car Keys" },
-    { offsets::REWARD_EMOJI, "Emoji", "Emojis" },
-    { offsets::REWARD_IMPORT_PARTS, "Import Part", "Import Parts" },
-    { offsets::REWARD_WILDCARDS, "Wildcard", "Wildcards" },
-    { offsets::REWARD_OVERCLOCK_CHIPS, "Overclock Chip", "Overclock Chips" },
-    { offsets::REWARD_CARD_PACK, "Card Pack", "Card Packs" },
-    { offsets::REWARD_REPUTATION, "Reputation Point", "Reputation Points" },
-    { offsets::REWARD_EPIC_WILDCARD, "Epic Wildcard", "Epic Wildcards" },
-    { offsets::REWARD_ULTIMATE_STAR_UP, "Ultimate Star Up", "Ultimate Star Ups" },
-};
-
-constexpr RewardName kCurrencyNames[] = {
-    { offsets::CURRENCY_CREDITS, "Credit", "Credits" },
-    { offsets::CURRENCY_TOKENS, "Token", "Tokens" },
-    { offsets::CURRENCY_STYLE_TOKENS, "Style Token", "Style Tokens" },
 };
 
 using SetRewardState_t = void(*)(void* widget, int32_t state);
@@ -133,51 +107,11 @@ void log_state(int total) {
     logger::write("[map] career map rewards: %d in total, %d to claim\n", total, ready);
 }
 
-template<size_t N>
-std::string counted(const RewardName (&names)[N], int32_t type, int32_t amount) {
-    for (const RewardName& name : names)
-        if (name.type == type)
-            return amount > 1 ? std::to_string(amount) + " " + name.many : name.one;
-    return {};
-}
-
-std::string car_name(void* provider, int32_t id) {
-    std::vector<void*> cars;
-    if (!game::garage::read_cars(provider, cars)) return {};
-    for (void* car : cars)
-        if (game::garage::car_id(car) == id) return game::text::car_name(car);
-    return {};
-}
-
-std::string pack_name(void* provider, int32_t id) {
-    void* packs = get_object(provider, offsets::PROVIDER_VT_PACKS);
-    void* pack  = nullptr;
-    if (packs) vcall<void>(packs, offsets::PACKS_VT_FIND, &pack, &id);
-    if (!pack) return {};
-    int32_t text_id = 0;
-    return game::text::by_id(*vcall<int32_t*>(pack, offsets::PACK_VT_NAME, &text_id));
-}
-
 // Falls back to the event for rewards whose type is not known.
 std::string describe(void* provider, const Ready& ready) {
-    std::string text;
-    if (ready.known && ready.reward.type == offsets::REWARD_CURRENCY)
-        text = counted(kCurrencyNames, ready.reward.id, ready.reward.amount);
-    else if (ready.known)
-        text = counted(kRewardNames, ready.reward.type, ready.reward.amount);
-    if (text.empty()) return "After career event " + std::to_string(ready.event);
-
-    if (ready.reward.type == offsets::REWARD_CARD_PACK) {
-        const std::string pack = pack_name(provider, ready.reward.id);
-        if (pack.empty()) return text;
-        return ready.reward.amount > 1 ? pack + " (x" + std::to_string(ready.reward.amount) + ")"
-                                       : pack;
-    }
-    if (ready.reward.type == offsets::REWARD_BLUEPRINTS) {
-        const std::string car = car_name(provider, ready.reward.id);
-        if (!car.empty()) text += " for " + car;
-    }
-    return text;
+    const std::string text =
+        ready.known ? features::reward_names::describe(provider, ready.reward) : std::string();
+    return text.empty() ? "After career event " + std::to_string(ready.event) : text;
 }
 
 void* career_service(void* provider) {

@@ -74,7 +74,7 @@ it was started with.
 | Auto-claim career map rewards | Claims the unlocked rewards between career events, such as "10 Tokens" |
 | Credits multiplier | Claims the "multiply your credits" offer after a race, while you have some left, with the needle on the highest multiplier |
 | Ignore linked ads platform | Skips the "Free Bonus Credits unavailable" block on accounts once linked to a platform that has ads, so the free claims can be sent. The server can still refuse them |
-| Skip Triumph reward screen | Shows a short message instead of the "Triumph reward unlocked" screen, whose CLAIM button only closes it. Not confirmed in game yet |
+| Skip rewards screens | Shows a short message with what you got instead of the screens that list rewards you already have, such as after a race, and of the "Triumph reward unlocked" screen, whose CLAIM button only closes it. Card pack openings still play. |
 | Auto-unlock cars | Unlocks new cars when the main menu opens and you have all their blueprints, like the UNLOCK CAR button, one car at a time. Leaves cars sold for credits or tokens and cars built from parts alone. Also skips the "You have enough blueprints" screen for new cars |
 | Auto-assemble cars | Assembles cars built from parts, such as the LEGO Technic Lamborghini Revuelto, when the main menu opens and a part is ready, like the ASSEMBLE button, one part at a time. Also skips the "Part ready to build" screen |
 | Auto-star up cars | Gives your cars their next star when the main menu opens and they have enough blueprints, like the STAR UP button, one car at a time. Uses up the blueprints and cannot be undone. Never unlocks new cars or buys upgrades. Also skips the "You have enough blueprints" screen for star-ups. |

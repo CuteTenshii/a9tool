@@ -170,14 +170,14 @@ static void render_general_tab(bool& changed) {
     ImGui::EndDisabled();
     if (!features::hints::available())
         ImGui::TextDisabled("Race mode explanations: not available on this game build");
-    ImGui::BeginDisabled(!features::triumph::available());
-    changed |= ImGui::Checkbox("Skip Triumph reward screen",
-                               &features::triumph::skip_enabled);
-    ImGui::SetItemTooltip("Shows a short message instead of the \"Triumph reward\n"
-                          "unlocked\" screen. Its CLAIM button only closes it.");
+    ImGui::BeginDisabled(!features::reward_screens::available());
+    changed |= ImGui::Checkbox("Skip rewards screens", &features::reward_screens::skip_enabled);
+    ImGui::SetItemTooltip("Shows a short message with what you got instead of the screens\n"
+                          "that list it, like after a race, and instead of the \"Triumph reward\n"
+                          "unlocked\" screen. Card pack openings still play.");
     ImGui::EndDisabled();
-    if (!features::triumph::available())
-        ImGui::TextDisabled("Triumph rewards: not available on this game build");
+    if (!features::reward_screens::available())
+        ImGui::TextDisabled("Rewards screens: not available on this game build");
     ImGui::Separator();
     ImGui::BeginDisabled(!features::analytics::available());
     changed |= ImGui::Checkbox("Block analytics", &features::analytics::block_enabled);

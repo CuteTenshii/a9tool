@@ -54,7 +54,8 @@ add_library(cheat SHARED
     features/star_up.cpp
     features/auto_upgrade.cpp
     features/car_news.cpp
-    features/triumph.cpp
+    features/reward_names.cpp
+    features/reward_screens.cpp
     features/screen_log.cpp
     features/multiplier.cpp
     features/ads_block.cpp

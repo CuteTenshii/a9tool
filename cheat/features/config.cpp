@@ -89,7 +89,7 @@ const Entry kEntries[] = {
     { "auto_upgrade_parts_uncommon", Kind::Bool, &features::auto_upgrade::part_rarities[0] },
     { "auto_upgrade_parts_rare", Kind::Bool, &features::auto_upgrade::part_rarities[1] },
     { "auto_upgrade_parts_epic", Kind::Bool, &features::auto_upgrade::part_rarities[2] },
-    { "skip_triumph_enabled", Kind::Bool,  &features::triumph::skip_enabled  },
+    { "skip_reward_screens",  Kind::Bool,  &features::reward_screens::skip_enabled },
     { "multiplier_enabled",   Kind::Bool,  &features::multiplier::enabled    },
     { "ignore_ads_block",     Kind::Bool,  &features::ads_block::ignore_enabled },
     { "goals_enabled",        Kind::Bool,  &features::goals::enabled         },
@@ -117,6 +117,19 @@ const Entry kEntries[] = {
     { "show_fps",             Kind::Bool,  &features::menu::show_fps         },
 };
 
+// Settings files written before a rename still have the old key.
+struct RenamedKey { const char* old_key; const char* key; };
+
+constexpr RenamedKey kRenamedKeys[] = {
+    { "skip_triumph_enabled", "skip_reward_screens" },
+};
+
+const char* current_key(const char* key) {
+    for (const RenamedKey& renamed : kRenamedKeys)
+        if (strcmp(renamed.old_key, key) == 0) return renamed.key;
+    return key;
+}
+
 constexpr char kFileName[] = "a9tool_settings.ini";
 
 char* trim(char* s) {
@@ -128,6 +141,7 @@ char* trim(char* s) {
 }
 
 void apply(const char* key, const char* val) {
+    key = current_key(key);
     for (const Entry& e : kEntries) {
         if (strcmp(e.key, key) != 0) continue;
         switch (e.kind) {

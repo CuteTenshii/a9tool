@@ -1017,7 +1017,46 @@ namespace offsets {
     // path*(out, const char* path): every screen passes its layout's name through here.
     constexpr uintptr_t MAKE_LAYOUT_PATH_RVA = 0x2c07fe0;
 
-    // ---- Triumph reward screen ----
+    // ---- Reward screens ----
+    // result*(rewards, result* out, int32_t group): opens "A24_REWARDS_SCREEN_items_and_boxes_v2"
+    // for one of the three groups of new rewards and waits for it to close.
+    constexpr uintptr_t SHOW_REWARDS_RVA = 0xeada80;
+    constexpr uintptr_t NEW_REWARDS_CONTEXT      = 0x00;
+    constexpr uintptr_t NEW_REWARDS_GROUPS       = 0x38;  // one vector of entries per group
+    constexpr uintptr_t NEW_REWARDS_GROUP_STRIDE = 0x18;
+    constexpr int32_t   NEW_REWARDS_GROUP_COUNT  = 3;
+    // An entry. Its types are not the REWARD_* ones; sub_1422981f0 compares the two. Those with
+    // two types are shown differently when the player already had enough.
+    constexpr uintptr_t NEW_REWARD_STRIDE            = 0x98;
+    constexpr uintptr_t NEW_REWARD_TYPE              = 0x90; // uint8_t
+    constexpr uintptr_t NEW_REWARD_ID                = 0x00; // int32_t: the car, currency or pack
+    constexpr uintptr_t NEW_REWARD_AMOUNT            = 0x04; // int32_t, not in packs
+    constexpr uintptr_t NEW_REWARD_PARTS_AMOUNT      = 0x08; // int32_t, for import parts
+    constexpr uint8_t   NEW_REWARD_CARD_PACK         = 0;
+    constexpr uint8_t   NEW_REWARD_BLUEPRINTS        = 1;
+    constexpr uint8_t   NEW_REWARD_BLUEPRINTS_FULL   = 4;
+    constexpr uint8_t   NEW_REWARD_IMPORT_PARTS      = 6;
+    constexpr uint8_t   NEW_REWARD_IMPORT_PARTS_FULL = 7;
+    constexpr uint8_t   NEW_REWARD_CURRENCY          = 8;
+    constexpr uint8_t   NEW_REWARD_WILDCARDS         = 19;
+    constexpr uint8_t   NEW_REWARD_WILDCARDS_FULL    = 20;
+    // What was inside a card pack: a vector of items. An item holds the same data as the entry
+    // of its kind, but has its own type numbers (sub_142615360 picks by them).
+    constexpr uintptr_t NEW_REWARD_PACK_ITEMS        = 0x08; // in a card pack entry
+    constexpr uintptr_t PACK_ITEM_STRIDE             = 0x14;
+    constexpr uintptr_t PACK_ITEM_TYPE               = 0x10; // uint8_t
+    constexpr uint8_t   PACK_ITEM_BLUEPRINTS         = 0;
+    constexpr uint8_t   PACK_ITEM_BLUEPRINTS_FULL    = 1;
+    constexpr uint8_t   PACK_ITEM_WILDCARDS          = 2;
+    constexpr uint8_t   PACK_ITEM_WILDCARDS_FULL     = 3;
+    constexpr uint8_t   PACK_ITEM_IMPORT_PARTS       = 4;
+    constexpr uint8_t   PACK_ITEM_IMPORT_PARTS_FULL  = 6;
+    constexpr uint8_t   PACK_ITEM_CURRENCY           = 9;
+    // What a screen leaves behind when it closes.
+    constexpr uintptr_t SCREEN_RESULT_ANSWER      = 0x00;  // object*, null without an answer
+    constexpr uintptr_t SCREEN_RESULT_ANSWER_FLAG = 0x08;  // bool, goes with the answer
+    constexpr uintptr_t SCREEN_RESULT_CLOSED      = 0x10;  // bool
+    constexpr uintptr_t SCREEN_RESULT_FAILED      = 0x190; // bool, an error object is at 0x18
     // int64_t(context, reward*): opens the "TRIUMPH REWARD UNLOCKED" screen and waits for
     // it to close. The reward starts with its uint16_t id. The screen's CLAIM button
     // (sub_142a6ba50) only closes it.
